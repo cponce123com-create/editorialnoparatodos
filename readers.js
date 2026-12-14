@@ -41,8 +41,6 @@ export function readerRoutes({
   cookie,
   base,
 }) {
-  const configured = () =>
-    Boolean(process.env.RESEND_API_KEY && process.env.MAIL_FROM);
   const resetFields = { backup: null, resetDigest: null, resetUntil: null };
   app.post("/api/register", limit(6), async (r, s) => {
     const b = r.body,
@@ -65,58 +63,6 @@ export function readerRoutes({
     });
     s.cookie("sid", sid, { ...cookie, maxAge }).json({ backup });
   });
-  app.get("/api/recovery", (_, s) => s.json({ email: configured() }));
-  app.post("/api/forgot", limit(5), async (r, s) => {
-    check(
-      configured(),
-      503,
-      "Usa tu código de respaldo. El correo aún no está configurado.",
-    );
-    const address = email(r.body.email);
-    s.json({ ok: true });
-    // Respond identically before doing the lookup, including for unknown accounts.
-    try {
-      const code = token().slice(0, 32),
-        resetDigest = digest(code);
-      const changed = await db.user.updateMany({
-        where: {
-          email: address,
-          password: { not: "disabled" },
-          OR: [
-            { resetUntil: null },
-            { resetUntil: { lt: new Date(Date.now() + 14 * 60000) } },
-          ],
-        },
-        data: { resetDigest, resetUntil: new Date(Date.now() + 15 * 60000) },
-      });
-      if (!changed.count) return;
-      await app.locals.sendRecovery(address, code);
-    } catch {
-      console.error("Fallo del proveedor de recuperación");
-    }
-  });
-  app.locals.sendRecovery = async (address, code) => {
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      signal: AbortSignal.timeout(10000),
-      headers: {
-        Authorization: "Bearer " + process.env.RESEND_API_KEY,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from: process.env.MAIL_FROM,
-        to: [address],
-        subject: "Recupera tu acceso a No Para Todos",
-        text:
-          "Tu código de recuperación es " +
-          code +
-          "\n\nVálido durante 15 minutos. Ingresa el código en " +
-          base +
-          "/#recuperar . Si no lo solicitaste, ignora este mensaje.",
-      }),
-    });
-    if (!response.ok) throw Error("Correo no enviado");
-  };
   app.post("/api/recover", limit(8), async (r, s) => {
     const addr = email(r.body.email),
       secret = digest(field(r.body.code, 128)),
@@ -126,10 +72,7 @@ export function readerRoutes({
       const where = {
         email: addr,
         password: { not: "disabled" },
-        OR: [
-          { backup: secret },
-          { resetDigest: secret, resetUntil: { gt: new Date() } },
-        ],
+        backup: secret,
       };
       const changed = await tx.user.updateMany({
         where,

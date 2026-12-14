@@ -22,6 +22,7 @@ enum State {
 }
 
 model User {
+  googleSub   String?      @unique
   items       ReaderItem[]
   alerts      Alert[]
   backup      String?
@@ -47,28 +48,32 @@ model Session {
 }
 
 model Work {
-  id        String     @id @default(cuid())
-  title     String
-  kind      String
-  genre     String
-  summary   String
-  cover     String
-  content   String
-  cents     Int
-  state     State      @default(DRAFT)
-  score     Float?
-  featured  Boolean    @default(false)
-  author    User       @relation(fields: [authorId], references: [id])
-  authorId  String
-  created   DateTime   @default(now())
-  updated   DateTime   @updatedAt
-  minutes   Int        @default(1)
-  gallery   String[]   @default([])
-  responses Response[]
-  reactions Reaction[]
-  stats     Metric[]
-  ratings   Rating[]
-  orders    Order[]
+  articleHtml  String?
+  coverCredit  String     @default("")
+  coverAlt     String     @default("")
+  coverCaption String     @default("")
+  id           String     @id @default(cuid())
+  title        String
+  kind         String
+  genre        String
+  summary      String
+  cover        String
+  content      String
+  cents        Int
+  state        State      @default(DRAFT)
+  score        Float?
+  featured     Boolean    @default(false)
+  author       User       @relation(fields: [authorId], references: [id])
+  authorId     String
+  created      DateTime   @default(now())
+  updated      DateTime   @updatedAt
+  minutes      Int        @default(1)
+  gallery      String[]   @default([])
+  responses    Response[]
+  reactions    Reaction[]
+  stats        Metric[]
+  ratings      Rating[]
+  orders       Order[]
 
   @@index([state, created])
   @@index([authorId])
@@ -148,4 +153,10 @@ model Alert {
   created DateTime @default(now())
 
   @@index([userId, created])
+}
+
+model GoogleAttempt {
+  hash    String   @id
+  expires DateTime
+  session String?
 }

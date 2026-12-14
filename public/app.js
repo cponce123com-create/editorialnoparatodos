@@ -83,7 +83,8 @@ function landscape() {
 function about() {
   return '<section class="section split"><h2>No todos los libros son para todos. <i class="red">Algunos son para ti.</i></h2><div><p>Somos una editorial independiente peruana. Acompañamos a nuevas voces a publicar sin costo y encontrar a sus primeros lectores.</p><a class="btn" href="#publicar">Publica con nosotros ↗</a></div></section>';
 }
-let toolLinks = [],
+let googleEnabled = false,
+  toolLinks = [],
   contact,
   works = [],
   titles = [],
@@ -129,6 +130,7 @@ async function api(path, data) {
 }
 async function load() {
   const data = await api("catalog");
+  googleEnabled = !!data.google;
   works = data.works;
   user = data.user;
   contact = data.contact;
@@ -228,14 +230,10 @@ function register() {
   );
 }
 async function recover() {
-  const state = await api("recovery");
   popup(
     "<h2>Recuperar acceso</h2>" +
-      (state.email
-        ? '<form data-path="forgot">' +
-          input("email", "Correo de la cuenta", "", "email") +
-          '<button class="pill">Enviar código por correo</button></form>'
-        : "<small>Utiliza el código de respaldo guardado al crear tu cuenta.</small>") +
+      googleButton() +
+      "<small>Usa tu código de respaldo de un solo uso.</small>" +
       '<form data-path="recover">' +
       input("email", "Correo", "", "email") +
       input("code", "Código de recuperación") +
@@ -320,7 +318,7 @@ function libraryView() {
  <aside><h3>Avisos · ${unread}</h3><button class="follow" onclick="alerts({notify:${!shelf.notify}})">${shelf.notify ? "Pausar avisos" : "Activar avisos"}</button> ${unread ? '<button class="mark" onclick="alerts({})">Marcar como leídos</button>' : ""}
  ${shelf.alerts.map((x) => `<a class="notice" href="${works.some((w) => w.id === x.workId) ? "/obra/" + x.workId : "#panel"}">${x.seen ? "" : "● "}${esc(x.message)}<small>${dateLabel(x)}</small></a>`).join("") || "<p>Aquí verás nuevas publicaciones de los autores que sigues y respuestas aprobadas.</p>"}
  <h3>Siguiendo</h3>${follows.map((w) => '<div class="row voices">' + byline(w) + followButton(w.authorId) + "</div>").join("") || '<a href="#autores">Descubrir autores →</a>'}
- <h3>Cuenta</h3><div class="accountTools"><button onclick="passwordForm()">Cambiar contraseña</button><button onclick="newBackup()">Nuevo código de respaldo</button><button onclick="importGuest()">Importar lecturas de este navegador</button></div></aside></div></div>`;
+ <h3>Cuenta</h3><div class="accountTools">${user.googleLinked ? "Google vinculado ✓" : googleEnabled ? '<button onclick="linkGoogle()">Vincular Google</button>' : ""}${user.googleOnly ? "<small>Gestiona tu acceso desde Google.</small>" : '<button onclick="passwordForm()">Cambiar contraseña</button><button onclick="newBackup()">Nuevo código de respaldo</button>'}<button onclick="importGuest()">Importar lecturas de este navegador</button></div></aside></div></div>`;
 }
 async function refreshLibrary() {
   await load();
@@ -362,10 +360,27 @@ document.addEventListener("visibilitychange", () => {
     refreshLibrary();
 });
 
+function googleButton() {
+  return googleEnabled
+    ? '<button class="pill google" onclick="startGoogle()">Continuar con Google</button>'
+    : "";
+}
+async function startGoogle() {
+  location.assign((await api("google", {})).url);
+}
+function linkGoogle() {
+  popup(
+    '<h2>Vincular Google</h2><p>Selecciona la cuenta de Google con el mismo correo de tu cuenta editorial.</p><form data-path="google">' +
+      input("current", "Contraseña actual", "", "password") +
+      '<button class="btn">Vincular Google</button></form>',
+  );
+}
 function access() {
   if (user) return go(user.role === "READER" ? "biblioteca" : "panel");
   popup(
-    '<h2>Acceder</h2><form data-path="login">' +
+    "<h2>Acceder</h2>" +
+      googleButton() +
+      '<form data-path="login">' +
       input("email", "Correo", "", "email") +
       input("password", "Contraseña", "", "password") +
       '<button class="btn">Entrar</button></form><button class="pill" onclick="register()">Crear cuenta de lector</button><button onclick="recover()">Olvidé mi contraseña</button>',
@@ -535,7 +550,7 @@ function changeStream(name) {
 function magazine() {
   const topics = [...new Set(mag().map((w) => w.genre))],
     writers = [...new Map(mag().map((w) => [w.authorId, w])).values()];
-  return `<div class="magazine"><div class="row between"><div><div class="label">No Para Todos · Lecturas libres</div><h1>Revista <i>abierta</i></h1></div><a class="btn" href="${user && user.role !== "READER" ? "#editar" : "#publicar"}">✎ Escribir</a></div><div class="columns"><div><div class="tabs">${["Recientes", "Para ti", "Siguiendo", "Populares", "Guardados"].map((x) => `<button class="${stream === x ? "current" : ""}" onclick="changeStream('${x}')">${x}</button>`).join("")}</div><div class="row searchrow"><input type="search" placeholder="Buscar en la revista" value="${esc(query)}" oninput="query=this.value;refreshEntries()"><select aria-label="Tema" onchange="topic=this.value;refreshEntries()"><option value="">Todos los temas</option>${topics.map((x) => `<option ${topic === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></div><div id="entries">${entries()}</div></div><aside><h3>Selección editorial</h3>${mag()
+  return `<div class="magazine"><div class="row between"><div><div class="label">No Para Todos · Lecturas libres</div><h1>Revista <i>abierta</i></h1></div><a class="btn" href="${user && user.role !== "READER" ? "#columna" : "#publicar"}">✎ Escribir</a></div><div class="columns"><div><div class="tabs">${["Recientes", "Para ti", "Siguiendo", "Populares", "Guardados"].map((x) => `<button class="${stream === x ? "current" : ""}" onclick="changeStream('${x}')">${x}</button>`).join("")}</div><div class="row searchrow"><input type="search" placeholder="Buscar en la revista" value="${esc(query)}" oninput="query=this.value;refreshEntries()"><select aria-label="Tema" onchange="topic=this.value;refreshEntries()"><option value="">Todos los temas</option>${topics.map((x) => `<option ${topic === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></div><div id="entries">${entries()}</div></div><aside><h3>Selección editorial</h3>${mag()
     .slice()
     .sort(
       (a, b) =>
@@ -563,6 +578,9 @@ function formatText(text) {
     .replace(/^&gt; (.+)$/gm, '<em class="quote">$1</em>')
     .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
     .replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
+}
+function coverFigure(w) {
+  return `<figure class="coverFigure"><img class="leadPhoto" src="${esc(w.cover)}" alt="${esc(w.coverAlt)}"><figcaption>${esc(w.coverCaption)}<small>${esc(w.coverCredit)}</small></figcaption></figure>`;
 }
 function gallery(w) {
   return w.gallery?.length
@@ -634,7 +652,7 @@ async function read(w) {
         (x.authorId === w.authorId || x.genre === w.genre || x.kind === w.kind),
     )
     .slice(0, 3);
-  return `<section class="${theme}"><progress id="readingProgress" max="100" value="0"></progress><article class="read essay"><div class="row between"><a href="${w.kind === "Libro" ? url(w) : "/revista"}">← Volver</a><button onclick="size=Math.max(16,size-2);render()">A−</button><button onclick="size=Math.min(34,size+2);render()">A+</button><button onclick="theme=theme===''?'sepia':theme==='sepia'?'night':'';render()">◐ Fondo</button></div><br><span class="label">${esc(w.kind)} · ${esc(w.genre)}</span><h1>${esc(w.title)}</h1><p class="dek">${esc(w.summary)}</p><div class="row">${byline(w)}${followButton(w.authorId)}<small>${short(w)}</small></div>${community(w, d)}${w.kind === "Libro" ? "" : '<img class="leadPhoto" src="' + w.cover + '" alt="">'}<p>${w.cents ? "Muestra · Fragmento " + (step + 1) + " de " + parts.length : "Lectura íntegra"}</p><div class="prose" style="font:${size}px/1.75 Georgia">${formatText(w.cents ? parts[step] : parts.join("\n\n"))}</div>${gallery(w)}<div class="row interactions">${w.cents && step ? '<button onclick="step--;render();scrollTo(0,0)">← Anterior</button>' : ""}${w.cents && step + 1 < parts.length ? '<button class="pill" onclick="step++;render();scrollTo(0,0)">Siguiente fragmento →</button>' : ""}${buy(w)}<button onclick="highlight('${w.id}')">Guardar cita</button></div>${notes(w.id)}${share(w)}${rating(w)}<div class="item">${author(w.author)}<p>${esc(w.author.bio)}</p></div>${discussion(w, d)}${related.length ? "<h3>Para seguir leyendo</h3>" + related.map(storyCard).join("") : ""}</article></section>`;
+  return `<section class="${theme}"><progress id="readingProgress" max="100" value="0"></progress><article class="read essay"><div class="row between"><a href="${w.kind === "Libro" ? url(w) : "/revista"}">← Volver</a><button onclick="size=Math.max(16,size-2);render()">A−</button><button onclick="size=Math.min(34,size+2);render()">A+</button><button onclick="theme=theme===''?'sepia':theme==='sepia'?'night':'';render()">◐ Fondo</button></div><br><span class="label">${esc(w.kind)} · ${esc(w.genre)}</span><h1>${esc(w.title)}</h1><p class="dek">${esc(w.summary)}</p><div class="row">${byline(w)}${followButton(w.authorId)}<small>${short(w)}</small></div>${community(w, d)}${w.kind === "Libro" ? "" : coverFigure(w)}<p>${w.cents ? "Muestra · Fragmento " + (step + 1) + " de " + parts.length : "Lectura íntegra"}</p><div class="prose ${d.articleHtml ? "articleBody" : ""}" style="font:${size}px/1.75 Georgia">${d.articleHtml || formatText(w.cents ? parts[step] : parts.join("\n\n"))}</div>${gallery(w)}<div class="row interactions">${w.cents && step ? '<button onclick="step--;render();scrollTo(0,0)">← Anterior</button>' : ""}${w.cents && step + 1 < parts.length ? '<button class="pill" onclick="step++;render();scrollTo(0,0)">Siguiente fragmento →</button>' : ""}${buy(w)}<button onclick="highlight('${w.id}')">Guardar cita</button></div>${notes(w.id)}${share(w)}${rating(w)}<div class="item">${author(w.author)}<p>${esc(w.author.bio)}</p></div>${discussion(w, d)}${related.length ? "<h3>Para seguir leyendo</h3>" + related.map(storyCard).join("") : ""}</article></section>`;
 }
 window.addEventListener(
   "scroll",
@@ -736,7 +754,16 @@ async function importBook(el) {
 function activateEditor() {
   const f = $('form[data-path="works"]');
   if (!f) return;
-  const key = "draft:" + user.id + ":" + (f.elements.id.value || "new");
+  const isColumn = f.classList.contains("columnStudio");
+  if (isColumn)
+    import("/composer.js").then((m) => {
+      if (f.isConnected) m.mount(f, { api, esc, popup, formatText });
+    });
+  const key =
+    "draft:" +
+    user.id +
+    ":" +
+    (f.elements.id.value || (isColumn ? "column" : "new"));
   f.dataset.key = key;
   const status = document.createElement("small");
   f.prepend(status);
@@ -750,6 +777,16 @@ function activateEditor() {
       for (let k of ["title", "content", "summary", "price", "genre", "kind"])
         f.elements[k].value = data[k];
       f.dataset.imported = data.imported || "";
+      if (isColumn) {
+        for (const key of [
+          "articleHtml",
+          "coverAlt",
+          "coverCaption",
+          "coverCredit",
+        ])
+          f.elements[key].value = data[key] || "";
+        f.restoreColumn?.();
+      }
       restore.remove();
     };
     if (data.updated === f.elements.updated.value) status.append(restore);
@@ -769,6 +806,14 @@ function activateEditor() {
       "kind",
     ])
       data[k] = f.elements[k].value;
+    if (isColumn)
+      for (const k of [
+        "coverAlt",
+        "coverCredit",
+        "coverCaption",
+        "articleHtml",
+      ])
+        data[k] = f.elements[k].value;
     sessionStorage.setItem(key, JSON.stringify(data));
     status.textContent =
       "Texto respaldado en esta pestaña · " +
@@ -832,19 +877,33 @@ async function settle(id) {
   }
 }
 
+function column(w = {}) {
+  const meta = (key, label, max) =>
+    `<label>${label}<input name="${key}" maxlength="${max}" value="${esc(w[key])}"></label>`;
+  return `<form class="columnStudio" data-path="works"><input type="hidden" name="id" value="${w.id || ""}"><input type="hidden" name="updated" value="${w.updated || ""}"><input type="hidden" name="price" value="0"><textarea hidden name="content">${esc(w.content)}</textarea><textarea hidden name="articleHtml">${esc(w.articleHtml)}</textarea>
+ <div class="row between desk"><a href="#panel">← Panel</a><span class="wordcount"></span><button type="button" class="previewColumn">Vista previa ↗</button><button type="submit" value="draft" disabled class="pill">Guardar borrador</button><button type="submit" value="review" disabled class="btn">Enviar a revisión</button></div>
+ <div class="row"><select name="kind" aria-label="Formato">${["Opinión", "Panfleto", "Ensayo", "Relato", "Poema"].map((k) => "<option " + (w.kind === k ? "selected" : "") + ">" + k + "</option>").join("")}</select><input name="genre" placeholder="Tema de la publicación" aria-label="Tema" required maxlength="120" value="${esc(w.genre)}"></div>
+ <input name="title" class="headline" required maxlength="120" placeholder="Título" aria-label="Título" value="${esc(w.title)}">
+ <textarea name="summary" class="subtitle" placeholder="Subtítulo o bajada…" aria-label="Subtítulo" required maxlength="1500">${esc(w.summary)}</textarea>
+ <label class="coverDrop"><img class="coverPreview" data-original="${esc(w.cover)}" ${w.cover ? 'src="' + esc(w.cover) + '"' : "hidden"} alt="Portada"><span>＋ Añadir o cambiar portada</span><input type="file" name="image" accept="image/jpeg,image/png,image/webp"></label>
+ <div class="creditGrid">${meta("coverCaption", "Pie de portada", 300)}${meta("coverCredit", "Crédito de portada", 180)}${meta("coverAlt", "Descripción accesible", 300)}</div>
+ <div class="formatbar"></div><div class="floating" hidden></div><div class="paper articleBody"></div>
+ <small>Selecciona texto para darle formato. Pulsa una imagen para editarla. Puedes pegar imágenes desde el portapapeles.</small></form>`;
+}
 function editor(w = {}) {
-  return `<a href="#panel">← Mi panel</a><h1>Editar publicación</h1><form class="studio" data-path="works"><input type="hidden" name="id" value="${w.id || ""}"><input type="hidden" name="updated" value="${w.updated || ""}">${input("title", "Título", w.title)}<label>Formato<select name="kind">${["Libro", "Opinión", "Panfleto", "Ensayo", "Relato", "Poema"].map((x) => "<option " + (w.kind === x ? "selected" : "") + ">" + x + "</option>").join("")}</select></label>${input("genre", "Género o tema", w.genre)}${input("price", "Precio en soles · 0 para acceso libre. Solo se venden libros.", (w.cents || 0) / 100)}${imageField}<label>Sinopsis<textarea name="summary" required maxlength="1500">${esc(w.summary)}</textarea></label>${studio()}<label>Texto público · En libros de pago pega SOLO fragmentos autorizados. Sepáralos con una línea que contenga --- . En obras gratuitas pega el texto completo.<textarea name="content" required maxlength="80000">${esc(w.content)}</textarea></label><button class="pill" value="draft">Guardar borrador</button><button class="btn" value="review">Enviar a revisión</button></form>`;
+  if (w.kind && w.kind !== "Libro") return column(w);
+  return `<a href="#panel">← Mi panel</a><h1>Editar publicación</h1><form class="studio" data-path="works"><input type="hidden" name="id" value="${w.id || ""}"><input type="hidden" name="updated" value="${w.updated || ""}">${input("title", "Título", w.title)}<label>Formato<select name="kind">${["Libro"].map((x) => "<option " + (w.kind === x ? "selected" : "") + ">" + x + "</option>").join("")}</select></label>${input("genre", "Género o tema", w.genre)}${input("price", "Precio en soles · 0 para acceso libre. Solo se venden libros.", (w.cents || 0) / 100)}${imageField}<label>Sinopsis<textarea name="summary" required maxlength="1500">${esc(w.summary)}</textarea></label>${studio()}<label>Texto público · En libros de pago pega SOLO fragmentos autorizados. Sepáralos con una línea que contenga --- . En obras gratuitas pega el texto completo.<textarea name="content" required maxlength="80000">${esc(w.content)}</textarea></label><button class="pill" value="draft">Guardar borrador</button><button class="btn" value="review">Enviar a revisión</button></form>`;
 }
 async function panel() {
   panelData = await api("panel");
   const root = user.role === "SUPERADMIN",
     { works: items, orders } = panelData;
-  return `<div class="row between"><span class="label">${root ? "Superadmin" : "Escritor"}</span><a class="pill" href="#biblioteca">Mi biblioteca y avisos</a><button onclick="logout()">Cerrar sesión</button></div><h1>${esc(user.name)}</h1><div class="row"><a href="#editar" class="btn">+ Nueva publicación</a><button onclick="profile()">Mi perfil</button><button onclick="passwordForm()">Cambiar contraseña</button>${root ? '<button class="pill" onclick="newUser()">Crear escritor</button>' : ""}</div><div class="stats"><div>Publicaciones<b>${items.length}</b></div><div>En revisión<b>${items.filter((w) => w.state === "REVIEW").length}</b></div><div>Pedidos recientes<b>${orders.length}</b></div></div>${insights(root)}<h2>Obras</h2>${items.map((w, j) => `<div class="row item"><img src="${w.cover}"><strong>${esc(w.title)} · ${esc(w.author.name)}</strong>${{ REVIEW: "En revisión", DRAFT: "Borrador", PUBLISHED: "Publicado", HIDDEN: "Oculto" }[w.state]}${w.state === "DRAFT" && w.authorId === user.id ? '<a href="#editar/' + w.id + '">Editar</a>' : ""}${root ? '<button class="pill" onclick="review(' + j + ')">Revisar</button>' : ""}</div>`).join("")}<h3>Últimos pedidos (hasta 100)</h3>${orders.map((o) => `<div class="row item"><strong>${esc(o.work.title)} · ${money(o)}<br><small>${o.id}</small></strong>${o.status}${root ? (o.status === "Iniciado" ? ["Pagado", "Cancelado"] : o.status === "Pagado" ? ["Entregado"] : []).map((v) => `<button class="pill" onclick="order('${o.id}','${v}')">${v}</button>`).join("") : ""}</div>`).join("")}`;
+  return `<div class="row between"><span class="label">${root ? "Superadmin" : "Escritor"}</span><a class="pill" href="#biblioteca">Mi biblioteca y avisos</a><button onclick="logout()">Cerrar sesión</button></div><h1>${esc(user.name)}</h1><div class="row"><a href="#columna" class="btn">+ Escribir columna</a><a href="#editar" class="pill">+ Libro</a><button onclick="profile()">Mi perfil</button><button onclick="passwordForm()">Cambiar contraseña</button>${root ? '<button class="pill" onclick="newUser()">Crear escritor</button>' : ""}</div><div class="stats"><div>Publicaciones<b>${items.length}</b></div><div>En revisión<b>${items.filter((w) => w.state === "REVIEW").length}</b></div><div>Pedidos recientes<b>${orders.length}</b></div></div>${insights(root)}<h2>Obras</h2>${items.map((w, j) => `<div class="row item"><img src="${w.cover}"><strong>${esc(w.title)} · ${esc(w.author.name)}</strong>${{ REVIEW: "En revisión", DRAFT: "Borrador", PUBLISHED: "Publicado", HIDDEN: "Oculto" }[w.state]}${w.state === "DRAFT" && w.authorId === user.id ? '<a href="#editar/' + w.id + '">Editar</a>' : ""}${root ? '<button class="pill" onclick="review(' + j + ')">Revisar</button>' : ""}</div>`).join("")}<h3>Últimos pedidos (hasta 100)</h3>${orders.map((o) => `<div class="row item"><strong>${esc(o.work.title)} · ${money(o)}<br><small>${o.id}</small></strong>${o.status}${root ? (o.status === "Iniciado" ? ["Pagado", "Cancelado"] : o.status === "Pagado" ? ["Entregado"] : []).map((v) => `<button class="pill" onclick="order('${o.id}','${v}')">${v}</button>`).join("") : ""}</div>`).join("")}`;
 }
 function review(j) {
   const w = panelData.works[j];
   popup(
-    `<h2>${esc(w.title)}</h2>${money(w)} · ${esc(w.kind)}<img style="max-width:180px" src="${w.cover}"><p>${esc(w.summary)}</p><div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(w.content)}</div>${gallery(w)}<form data-path="review/${w.id}"><input type="hidden" name="updated" value="${w.updated}"><label>Puntuación editorial<input name="score" type="number" step="0.1" min="1" max="5" value="${w.score ?? ""}"></label><label>Destacar en inicio<input type="checkbox" name="featured" ${w.featured ? "checked" : ""}></label><button class="btn" value="PUBLISHED">Publicar</button><button class="pill" value="DRAFT">Devolver a borrador</button><button value="HIDDEN">Ocultar</button></form>`,
+    `<h2>${esc(w.title)}</h2>${money(w)} · ${esc(w.kind)}${coverFigure(w)}<p>${esc(w.summary)}</p><div class="articleBody">${w.articleHtml || formatText(w.content)}</div>${gallery(w)}<form data-path="review/${w.id}"><input type="hidden" name="updated" value="${w.updated}"><label>Puntuación editorial<input name="score" type="number" step="0.1" min="1" max="5" value="${w.score ?? ""}"></label><label>Destacar en inicio<input type="checkbox" name="featured" ${w.featured ? "checked" : ""}></label><button class="btn" value="PUBLISHED">Publicar</button><button class="pill" value="DRAFT">Devolver a borrador</button><button value="HIDDEN">Ocultar</button></form>`,
   );
 }
 function passwordForm() {
@@ -891,8 +950,13 @@ async function logout() {
 document.onsubmit = async (e) => {
   e.preventDefault();
   const f = e.target,
-    path = f.dataset.path,
-    d = new FormData(f),
+    path = f.dataset.path;
+  if (f.syncColumn) {
+    f.syncColumn();
+    if (!f.elements.content.value.trim())
+      return popup("Escribe el cuerpo de la publicación.");
+  }
+  const d = new FormData(f),
     a = e.submitter.value;
   let body = Object.fromEntries(d);
   if (["works", "profile"].includes(path)) {
@@ -907,6 +971,8 @@ document.onsubmit = async (e) => {
       state: a,
     };
   if (path === "works") {
+    if (f.elements.image?.files[0]?.size > 5000000)
+      return popup("La portada supera los 5 MB.");
     if (Number(d.get("price")) > 0 && f.dataset.imported === "full")
       return popup(
         "Vuelve a importar el archivo con el precio ya establecido para generar solo una muestra.",
@@ -922,11 +988,7 @@ document.onsubmit = async (e) => {
   e.submitter.disabled = true;
   try {
     const result = await api(path, body);
-    if (path === "forgot") {
-      return popup(
-        'Si la cuenta existe, recibirás un código válido por 15 minutos.<button class="btn" onclick="recover()">Ingresar código</button>',
-      );
-    }
+    if (path === "google") return location.assign(result.url);
     if (["recover", "backup", "password"].includes(path)) {
       if (path !== "backup") {
         user = null;
@@ -1058,6 +1120,7 @@ async function render() {
       }
       break;
     case "panel":
+    case "columna":
     case "editar":
       if (!user) {
         access();
@@ -1070,7 +1133,10 @@ async function render() {
       else if (r === "panel") inner = await panel();
       else {
         panelData = await api("panel");
-        inner = editor(panelData.works.find((x) => x.id === id));
+        inner =
+          r === "columna"
+            ? column()
+            : editor(panelData.works.find((x) => x.id === id));
       }
       break;
     case "ficha":
@@ -1086,6 +1152,7 @@ async function render() {
       full = home();
   }
   if (frame !== version) return;
+  $(".columnStudio")?.dispose?.();
   main.innerHTML = full || '<section class="wrap">' + inner + "</section>";
   if (r === "continuar" && w && item("progress", w.id) && $(".essay .prose")) {
     const text = $(".essay .prose"),
@@ -1135,7 +1202,8 @@ if (typeof window !== "undefined" && document.currentScript) {
       document.hidden ||
       dlg.open ||
       $("main form") ||
-      location.hash === "#editar"
+      location.hash === "#columna" ||
+      location.hash.startsWith("#editar")
     )
       return;
     const prior = JSON.stringify(shelf);
@@ -1155,4 +1223,19 @@ if (typeof window !== "undefined" && document.currentScript) {
     if (e.persisted) location.reload();
   });
 }
-load().then(render);
+load()
+  .then(render)
+  .then(() => {
+    const messages = {
+      "#google-error": "No se completó el acceso. Intenta nuevamente.",
+      "#google-cancelado": "Se canceló el inicio con Google.",
+      "#google-vincular":
+        "Ya tienes una cuenta. Entra con tu contraseña y elige Mi biblioteca → Vincular Google.",
+      "#google-correo":
+        "Usa la cuenta de Google con el mismo correo de tu cuenta editorial.",
+    };
+    if (messages[location.hash]) {
+      popup(messages[location.hash]);
+      history.replaceState(null, "", "/");
+    }
+  });

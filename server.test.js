@@ -226,41 +226,118 @@ test("editorial con PostgreSQL desechable", async (t) => {
     },
   );
   await t.test(
-    "Recuperación por correo simulada, caducidad y no reutilización",
+    "Google solo crea lectores y no vincula correos automáticamente",
     async () => {
-      env.RESEND_API_KEY = "mock";
-      env.MAIL_FROM = "test@example.test";
-      let receive;
-      const sent = new Promise((resolve) => (receive = resolve));
-      app.locals.sendRecovery = async (address, code) => {
-        assert.equal(address, creds.email);
-        receive(code);
+      const google = request.agent(app);
+      await post(google, "google", {}).expect(503);
+      env.GOOGLE_CLIENT_ID = "test.apps.googleusercontent.com";
+      env.GOOGLE_CLIENT_SECRET = "test";
+      const original = app.locals.googleIdentity;
+      const start = async (actor, body = {}) => {
+        const target = new URL(
+          (await post(actor, "google", body).expect(200)).body.url,
+        );
+        assert.equal(target.hostname, "accounts.google.com");
+        assert.equal(target.searchParams.get("code_challenge_method"), "S256");
+        assert.equal(
+          target.searchParams.get("redirect_uri"),
+          "http://localhost:3000/auth/google/callback",
+        );
+        return (
+          "/auth/google/callback?code=sample&state=" +
+          target.searchParams.get("state")
+        );
       };
-      const known = await post(guest, "forgot", { email: creds.email }).expect(
-        200,
-      );
-      const unknown = await post(guest, "forgot", {
-        email: "unknown@example.test",
+      try {
+        let identity = {
+          sub: "one",
+          email: "google@example.test",
+          name: "Prueba",
+        };
+        app.locals.googleIdentity = async () => identity;
+        const flow = await start(google);
+        await guest
+          .get(flow)
+          .expect(302)
+          .expect("Location", "/#google-cancelado");
+        await google.get(flow).expect(302).expect("Location", "/#biblioteca");
+        await google
+          .get(flow)
+          .expect(302)
+          .expect("Location", "/#google-cancelado");
+        const account = (await google.get("/api/catalog")).body.user;
+        assert.equal(account.role, "READER");
+        assert.equal(account.googleLinked, true);
+        assert(!("googleSub" in account));
+        await google.get("/api/panel").expect(403);
+        await post(google, "logout", {}).expect(200);
+        await google
+          .get(await start(google))
+          .expect(302)
+          .expect("Location", "/#biblioteca");
+        assert.equal(
+          (await google.get("/api/catalog")).body.user.id,
+          account.id,
+        );
+        await post(google, "logout", {}).expect(200);
+        identity = { sub: "two", email: user.email, name: "Otra" };
+        await google
+          .get(await start(google))
+          .expect(302)
+          .expect("Location", "/#google-vincular");
+        await google.get("/api/panel").expect(401);
+        await post(writer, "google", { current: randomUUID() }).expect(403);
+        await writer
+          .get(await start(writer, { current: user.password }))
+          .expect(302)
+          .expect("Location", "/#biblioteca");
+        await google
+          .get(await start(google))
+          .expect(302)
+          .expect("Location", "/#panel");
+        await google.get("/api/panel").expect(200);
+      } finally {
+        app.locals.googleIdentity = original;
+        delete env.GOOGLE_CLIENT_ID;
+        delete env.GOOGLE_CLIENT_SECRET;
+      }
+    },
+  );
+  await t.test(
+    "Columna enriquecida, créditos y publicación segura",
+    async () => {
+      const html =
+        '<h2>Entrada</h2><p><strong>Texto</strong> <a href="https://example.org">referencia</a></p><figure data-size="wide"><img src="https://res.cloudinary.com/demo/image/upload/editorial/a.webp" alt="Lima"><figcaption>Plaza<small>Crédito de Ana</small></figcaption></figure><script>ignorar()</script>';
+      await post(writer, "works", {
+        kind: "Opinión",
+        genre: "Cultura",
+        price: 0,
+        title: "Galería",
+        summary: "Bajada",
+        articleHtml: html,
+        coverCredit: "Ana",
+        action: "review",
       }).expect(200);
-      assert.deepEqual(known.body, unknown.body);
-      const data = {
-        email: creds.email,
-        password: randomUUID(),
-        code: await sent,
-      };
-      await post(guest, "recover", data).expect(200);
-      await post(guest, "recover", data).expect(400);
-      await a.get("/api/library").expect(401);
-      const again = new Promise((resolve) => (receive = resolve));
-      await post(guest, "forgot", { email: creds.email }).expect(200);
-      data.code = await again;
-      await db.user.update({
-        where: { id: userId },
-        data: { resetUntil: new Date(0) },
-      });
-      await post(guest, "recover", data).expect(400);
-      delete env.RESEND_API_KEY;
-      delete env.MAIL_FROM;
+      const w = await db.work.findFirstOrThrow({ where: { title: "Galería" } });
+      assert.match(w.content, /Crédito de Ana/);
+      assert.doesNotMatch(w.articleHtml, /script/);
+      await post(root, "review/" + w.id, {
+        state: "PUBLISHED",
+        score: null,
+        updated: w.updated,
+      }).expect(200);
+      const { body } = await guest.get("/api/read/" + w.id).expect(200);
+      assert.equal(body.coverCredit, "Ana");
+      assert.match(body.articleHtml, /<strong>Texto/);
+      assert.match(body.articleHtml, /data-size="wide"/);
+      assert(
+        !("articleHtml" in (await guest.get("/api/catalog")).body.works[0]),
+      );
+      await guest.get("/api/pdf/" + w.id).expect(200);
+      await guest
+        .post("/api/illustrations")
+        .set("X-Editorial", "1")
+        .expect(401);
     },
   );
   await t.test("voto reemplazable y compra manual", async () => {

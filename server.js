@@ -1,3 +1,5 @@
+import { googleReady, googleRoutes } from "./google.js";
+import { cleanArticle, plainArticle } from "./article.js";
 import { readerRoutes, alertUsers, onPublication } from "./readers.js";
 import express from "express";
 import helmet from "helmet";
@@ -90,7 +92,7 @@ app.use(
       directives: {
         "script-src": ["'self'"],
         "script-src-attr": ["'unsafe-inline'"],
-        "img-src": ["'self'", "https://res.cloudinary.com", "data:"],
+        "img-src": ["'self'", "https://res.cloudinary.com", "data:", "blob:"],
         "upgrade-insecure-requests": prod ? [] : null,
       },
     },
@@ -133,14 +135,45 @@ app.use("/api", async (r, s, next) => {
         (!r.get("origin") || r.get("origin") === base),
       403,
     );
-  if (r.cookies.sid)
-    r.user = (
+  if (r.cookies.sid) {
+    const account = (
       await db.session.findFirst({
         where: { hash: digest(r.cookies.sid), expires: { gt: new Date() } },
-        select: { user: { select: { ...safeUser, role: true } } },
+        select: {
+          user: {
+            select: {
+              ...safeUser,
+              role: true,
+              googleSub: true,
+              password: true,
+            },
+          },
+        },
       })
     )?.user;
+    if (account) {
+      const { password, googleSub, ...rest } = account;
+      r.user = {
+        ...rest,
+        googleLinked: !!googleSub,
+        googleOnly: password === "google-only",
+      };
+    }
+  }
   next();
+});
+googleRoutes({
+  app,
+  base,
+  db,
+  token,
+  digest,
+  limit,
+  cookie,
+  email,
+  check,
+  hash,
+  pass,
 });
 readerRoutes({
   app,
@@ -246,6 +279,11 @@ async function image(file) {
       .end(buffer),
   );
 }
+app.post("/api/illustrations", editorial, limit(45), upload, async (r, s) => {
+  check(r.file, 400, "Selecciona una imagen");
+  const src = await image(r.file);
+  s.json({ src });
+});
 app.post("/api/profile", editorial, upload, async (r, s) => {
   await db.user.update({
     where: { id: r.user.id },
@@ -277,13 +315,22 @@ app.post("/api/works", editorial, limit(30), workFiles, async (r, s) => {
       cents <= 1000000 &&
       (kind === "Libro" || !cents),
   );
+  const articleHtml =
+    kind !== "Libro" && b.articleHtml
+      ? cleanArticle(field(b.articleHtml, 200000))
+      : null;
+  const optional = (x, n) => (x ? field(x, n) : "");
   let data = {
+    articleHtml,
+    coverCaption: optional(b.coverCaption, 300),
+    coverCredit: optional(b.coverCredit, 180),
+    coverAlt: optional(b.coverAlt, 300),
     kind,
     cents,
     title: field(b.title),
     genre: field(b.genre),
     summary: field(b.summary, 1500),
-    content: field(b.content, 80000),
+    content: field(articleHtml ? plainArticle(articleHtml) : b.content, 80000),
     state: b.action === "review" ? "REVIEW" : "DRAFT",
   };
   data.minutes = Math.max(1, Math.ceil(data.content.split(/\s+/).length / 210));
@@ -422,7 +469,7 @@ app.get("/api/panel", editorial, async (r, s) => {
 app.get("/api/catalog", async (r, s) => {
   let works = await db.work.findMany({
     where: publicWork,
-    omit: { content: true },
+    omit: { content: true, articleHtml: true },
     include: {
       author: { select: safeUser },
       _count: {
@@ -440,6 +487,7 @@ app.get("/api/catalog", async (r, s) => {
   if (!r.cookies.visitor)
     s.cookie("visitor", token(), { ...cookie, maxAge: 31536000000 });
   s.json({
+    google: googleReady(),
     tools: [env.ESCRIBIENDO_URL, env.LEE_URL].map((link) =>
       link && URL.canParse(link) && new URL(link).protocol === "https:"
         ? new URL(link).href
@@ -631,6 +679,12 @@ app.get("/api/pdf/:id", limit(40), async (r, s) => {
     .text(w.title)
     .fontSize(16)
     .text(w.author.name)
+    .fontSize(11)
+    .text(
+      [w.coverCaption, w.coverCredit ? "Portada · " + w.coverCredit : ""]
+        .filter(Boolean)
+        .join(" — "),
+    )
     .moveDown()
     .fontSize(14)
     .text(
@@ -741,7 +795,9 @@ app.get(["/", "/revista", "/obra/:id"], async (r, s) => {
       escape(w.summary) +
       "</p>" +
       (!w.cents
-        ? '<div style="white-space:pre-wrap">' + escape(w.content) + "</div>"
+        ? '<div style="white-space:pre-wrap">' +
+          (w.articleHtml || escape(w.content)) +
+          "</div>"
         : "") +
       "</article>"
     : "";

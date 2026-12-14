@@ -87,5 +87,20 @@ El registro es opcional. Acceder → Crear cuenta de lector abre una biblioteca 
 - Las cuentas sincronizan guardados, autores seguidos, temas, citas y avance. El avance se registra al dejar de hacer scroll por un instante. Los cambios se recuperan al abrir la biblioteca, al volver a la pestaña y con Sincronizar. Para ti prioriza autores seguidos y temas elegidos, y puntúa afinidades con las obras guardadas, citadas y leídas.
 - Avisos internos por publicaciones y respuestas aprobadas. Los autores también ven devoluciones a borrador. Se muestran los 60 últimos. Puedes pausarlos o marcarlos como leídos. No son notificaciones push.
 - Guarda el código privado de un solo uso que aparece al registrarte, cambiar la clave o recuperarla. Puedes reemplazarlo en Biblioteca con tu contraseña actual. La recuperación revoca las sesiones anteriores y los códigos previos.
-- /#recuperar acepta correo, código y nueva clave. Para habilitar el envío por correo añade RESEND_API_KEY y MAIL_FROM en Render. Usa una clave de envío de Resend y una dirección de remitente autorizada en tu dominio. Reinicia el servicio. El código por correo dura 15 minutos. Sin esas variables se puede usar el código de respaldo. No guardes claves en GitHub.
 - El despliegue sigue usando npm start. La migración 202612140003_readers conserva los usuarios y las publicaciones existentes.
+
+## Acceso con Google
+
+1. Crea en Google Cloud un cliente de OAuth de tipo aplicación web. Configura la pantalla de consentimiento y los usuarios de prueba si la aplicación está en modo de pruebas.
+2. Registra como URI de redirección autorizada exactamente https://editorialnoparatodos.onrender.com/auth/google/callback . Si usas otro dominio cambia también PUBLIC_URL en Render. Para desarrollo local usa http://localhost:3000/auth/google/callback .
+3. Añade GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET al entorno privado del servicio y reinícialo. No se necesita proveedor de correo para acceder ni para usar el código de respaldo. Si faltan credenciales, el botón de Google permanece oculto.
+4. Las cuentas locales se vinculan desde Mi biblioteca → Vincular Google tras confirmar la contraseña y seleccionar el mismo correo. Si el correo ya existe nunca se fusionan cuentas automáticamente. Las altas por Google crean lectores y se recuperan con Google. El sitio solo solicita identidad básica y no almacena tokens de acceso.
+5. Para las cuentas con contraseña se mantiene /#recuperar con un código de respaldo de un solo uso. Las cuentas de Google no tienen contraseña local.
+
+## Columnas y panfletos
+
+En Mi panel → Escribir columna elige el formato y tema. Añade título, bajada y portada, con su descripción, pie y crédito. La portada se envía cuando guardas la publicación. Las imágenes interiores se suben al insertarlas, incluso si abandonas el borrador. Utiliza únicamente imágenes autorizadas para su publicación. Admite JPG, PNG y WebP de hasta 5 MB.
+
+El editor visual usa Tiptap y se carga solo al escribir. La barra incluye títulos, citas, enlaces, listas, separadores y formato de texto. Selecciona texto para abrir la barra flotante. Puedes pegar, arrastrar o insertar una imagen y pulsarla para cambiar sus metadatos, presentación o eliminarla del artículo. La copia de pestaña conserva texto y referencias a imágenes ya subidas. Vuelve a seleccionar la portada local tras recuperar una copia. Guardar borrador lo almacena en el servidor. La versión web muestra las ilustraciones. El PDF gratuito sigue siendo una edición de texto con créditos.
+
+El comando npm run build genera el cliente Prisma y el módulo público del editor. La migración aditiva conserva artículos anteriores y sus versiones de texto simple.
