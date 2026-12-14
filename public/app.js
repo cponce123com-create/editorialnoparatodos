@@ -1171,7 +1171,8 @@ document.onsubmit = async (e) => {
       }
       return showCode(result.backup);
     }
-    if (path === "register") {
+    if (path === "register") return verifyReaderForm(body.email);
+    if (path === "verify-reader") {
       dlg.close();
       await load();
       history.replaceState(null, "", "/#biblioteca");
@@ -1348,6 +1349,10 @@ async function render() {
           )
           .join("") || "<p>Aún no hay lecturas gratuitas.</p>"
       }`;
+      break;
+    case "verificar":
+      inner = "Verifica tu correo";
+      verifyReaderForm();
       break;
     case "recuperar":
       inner = "Recuperar acceso";
@@ -1685,4 +1690,13 @@ async function submitMfa(f) {
   } finally {
     f.inert = false;
   }
+}
+
+function verifyReaderForm(address = "") {
+  popup(
+    '<h2>Verifica tu correo</h2><p>Si el correo admite registro, recibirás un código válido durante 15 minutos. Si ya tienes cuenta, puedes acceder o recuperar tu contraseña.</p><form data-path="verify-reader">' +
+      input("email", "Correo", address, "email") +
+      input("code", "Código recibido por correo", "", "text") +
+      '<button class="btn">Verificar y activar cuenta</button></form><button onclick="register()">Solicitar otro código</button><button onclick="access()">Acceder</button>',
+  );
 }

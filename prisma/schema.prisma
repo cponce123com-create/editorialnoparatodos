@@ -394,3 +394,12 @@ model MfaCode {
 
   @@id([userId, hash])
 }
+
+model PendingReader {
+  email     String   @id
+  name      String
+  password  String
+  tokenHash String
+  expires   DateTime
+  requested DateTime @default(now())
+}

@@ -403,12 +403,23 @@ test("editorial con PostgreSQL desechable", async (t) => {
     name: "Lector",
   };
   let backup, userId;
+  const sentCodes = new Map();
   await t.test("Registro opcional y permisos de lector", async () => {
+    env.BREVO_API_KEY = "clave-de-prueba";
+    env.MAIL_FROM = "noreply@example.test";
+    app.locals.sendVerification = async (address, subject, text) =>
+      sentCodes.set(address, text.match(/[a-f0-9]{64}/)[0]);
     const res = await post(a, "register", {
       ...creds,
       role: "SUPERADMIN",
     }).expect(200);
-    backup = res.body.backup;
+    await a.get("/api/library").expect(401);
+    assert(!(await db.user.count({ where: { email: creds.email } })));
+    const verified = await post(a, "verify-reader", {
+      email: creds.email,
+      code: sentCodes.get(creds.email),
+    }).expect(200);
+    backup = verified.body.backup;
     const session = (await a.get("/api/catalog")).body.user;
     userId = session.id;
     assert.equal(session.role, "READER");
@@ -421,6 +432,18 @@ test("editorial con PostgreSQL desechable", async (t) => {
       ...creds,
       email: "another@example.test",
     }).expect(200);
+    await post(other, "verify-reader", {
+      email: "another@example.test",
+      code: sentCodes.get("another@example.test"),
+    }).expect(200);
+    const repeated = await post(guest, "register", creds).expect(200);
+    assert.deepEqual(repeated.body, res.body);
+    await post(guest, "verify-reader", {
+      email: creds.email,
+      code: sentCodes.get(creds.email),
+    }).expect(400);
+    delete env.BREVO_API_KEY;
+    delete env.MAIL_FROM;
     await post(b, "login", creds).expect(200);
   });
   await t.test(
@@ -752,6 +775,15 @@ test("editorial con PostgreSQL desechable", async (t) => {
           name: "Prueba",
         };
         app.locals.googleIdentity = async () => identity;
+        await db.pendingReader.create({
+          data: {
+            email: identity.email,
+            name: "No verificado",
+            password: "no-activada",
+            tokenHash: "sin-verificar",
+            expires: new Date(Date.now() + 60000),
+          },
+        });
         const flow = await start(google);
         await guest
           .get(flow)
@@ -765,6 +797,10 @@ test("editorial con PostgreSQL desechable", async (t) => {
         const account = (await google.get("/api/catalog")).body.user;
         assert.equal(account.role, "READER");
         assert.equal(account.googleLinked, true);
+        assert.equal(
+          await db.pendingReader.count({ where: { email: identity.email } }),
+          0,
+        );
         assert(!("googleSub" in account));
         await google.get("/api/panel").expect(403);
         await post(google, "logout", {}).expect(200);
@@ -1645,6 +1681,33 @@ test("editorial con PostgreSQL desechable", async (t) => {
       }).expect(400);
       await secure.get("/api/panel").expect(401);
       assert.equal(await db.mfaCode.count({ where: { userId: u.id } }), 0);
+    },
+  );
+
+  await t.test(
+    "Un código de registro vencido o incorrecto no activa ni abre sesión",
+    async () => {
+      const { createHash } = await import("node:crypto");
+      const email = "expired-reader@example.test";
+      await db.pendingReader.create({
+        data: {
+          email,
+          name: "Pendiente",
+          password: "sin-activar",
+          tokenHash: createHash("sha256").update("caducado").digest("hex"),
+          expires: new Date(0),
+        },
+      });
+      const pending = request.agent(app);
+      await post(pending, "verify-reader", {
+        email,
+        code: "incorrecto",
+      }).expect(400);
+      await post(pending, "verify-reader", { email, code: "caducado" }).expect(
+        400,
+      );
+      assert.equal(await db.user.count({ where: { email } }), 0);
+      await pending.get("/api/library").expect(401);
     },
   );
   await t.test("Cierre y revocación de sesiones", async () => {

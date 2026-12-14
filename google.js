@@ -155,6 +155,7 @@ export function googleRoutes({
           },
         });
       }
+      await db.pendingReader.deleteMany({ where: { email: addr } });
       const sid = token(),
         maxAge = 86400000;
       await db.session.create({
