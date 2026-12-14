@@ -1737,6 +1737,22 @@ test("editorial con PostgreSQL desechable", async (t) => {
       );
     },
   );
+
+  await t.test(
+    "Las fechas updated inválidas producen 400 sin consultar Prisma",
+    async () => {
+      await post(root, "review/demo0", {
+        state: "PUBLISHED",
+        score: null,
+        updated: "no-es-fecha",
+      }).expect(400);
+      await post(root, "works", {
+        ...baseWork,
+        id: "demo0",
+        updated: "no-es-fecha",
+      }).expect(400);
+    },
+  );
   await t.test("Cierre y revocación de sesiones", async () => {
     const author = await db.user.findUnique({ where: { email: user.email } });
     await post(root, "reset/" + author.id, {}).expect(200);

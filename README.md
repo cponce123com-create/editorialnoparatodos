@@ -222,3 +222,9 @@ TOTP_ENCRYPTION_KEY debe ser una clave hexadecimal aleatoria de 64 caracteres, g
 ## Auditoría · Punto 13
 
 Los lectores existentes conservan su acceso. Los registros nuevos se guardan en PendingReader y se activan después de verificar un código de correo de un solo uso, válido durante 15 minutos. La respuesta de registro no confirma si existe una cuenta. Una dirección pendiente no reserva una cuenta activa ni bloquea Google. El acceso con Google usa su validación de correo y elimina el registro pendiente. Las cuentas de lectores nuevas creadas por correo requieren BREVO_API_KEY y MAIL_FROM configurados y el remitente verificado. Las pruebas simulan el envío, sin correos reales.
+
+## Auditoría · Puntos 15 y 16
+
+Las sesiones tienen índices por userId y expires. El proceso elimina las caducadas al arrancar y cada hora, sin hacerlo en cada login. Las fechas updated inválidas devuelven 400. SIGTERM y SIGINT detienen el servidor y sus temporizadores y después desconectan Prisma, dejando hasta diez segundos para terminar conexiones.
+
+SENTRY_DSN es opcional por entorno. El reporte usa el protocolo HTTPS de sobres de Sentry mediante fetch nativo, sin añadir dependencias. Se registran mensaje y traza con secretos de entorno redactados. No se adjuntan solicitudes, cookies ni cuerpos. SENTRY_ENVIRONMENT distingue el entorno. Si el envío falla, se conserva el registro local y la respuesta al cliente sigue siendo genérica.

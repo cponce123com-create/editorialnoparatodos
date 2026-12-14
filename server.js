@@ -1,3 +1,6 @@
+import { parseUpdated } from "./dates.js";
+import { captureError } from "./errors.js";
+import { installShutdown } from "./shutdown.js";
 import { cleanExpiredSessions } from "./sessions.js";
 import { equalCredential } from "./credentials.js";
 import { mfaRoutes } from "./mfa.js";
@@ -518,7 +521,7 @@ app.post("/api/works", editorial, limit(240), workFiles, async (r, s) => {
         id: field(b.id),
         authorId: r.user.id,
         state: "DRAFT",
-        updated: new Date(field(b.updated)),
+        updated: parseUpdated(b.updated),
       }
     : null;
   if (b.seriesId !== undefined) {
@@ -593,7 +596,7 @@ app.post("/api/review/:id", admin, async (r, s) => {
     ["PUBLISHED", "DRAFT", "HIDDEN"].includes(state) &&
       (score === null || (Number.isFinite(score) && score >= 1 && score <= 5)),
   );
-  let where = { id: r.params.id, updated: new Date(r.body.updated) };
+  let where = { id: r.params.id, updated: parseUpdated(r.body.updated) };
   await db.$transaction(async (tx) => {
     const previous = await tx.work.findFirst({
       where,
@@ -1560,7 +1563,7 @@ app.use((err, r, s, next) => {
       : err instanceof multer.MulterError || err.status === 400
         ? 400
         : 500);
-  if (code === 500) console.error(err.name, err.code);
+  if (code >= 500) void captureError(err);
   s.status(code).json({
     error:
       code === 413
@@ -1589,7 +1592,7 @@ async function planReleases() {
     delay = Math.max(250, Math.min(2147483647, +next.scheduled - Date.now()));
   } catch (err) {
     delay = 60000;
-    console.error("Programación", err.code);
+    void captureError(err);
   } finally {
     if (current === generation && delay)
       releaseTimer = setTimeout(planReleases, delay).unref();
@@ -1599,12 +1602,14 @@ if (import.meta.main) {
   await init();
   await planReleases();
   await cleanExpiredSessions(db);
-  setInterval(
-    () =>
-      cleanExpiredSessions(db).catch((err) =>
-        console.error("Limpieza de sesiones", err),
-      ),
+  const sessionTimer = setInterval(
+    () => cleanExpiredSessions(db).catch((err) => void captureError(err)),
     3600000,
   ).unref();
-  app.listen(Number(env.PORT || 3000), "0.0.0.0");
+  const server = app.listen(Number(env.PORT || 3000), "0.0.0.0");
+  installShutdown(server, db, () => {
+    generation++;
+    clearTimeout(releaseTimer);
+    clearInterval(sessionTimer);
+  });
 }
