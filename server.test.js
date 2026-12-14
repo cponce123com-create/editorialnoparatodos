@@ -552,6 +552,18 @@ test("editorial con PostgreSQL desechable", async (t) => {
         episode: "1",
         action: "review",
       };
+      const { body: draftPart } = await post(writer, "works", {
+        ...create,
+        episode: "8",
+        action: "auto",
+      }).expect(200);
+      await post(writer, "works", {
+        ...baseWork,
+        id: draftPart.id,
+        updated: draftPart.updated,
+        kind: "Libro",
+        price: "9",
+      }).expect(400);
       await post(root, "works", create).expect(400);
       await post(a, "series", { title: "Otra" }).expect(403);
       const { body: first } = await post(writer, "works", create).expect(200);
@@ -623,9 +635,18 @@ test("editorial con PostgreSQL desechable", async (t) => {
       assert(items.some((x) => x.kind === "finished"));
       const path = "readers/" + userId;
       await guest.get("/api/" + path).expect(404);
+      await db.readerItem.create({
+        data: {
+          userId,
+          kind: "collection",
+          target: "retirado",
+          value: "Colección fuera de catálogo",
+        },
+      });
       await post(a, "visibility", { visible: true }).expect(200);
       const profile = (await guest.get("/api/" + path)).body;
       assert(!profile.email);
+      assert(!profile.items.some((x) => x.target === "retirado"));
       assert(
         profile.items.every((x) =>
           ["status", "collection", "fav"].includes(x.kind),
@@ -1145,6 +1166,111 @@ test("editorial con PostgreSQL desechable", async (t) => {
     await post(root, "settle/" + o.id, { cents: o.cents + 1 }).expect(409);
     await post(root, "settle/" + o.id, { cents: 100 }).expect(200);
     await post(root, "settle/" + o.id, { cents: 100 }).expect(409);
+  });
+  await t.test("Portada con versiones y permisos de dirección", async () => {
+    const data = {
+      revision: 0,
+      label: "Destacado",
+      heading: "Recomendados",
+      hero: "demo0",
+      palette: "tinta",
+      count: 3,
+      rail: false,
+      magazine: true,
+      announcement: "Novedades",
+    };
+    await guest.get("/api/control").expect(403);
+    await writer.get("/api/front").expect(403);
+    await post(writer, "front", data).expect(403);
+    await post(root, "front", { ...data, hero: "ausente" }).expect(400);
+    await post(root, "front", { ...data, palette: "otra" }).expect(400);
+    const responses = await Promise.all([
+      post(root, "front", data),
+      post(root, "front", data),
+    ]);
+    assert.deepEqual(responses.map((x) => x.status).sort(), [200, 409]);
+    await post(root, "front", {
+      ...data,
+      revision: 1,
+      heading: "Mi selección",
+    }).expect(200);
+    assert.equal(
+      (await guest.get("/api/catalog")).body.front.heading,
+      "Mi selección",
+    );
+    assert.equal(
+      (await root.get("/api/front")).body[1].settings.heading,
+      "Recomendados",
+    );
+  });
+  await t.test(
+    "Venta y liquidación con porcentaje histórico, constancia y referencias privadas",
+    async () => {
+      const author = await db.user.findUnique({ where: { email: user.email } });
+      const w = await db.work.create({
+        data: {
+          authorId: author.id,
+          title: "Otra orilla",
+          summary: "Relato",
+          cover: "/0.webp",
+          kind: "Libro",
+          genre: "Ficción",
+          content: "Muestra",
+          state: "PUBLISHED",
+          cents: 1599,
+        },
+      });
+      const agreement = "agreements/" + w.id;
+      await post(writer, agreement, { rateBps: 3500, revision: 0 }).expect(403);
+      await post(root, agreement, { rateBps: 10001, revision: 0 }).expect(400);
+      await post(root, agreement, { rateBps: 3500, revision: 0 }).expect(200);
+      await post(guest, "buy/" + w.id, {}).expect(200);
+      const o = await db.order.findFirst({ where: { workId: w.id } });
+      await post(root, agreement, { rateBps: 5000, revision: 1 }).expect(200);
+      await post(root, agreement, { rateBps: 2000, revision: 1 }).expect(409);
+      const path = "/api/receipt/" + o.id;
+      await writer.get(path).expect(404);
+      const pay = { status: "Pagado", reference: "OP-999" };
+      await post(root, "order/" + o.id, pay).expect(200);
+      await guest.get(path).expect(401);
+      await writer.get(path).expect(200).expect("content-type", /pdf/);
+      const second = await db.order.create({
+        data: { workId: w.id, cents: 1599 },
+      });
+      await post(root, "order/" + second.id, {
+        ...pay,
+        reference: "op-999",
+      }).expect(409);
+      assert.equal(
+        (await db.order.findUnique({ where: { id: second.id } })).status,
+        "Iniciado",
+      );
+      await post(root, "order/" + o.id, { status: "Entregado" }).expect(200);
+      const results = await Promise.all(
+        [1, 2].map(() =>
+          post(root, "settle/" + o.id, { cents: 560, reference: "REG-777" }),
+        ),
+      );
+      assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+      const sales = (await root.get("/api/ledger?filter=Liquidado&q=OP-999"))
+        .body;
+      assert.equal(sales.total, 1);
+      assert.equal(sales.rows[0].rateBps, 3500);
+      assert(sales.rows[0].paidAt && sales.rows[0].deliveredAt);
+      assert.equal(sales.paid.royalty, 560);
+      const own = await writer.get("/api/ledger?filter=Liquidado").expect(200);
+      assert.equal(own.body.total, 1);
+      assert(!own.text.includes("OP-999") && !own.text.includes("REG-777"));
+      assert(!(await writer.get("/api/panel")).text.includes("OP-999"));
+      const other = await db.order.findFirst({
+        where: { workId: "demo0", status: "Entregado" },
+      });
+      await writer.get("/api/receipt/" + other.id).expect(404);
+      await guest.get("/api/ledger").expect(401);
+      await root.get("/api/ledger?month=2026-13").expect(400);
+    },
+  );
+  await t.test("Cierre y revocación de sesiones", async () => {
     const author = await db.user.findUnique({ where: { email: user.email } });
     await post(root, "reset/" + author.id, {}).expect(200);
     await writer.get("/api/panel").expect(401);

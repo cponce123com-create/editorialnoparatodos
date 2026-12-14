@@ -1,0 +1,213 @@
+const initialFront = {
+  label: "Selección editorial",
+  heading: "Novedades",
+  announcement: "",
+  palette: "arena",
+  count: 6,
+  hero: "",
+  rail: true,
+  magazine: true,
+};
+let coverSettings = initialFront,
+  frontLog = [],
+  deals = [],
+  ledgerRows = [],
+  ledgerQuery = { filter: "", month: "", q: "", page: 1 };
+const chief = () => user?.role === "SUPERADMIN";
+function deskTasks(data) {
+  const actions = [
+    ["review", "Revisión de obras", ""],
+    ["comments", "Comentarios", ""],
+    ["clubs", "Mensajes de clubes", "#clubes"],
+    ["payment", "Por cobrar", "#ventas/Iniciado"],
+    ["delivery", "Por entregar", "#ventas/Pagado"],
+    ["settlements", "Por liquidar", "#ventas/Pendiente"],
+  ];
+  const prefs = JSON.parse(localStorage.getItem("desk:" + user.id) || "[]");
+  return `<section class="commandDesk"><div class="row between"><div class="label">Dirección editorial · ${data.live} publicaciones</div><div class="row"><a class="pill" href="#portada">Editar portada</a><a class="btn" href="#ventas">Ventas y regalías</a></div></div><div class="taskTiles">${actions.map(([k, name, link]) => `<a data-task="${k}" ${prefs.includes(k) ? "hidden" : ""} ${link ? `href="${link}"` : `href="#panel" onclick="jumpDesk('${k}');return false"`}><b>${data[k]}</b>${name} →</a>`).join("")}</div><details><summary>Configurar accesos en este dispositivo</summary><div class="row">${actions.map(([k, name]) => `<label><input type="checkbox" data-show="${k}" onchange="setTile(this)" ${prefs.includes(k) ? "" : "checked"}>${name}</label>`).join("")}</div></details></section>`;
+}
+function setTile(x) {
+  const group = x.closest(".commandDesk");
+  group.querySelector('[data-task="' + x.dataset.show + '"]').hidden =
+    !x.checked;
+  localStorage.setItem(
+    "desk:" + user.id,
+    JSON.stringify(
+      [...group.querySelectorAll("[data-show]:not(:checked)")].map(
+        (n) => n.dataset.show,
+      ),
+    ),
+  );
+}
+function jumpDesk(k) {
+  const target = k === "comments" ? $("#reviewComments") : $("#workFilter");
+  if (k === "comments") {
+    target.open = true;
+    const outer = target.parentElement.closest("details");
+    if (outer) outer.open = true;
+  } else {
+    target.value = "REVIEW";
+    filterWorks();
+  }
+  target.scrollIntoView({ block: "start" });
+}
+function filterWorks() {
+  const state = $("#workFilter").value,
+    term = $("#workQuery").value.toLowerCase();
+  document
+    .querySelectorAll("[data-work-state]")
+    .forEach(
+      (el) =>
+        (el.hidden =
+          !!(state && state !== el.dataset.workState) ||
+          !el.querySelector("strong").textContent.toLowerCase().includes(term)),
+    );
+}
+const pickOptions = (values, selected) =>
+  values
+    .map(
+      ([v, label]) =>
+        `<option value="${esc(v)}" ${selected === v ? "selected" : ""}>${esc(label)}</option>`,
+    )
+    .join("");
+async function frontView() {
+  frontLog = await api("front");
+  return `<a href="#panel">← Mi panel</a><h1>Portada</h1><p>La versión pública cambia al pulsar Publicar portada. Puedes recuperar una versión anterior y revisarla antes de publicar.</p><div class="frontLayout"><aside><label>Versiones<select onchange="frontEditor(this.value)">${frontLog.map((x, i) => `<option value="${i}">v${x.revision} · ${localDate(x.created)}</option>`).join("")}<option value="-1">Diseño original</option></select></label><div id="frontFields">${frontFields(0)}</div></aside><div><div class="label">Vista previa</div><div class="previewScroll" tabindex="0" aria-label="Vista previa de la portada"><div id="frontPreview" inert></div></div></div></div>`;
+}
+function frontEditor(index) {
+  $("#frontFields").innerHTML = frontFields(index);
+  frontPreview();
+}
+function frontFields(index) {
+  const x = frontLog[index]?.settings || initialFront;
+  return `<form data-management="front" oninput="frontPreview()"><label>Obra destacada<select name="hero">${pickOptions([["", "Destacado automático"], ...works.map((w) => [w.id, w.title + " · " + w.author.name])], x.hero)}</select></label><label>Paleta<select name="palette">${pickOptions(
+    [
+      ["arena", "Arena"],
+      ["bosque", "Bosque"],
+      ["tinta", "Tinta"],
+    ],
+    x.palette,
+  )}</select></label><label>Antetítulo<input name="label" maxlength="45" required value="${esc(x.label)}"></label><label>Aviso opcional<textarea name="announcement" maxlength="150">${esc(x.announcement)}</textarea></label><label>Título de la sección<input name="heading" required maxlength="65" value="${esc(x.heading)}"></label><label>Máximo de libros<select name="count">${pickOptions(
+    [3, 6, 9, 12].map((n) => [n, n]),
+    x.count,
+  )}</select></label><label><input type="checkbox" name="rail" ${x.rail ? "checked" : ""}> Cinta de titulares</label><label><input type="checkbox" name="magazine" ${x.magazine ? "checked" : ""}> Sección de revista</label><button class="btn">Publicar portada</button><output></output></form>`;
+}
+function readFront(f) {
+  const d = new FormData(f);
+  return {
+    ...Object.fromEntries(d),
+    rail: d.has("rail"),
+    magazine: d.has("magazine"),
+    count: Number(d.get("count")),
+    revision: frontLog[0]?.revision || 0,
+  };
+}
+function frontPreview() {
+  const settings = readFront($("[data-management=front]"));
+  $("#frontPreview").innerHTML = home(
+    settings,
+    Math.max(
+      0,
+      works.findIndex((x) => x.id === settings.hero),
+    ),
+  );
+}
+const ledgerFilters = [
+  ["", "Todos los pedidos"],
+  ["Iniciado", "Por cobrar"],
+  ["Pagado", "Por entregar"],
+  ["Entregado", "Entregados"],
+  ["Pendiente", "Por liquidar"],
+  ["Liquidado", "Liquidados"],
+  ["Cancelado", "Cancelados"],
+];
+async function salesView(id) {
+  if (!id && !ledgerQuery.q)
+    ledgerQuery = { filter: "", month: "", q: "", page: 1 };
+  if (id && ledgerFilters.some((x) => x[0] === id))
+    ledgerQuery = { filter: id, q: "", month: "", page: 1 };
+  const x = ledgerQuery;
+  if (chief()) deals = await api("agreements");
+  return `<a href="#panel">← Mi panel</a><h1>Ventas y regalías</h1>${chief() ? agreementBox() : ""}<form class="ledgerFilters" data-management="filter"><label>Buscar<input name="q" maxlength="100" placeholder="Pedido, obra o autor" value="${esc(x.q)}"></label><label>Estado<select name="filter">${pickOptions(ledgerFilters, x.filter)}</select></label><label>Mes del pedido<input type="month" name="month" value="${esc(x.month)}"></label><button class="btn">Consultar</button></form><div id="ledger">${await ledgerContent()}</div>`;
+}
+function agreementBox() {
+  const paid = works.filter((w) => w.cents);
+  if (!paid.length) return "";
+  return `<details class="workbox"><summary>Acuerdos de regalías</summary><p>Se aplica a pedidos nuevos. La regalía se calcula sobre el precio de venta y se redondea a céntimos. El pago al autor se realiza por fuera de la web.</p><form data-management="rate"><label>Obra<select name="work" onchange="refreshRate(this.form)">${pickOptions(paid.map((w) => [w.id, w.title + " · " + w.author.name]))}</select></label><label>Porcentaje acordado<input type="number" min="0" step="0.01" max="100" name="rate" required placeholder="Sin acuerdo"></label><button class="pill">Guardar acuerdo</button><output></output></form></details>`;
+}
+function refreshRate(f) {
+  if (!f) return;
+  const d = deals.find((d) => d.workId === f.elements.work.value);
+  f.elements.rate.value = d ? d.rateBps / 100 : "";
+  f.querySelector("output").textContent = "";
+}
+function royaltyFor(o) {
+  return o.rateBps == null ? null : Math.round((o.rateBps * o.cents) / 10000);
+}
+async function ledgerContent() {
+  const { total, rows, paid } = await api(
+    "ledger?" + new URLSearchParams(ledgerQuery),
+  );
+  ledgerRows = rows;
+  const page = ledgerQuery.page;
+  return `<div class="stats"><div>Pedidos<b>${total}</b></div><div>Cobrado<b>${amountPEN(paid.cents || 0)}</b></div><div>Regalías abonadas<b>${amountPEN(paid.royalty || 0)}</b></div></div>${rows.map((o, i) => `<article class="ledgerRow"><div><small>${localDate(o.created)} · ${o.preorder ? "Preventa · " : ""}${o.status}</small><h3>${esc(o.titleSnapshot || o.work.title)}</h3>${esc(o.authorSnapshot || o.work.edition?.authorName || o.work.author.name)} · ${amountPEN(o.cents)}<br><small>${o.id}</small></div><div>${o.rateBps == null ? "Sin acuerdo registrado" : "Pactado · " + o.rateBps / 100 + " % · " + amountPEN(royaltyFor(o))}${o.settled ? "<p>Liquidado · " + amountPEN(o.royalty) + " · " + localDate(o.settled) + "</p>" : ""}${o.paymentRef ? "<p>Pago · " + esc(o.paymentRef) + "</p>" : ""}${o.settlementRef ? "<p>Liquidación · " + esc(o.settlementRef) + "</p>" : ""}</div><div class="row">${["Pagado", "Entregado"].includes(o.status) ? `<a class="pill" href="/api/receipt/${o.id}" download>Constancia PDF</a>` : ""}${chief() ? (o.status === "Iniciado" ? ["Pagado", "Cancelado"] : o.status === "Pagado" ? ["Entregado"] : o.status === "Entregado" && !o.settled ? ["Liquidar"] : []).map((a) => `<button class="pill" onclick="orderDialog(${i},'${a}')">${a}</button>`).join("") : ""}</div></article>`).join("") || "<p>Sin pedidos en esta selección.</p>"}<div class="row"><button ${page <= 1 ? "disabled" : ""} onclick="ledgerPage(-1)">← Anterior</button> Página ${page} <button ${page * 25 >= total ? "disabled" : ""} onclick="ledgerPage(1)">Siguiente →</button></div>`;
+}
+async function ledgerPage(delta = 0) {
+  ledgerQuery.page += delta;
+  const el = $("#ledger");
+  el.inert = true;
+  try {
+    el.innerHTML = await ledgerContent();
+  } finally {
+    el.inert = false;
+  }
+}
+function orderDialog(i, action) {
+  const o = ledgerRows[i],
+    due = royaltyFor(o);
+  popup(
+    `<h2>${action}</h2><p>${esc(o.titleSnapshot || o.work.title)} · ${amountPEN(o.cents)}</p><form data-management="record" data-id="${o.id}" data-action="${action}">${action === "Liquidar" ? `<label>Importe ya abonado al autor en soles<input name="amount" type="number" required min="0" max="${o.cents / 100}" step="0.01" value="${due == null ? "" : (due / 100).toFixed(2)}"></label>` : ""}${["Pagado", "Liquidar"].includes(action) ? '<label>Referencia de operación (opcional)<input maxlength="90" name="reference"></label>' : ""}<small>Esta acción registra la operación realizada y no transfiere dinero.</small><button class="btn">Confirmar registro</button><output></output></form>`,
+  );
+}
+async function deskSubmit(f) {
+  if (f.inert) return;
+  const d = new FormData(f),
+    { management, id, action } = f.dataset;
+  f.inert = true;
+  try {
+    if (management === "front") {
+      await api("front", readFront(f));
+      await load();
+      go("inicio");
+    } else if (management === "rate") {
+      const work = d.get("work"),
+        rateBps = Math.round(Number(d.get("rate")) * 100);
+      await api("agreements/" + work, {
+        rateBps,
+        revision: deals.find((d) => d.workId === work)?.revision || 0,
+      });
+      deals = await api("agreements");
+      refreshRate(f);
+      f.querySelector("output").textContent =
+        "Acuerdo guardado para nuevos pedidos.";
+    } else if (management === "filter") {
+      ledgerQuery = { ...Object.fromEntries(d), page: 1 };
+      await ledgerPage();
+    } else {
+      const reference = d.get("reference")?.trim();
+      await api((action === "Liquidar" ? "settle/" : "order/") + id, {
+        reference,
+        status: action,
+        cents: Math.round(Number(d.get("amount")) * 100),
+      });
+      dlg.close();
+      await ledgerPage();
+    }
+  } catch (e) {
+    const out = f.querySelector("output");
+    if (out && f.isConnected) out.textContent = e.message;
+    else notify(e);
+  } finally {
+    f.inert = false;
+  }
+}

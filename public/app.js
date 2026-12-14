@@ -105,6 +105,11 @@ async function load() {
   const data = await api("catalog");
   googleEnabled = !!data.google;
   works = data.works;
+  coverSettings = data.front || initialFront;
+  featured = Math.max(
+    0,
+    works.findIndex((w) => w.id === coverSettings.hero),
+  );
   user = data.user;
   contact = data.contact;
   toolLinks = data.tools || [];
@@ -384,10 +389,10 @@ function tile(w) {
 }
 const books = () => works.filter((w) => w.kind === "Libro"),
   mag = () => works.filter((w) => w.kind !== "Libro");
-function home() {
+function home(settings = coverSettings, index = featured) {
   const list = books(),
     m = mag(),
-    w = works[featured] || list[0];
+    w = works[index] || list[0];
   if (!w)
     return (
       about() +
@@ -399,14 +404,14 @@ function home() {
         (x) => `<a href="${url(x)}">　✳　${esc(x.title)} · Lectura libre　</a>`,
       )
       .join("");
-  return `<section class="hero"><div class="vista" aria-hidden="true"><svg viewBox="0 0 220 100"><path d="M7 60q15 2 22 11q3-8 18-12q-12 8-17 18Q16 64 7 60M58 25q23 0 34 13q9-13 36-16q-23 8-35 25Q79 30 58 25M142 65q13 1 18 9q8-8 21-8q-12 4-21 13q-6-9-18-14"/></svg></div><div class="copy"><div class="label">Selección editorial · ${esc(w.genre)}</div><h1>${titles[i]}</h1><a class="author" href="/autor/${w.authorId}">${esc(w.author.name)}</a><p>${esc(w.summary.slice(0, 200))}</p><div class="row"><a class="btn" href="${url(w)}#leer">${w.cents ? "Leer muestra" : "Leer gratis"}</a><a class="pill" href="${url(w)}">Ver ficha ↗</a></div><div class="row controls"><button class="circle" aria-label="Anterior destacado" onclick="slide(-1)">←</button><button class="circle" aria-label="Siguiente destacado" onclick="slide(1)">→</button><span aria-live="polite">${i + 1} / ${works.length}</span><div class="line"><div style="width:${(100 * (i + 1)) / works.length}%"></div></div></div></div>${w.kind === "Libro" ? stage(i) : '<img style="width:100%;padding:25px" src="' + w.cover + '">'}</section>${links ? '<div class="rail"><span>' + links + "</span><span>" + links + "</span></div>" : ""}<section class="wrap newBooks"><div class="row between"><h2>Novedades</h2><a href="/catalogo">Catálogo completo →</a></div><div class="genreTrail">${[
+  return `${settings.announcement ? '<div class="homeNotice">' + esc(settings.announcement) + "</div>" : ""}<section class="hero tone-${settings.palette}"><div class="vista" aria-hidden="true"><svg viewBox="0 0 220 100"><path d="M7 60q15 2 22 11q3-8 18-12q-12 8-17 18Q16 64 7 60M58 25q23 0 34 13q9-13 36-16q-23 8-35 25Q79 30 58 25M142 65q13 1 18 9q8-8 21-8q-12 4-21 13q-6-9-18-14"/></svg></div><div class="copy"><div class="label">${esc(settings.label)} · ${esc(w.genre)}</div><h1>${titles[i]}</h1><a class="author" href="/autor/${w.authorId}">${esc(w.author.name)}</a><p>${esc(w.summary.slice(0, 200))}</p><div class="row"><a class="btn" href="${url(w)}#leer">${w.cents ? "Leer muestra" : "Leer gratis"}</a><a class="pill" href="${url(w)}">Ver ficha ↗</a></div><div class="row controls"><button class="circle" aria-label="Anterior destacado" onclick="slide(-1)">←</button><button class="circle" aria-label="Siguiente destacado" onclick="slide(1)">→</button><span aria-live="polite">${i + 1} / ${works.length}</span><div class="line"><div style="width:${(100 * (i + 1)) / works.length}%"></div></div></div></div>${w.kind === "Libro" ? stage(i) : '<img style="width:100%;padding:25px" src="' + w.cover + '">'}</section>${settings.rail && links ? '<div class="rail"><span>' + links + "</span><span>" + links + "</span></div>" : ""}<section class="wrap newBooks"><div class="row between"><h2>${esc(settings.heading)}</h2><a href="/catalogo">Catálogo completo →</a></div><div class="genreTrail">${[
     ...new Set(list.map((x) => x.genre)),
   ]
     .slice(0, 8)
     .map((g) => `<a href="#catalogo/${encodeURIComponent(g)}">${esc(g)}</a>`)
     .join(
       "",
-    )}</div>${cards(list.slice(0, 6))}</section>${m.length ? '<section class="dark"><div class="row between"><h2>Revista abierta</h2><a href="/revista">Ver revista →</a></div><div class="stories">' + m.slice(0, 4).map(tile).join("") + "</div></section>" : ""}${folioLinks()}${about()}`;
+    )}</div>${cards(list.slice(0, settings.count))}</section>${settings.magazine && m.length ? '<section class="dark"><div class="row between"><h2>Revista abierta</h2><a href="/revista">Ver revista →</a></div><div class="stories">' + m.slice(0, 4).map(tile).join("") + "</div></section>" : ""}${folioLinks()}${about()}`;
 }
 function slide(d) {
   featured = (featured + d + works.length) % works.length;
@@ -965,10 +970,10 @@ function insights(root) {
   const amount = (n) => "S/ " + ((n || 0) / 100).toFixed(2);
   return `<details class="dashboard" open><summary>Audiencia y ventas</summary><div class="stats"><div>Lecturas<b>${sum("reads")}</b></div><div>Descargas<b>${sum("downloads")}</b></div><div>Ventas cobradas<b>${amount(sales?._sum.cents)}</b></div><div>Liquidado<b>${amount(sales?._sum.royalty)}</b></div></div>${stats.map((x) => `<div class="row item"><strong>${esc(items.find((w) => w.id === x.workId)?.title || works.find((w) => w.id === x.workId)?.title || "Obra retirada")}</strong>${x._sum.reads} lecturas · ${x._sum.downloads} descargas</div>`).join("")}</details>
  <details><summary>Actividad de los últimos 30 días</summary>${(panelData.month || []).map((row) => `<div class="row item"><strong>${row.day}</strong>${row._sum.reads} lecturas · ${row._sum.downloads} descargas</div>`).join("") || "Sin actividad."}</details>
- <details><summary>Liquidaciones pendientes · ${pending.length}</summary><p>Registra el monto efectivamente pagado al autor según su acuerdo. El registro no transfiere dinero.</p>${pending.map((o) => `<div class="row item"><strong>${esc(o.work.title)} · ${esc(o.work.author.name)}<br>${o.id}</strong>${money(o)} ${root ? `<button class="pill" onclick="settle('${o.id}')">Registrar liquidación</button>` : ""}</div>`).join("")}</details>
+ <details><summary>Liquidaciones pendientes (hasta 100) · ${pending.length}</summary><p>Registra el monto efectivamente pagado al autor según su acuerdo. El registro no transfiere dinero.</p>${pending.map((o) => `<div class="row item"><strong>${esc(o.work.title)} · ${esc(o.work.author.name)}<br>${o.id}</strong>${money(o)} ${root ? `<button class="pill" onclick="settle('${o.id}')">Registrar liquidación</button>` : ""}</div>`).join("")}</details>
  ${
    root
-     ? `<details><summary>Respuestas por revisar · ${comments.filter((c) => !c.approved).length}</summary>${comments.map((c) => `<section class="item"><strong>${esc(c.work.title)} · ${esc(c.name)}</strong>${c.review ? " · Reseña" : c.parentId ? " · Réplica" : ""}${c.spoiler ? " · Spoiler" : ""}<p>${esc(c.body)}</p>${c.approved ? "Visible" : `<button class="pill" onclick="moderate('${c.id}','approve')">Aprobar</button>`} <button onclick="moderate('${c.id}','remove')">Eliminar</button></section>`).join("")}</details>
+     ? `<details id="reviewComments"><summary>Respuestas por revisar · ${comments.filter((c) => !c.approved).length}</summary>${comments.map((c) => `<section class="item"><strong>${esc(c.work.title)} · ${esc(c.name)}</strong>${c.review ? " · Reseña" : c.parentId ? " · Réplica" : ""}${c.spoiler ? " · Spoiler" : ""}<p>${esc(c.body)}</p>${c.approved ? "Visible" : `<button class="pill" onclick="moderate('${c.id}','approve')">Aprobar</button>`} <button onclick="moderate('${c.id}','remove')">Eliminar</button></section>`).join("")}</details>
  <details><summary>Acceso de escritores · ${writers.length}</summary>${writers.map((u) => `<div class="row item"><strong>${esc(u.name)} · ${esc(u.email)}</strong><button class="pill" onclick="resetWriter('${u.id}')">Restablecer clave</button></div>`).join("")}</details>`
      : ""
  }`;
@@ -996,18 +1001,10 @@ async function resetWriter(id) {
       "</code>",
   );
 }
-async function settle(id) {
-  const value = prompt("Importe ya pagado al autor en soles");
-  if (!value) return;
-  if (!/^\d+(?:[.,]\d{1,2})?$/.test(value)) return popup("Importe inválido");
-  if (confirm("¿Confirmas la liquidación de S/ " + value + "?")) {
-    await api("settle/" + id, {
-      cents: Math.round(Number(value.replace(",", ".")) * 100),
-    });
-    render();
-  }
+function settle(id) {
+  ledgerQuery = { filter: "Pendiente", q: id, page: 1, month: "" };
+  go("ventas");
 }
-
 function column(w = {}) {
   const meta = (key, label, max) =>
     `<label>${label}<input name="${key}" maxlength="${max}" value="${esc(w[key])}"></label>`;
@@ -1029,7 +1026,7 @@ async function panel() {
   panelData = await api("panel");
   const root = user.role === "SUPERADMIN",
     { works: items, orders } = panelData;
-  return `<div class="row between"><span class="label">${root ? "Superadmin" : "Escritor"}</span><a class="pill" href="#mesa">Mesa editorial</a>${root ? folioLinks() : ""}<a class="pill" href="#difusion">Lectores y difusión</a><a class="pill" href="#convocatorias">Convocatorias</a><a class="pill" href="#biblioteca">Mi biblioteca y avisos</a><button onclick="logout()">Cerrar sesión</button></div><h1>${esc(user.name)}</h1><div class="row"><a href="#columna" class="btn">+ Escribir columna</a><a href="#editar" class="pill">+ Libro</a><button class="btn" onclick="newEdition()">+ Original privado</button><button onclick="profile()">Mi perfil</button><button onclick="passwordForm()">Cambiar contraseña</button>${root ? '<button class="pill" onclick="newUser()">Crear escritor</button>' : ""}</div><div class="stats"><div>Publicaciones<b>${items.length}</b></div><div>En revisión<b>${items.filter((w) => w.state === "REVIEW").length}</b></div><div>Pedidos recientes<b>${orders.length}</b></div></div>${root ? staffPanel() : ""}${insights(root)}${sagaPanel()}<h2>Obras</h2>${items.map((w, j) => `<div class="row item"><img src="${w.cover}"><strong>${esc(w.title || "Sin título")} · ${esc(w.author.name)}</strong>${{ REVIEW: "En revisión", DRAFT: "Borrador", PUBLISHED: "Publicado", HIDDEN: "Oculto" }[w.state]}${w.seriesId ? " · T" + w.season + " / " + w.episode : ""}${w.state === "REVIEW" && w.authorId === user.id ? `<button onclick="editorialNotes('${w.id}').catch(notify)">Notas privadas</button>` : ""}${w.scheduled ? " · " + localDate(w.scheduled) : ""}${w.state === "DRAFT" && w.kind === "Libro" && w.authorId === user.id ? `<button class="pill" onclick="newEdition('${w.id}')">Copiar a mesa</button>` : ""}${w.state === "DRAFT" && w.authorId === user.id ? '<a href="#editar/' + w.id + '">Editar</a>' : ""}${w.state === "PUBLISHED" ? `<button class="pill" onclick="promote('${w.id}')">Crear para redes</button>` : ""}${root ? '<button class="pill" onclick="review(' + j + ')">Revisar</button>' : ""}</div>`).join("")}<h3>Últimos pedidos (hasta 100)</h3>${orders.map((o) => `<div class="row item"><strong>${esc(o.work.title)} · ${money(o)}<br><small>${o.id}</small></strong>${o.preorder ? "Preventa · " : ""}${o.status}${root ? (o.status === "Iniciado" ? ["Pagado", "Cancelado"] : o.status === "Pagado" ? ["Entregado"] : []).map((v) => `<button class="pill" onclick="order('${o.id}','${v}')">${v}</button>`).join("") : ""}</div>`).join("")}`;
+  return `<div class="row between"><span class="label">${root ? "Superadmin" : "Escritor"}</span><button onclick="logout()">Cerrar sesión</button></div><h1>${esc(user.name)}</h1>${root ? deskTasks(await api("control")) : '<a class="pill" href="#ventas">Mis ventas y regalías</a>'}<div class="deskLinks"><a href="#mesa">Mesa editorial</a><a href="#difusion">Lectores y difusión</a><a href="#convocatorias">Convocatorias</a>${root ? '<a href="#ediciones">Ediciones</a><a href="#clubes">Clubes</a>' : ""}<a href="#biblioteca">Mi biblioteca y avisos</a></div><div class="row"><a href="#columna" class="btn">+ Escribir columna</a><a href="#editar" class="pill">+ Libro</a><button class="btn" onclick="newEdition()">+ Original privado</button><button onclick="profile()">Mi perfil</button><button onclick="passwordForm()">Cambiar contraseña</button>${root ? '<button class="pill" onclick="newUser()">Crear escritor</button>' : ""}</div><div class="stats"><div>Publicaciones<b>${items.length}</b></div><div>En revisión<b>${items.filter((w) => w.state === "REVIEW").length}</b></div><div>Pedidos recientes<b>${orders.length}</b></div></div>${root ? staffPanel() : ""}${insights(root)}${sagaPanel()}<h2>Obras</h2><div class="row"><input placeholder="Buscar por título o autor" id="workQuery" oninput="filterWorks()"><select id="workFilter" aria-label="Estado" onchange="filterWorks()"><option value="">Todos los estados</option><option value="REVIEW">En revisión</option><option value="DRAFT">Borradores</option><option value="PUBLISHED">Publicados</option><option value="HIDDEN">Ocultos</option></select></div>${items.map((w, j) => `<div class="row item" data-work-state="${w.state}"><img src="${w.cover}"><strong>${esc(w.title || "Sin título")} · ${esc(w.author.name)}</strong>${{ REVIEW: "En revisión", DRAFT: "Borrador", PUBLISHED: "Publicado", HIDDEN: "Oculto" }[w.state]}${w.seriesId ? " · T" + w.season + " / " + w.episode : ""}${w.state === "REVIEW" && w.authorId === user.id ? `<button onclick="editorialNotes('${w.id}').catch(notify)">Notas privadas</button>` : ""}${w.scheduled ? " · " + localDate(w.scheduled) : ""}${w.state === "DRAFT" && w.kind === "Libro" && w.authorId === user.id ? `<button class="pill" onclick="newEdition('${w.id}')">Copiar a mesa</button>` : ""}${w.state === "DRAFT" && w.authorId === user.id ? '<a href="#editar/' + w.id + '">Editar</a>' : ""}${w.state === "PUBLISHED" ? `<button class="pill" onclick="promote('${w.id}')">Crear para redes</button>` : ""}${root ? '<button class="pill" onclick="review(' + j + ')">Revisar</button>' : ""}</div>`).join("")}<h3>Pedidos</h3><a class="pill" href="#ventas">Consultar ventas y liquidaciones →</a>`;
 }
 function review(j) {
   const w = panelData.works[j];
@@ -1078,12 +1075,6 @@ function newUser() {
       '</select></label><button class="btn">Crear cuenta</button></form>',
   );
 }
-async function order(id, status) {
-  if (confirm("¿Marcar como " + status + "?")) {
-    await api("order/" + id, { status });
-    render();
-  }
-}
 async function logout() {
   await api("logout", {});
   location.replace("/");
@@ -1092,6 +1083,7 @@ document.onsubmit = async (e) => {
   e.preventDefault();
   const f = e.target,
     path = f.dataset.path;
+  if (f.dataset.management) return deskSubmit(f);
   if (f.dataset.new) return newSubmit(f);
   if (f.syncColumn) {
     f.syncColumn();
@@ -1339,6 +1331,15 @@ async function render() {
         access();
       }
       break;
+    case "portada":
+    case "ventas":
+      if (!user) {
+        access();
+        inner = "Acceso reservado";
+      } else if (r === "portada" ? chief() : user.role !== "READER")
+        inner = r === "portada" ? await frontView() : await salesView(id);
+      else inner = "Acceso reservado";
+      break;
     case "panel":
     case "columna":
     case "editar":
@@ -1375,6 +1376,8 @@ async function render() {
   $('form[data-path="works"]')?.detach?.();
   $(".columnStudio")?.dispose?.();
   main.innerHTML = full || '<section class="wrap">' + inner + "</section>";
+  if (r === "portada" && $("#frontFields")) frontPreview();
+  if (r === "ventas") refreshRate($("[data-management=rate]"));
   hydrate(main);
   contents(main);
   if ($("#annotations") && w) {

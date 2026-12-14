@@ -178,3 +178,15 @@ En /#clubes y /#ediciones, el superadmin crea borradores, ordena hasta 40 public
 La aplicación instalable requiere HTTPS o localhost y un navegador compatible. La opción Guardar sin conexión conserva texto gratuito en IndexedDB del navegador. El servicio de caché solo guarda la interfaz de lectura sin conexión. La copia de texto permanece al cerrar sesión o retirar la publicación, como una descarga. Se actualiza manualmente y se elimina en /offline.html o borrando los datos del sitio. El navegador también puede liberar espacio. Cambia la versión en public/sw.js cuando modifiques la interfaz local.
 
 Se aplica la migración 202612140009_folios mediante npm start sin variables adicionales.
+
+## Lote G · Dirección editorial
+
+En /#panel, el superadmin elige qué accesos rápidos se muestran en este navegador y filtra obras por título, autor y estado. Los contadores de revisión excluyen la mesa privada y las entregas ya programadas.
+
+En /#ventas, filtra por estado, mes de creación del pedido en Lima o texto. Se muestran 25 registros por página. Los importes del resumen corresponden a toda la selección. Solo el superadmin establece acuerdos y registra pagos, cancelaciones, entregas y liquidaciones. Cada autor consulta las ventas de sus obras. Las referencias de operación son privadas para la dirección. Puedes dejar la referencia de pago vacía. Si la usas, debe ser única para el pedido.
+
+El porcentaje por obra, expresado con dos decimales, se fija al crear el pedido. El cálculo se redondea al céntimo más próximo y propone un importe. Registra el importe efectivamente pagado. Los pedidos anteriores conservan sus datos y no reciben porcentajes ni fechas inventadas. Las constancias PDF son registros internos. El pago y la entrega por WhatsApp continúan siendo manuales.
+
+En /#portada, elige obra, paleta, aviso, título y cantidad de novedades, cinta y revista. La vista previa no cambia el sitio. Publicar crea una versión. Puedes abrir una de las diez últimas versiones o el diseño original y volver a publicarlo. Los cambios simultáneos se rechazan cuando la versión ya cambió.
+
+La migración 202612140010_management se aplica con npm start y no requiere nuevas variables. Consulta AUDITORIA-G.md para el alcance de la revisión y las pruebas.

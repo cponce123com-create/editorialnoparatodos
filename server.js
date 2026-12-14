@@ -1,3 +1,4 @@
+import { management, currentFront } from "./management.js";
 import { folios } from "./folios.js";
 import { reach, campaignFor, preorder } from "./reach.js";
 import { production } from "./production.js";
@@ -206,6 +207,7 @@ app.use("/api", async (r, s, next) => {
   }
   next();
 });
+management({ app, db, check, field, admin, editorial, limit });
 folios({ app, db, check, field, signed, admin, limit, digest });
 reach({ app, db, editorial, check, field, digest, limit });
 publishing({ app, db, editorial, limit, field, check, token, digest, signed });
@@ -492,6 +494,11 @@ app.post("/api/works", editorial, limit(240), workFiles, async (r, s) => {
   }
   const prior = where ? await db.work.findFirst({ where }) : null;
   if (where) check(prior, 409, "Borrador modificado o bloqueado");
+  check(
+    !cents || !(data.seriesId === undefined ? prior?.seriesId : data.seriesId),
+    400,
+    "Las entregas de series son gratuitas.",
+  );
   data.cover = await image(r.files?.image?.[0]);
   if (r.files?.gallery || b.clearGallery) {
     data.gallery = [];
@@ -617,8 +624,16 @@ app.get("/api/panel", editorial, async (r, s) => {
     orderBy: { updated: "desc" },
   });
   let orders = await db.order.findMany({
+    select: {
+      id: true,
+      status: true,
+      workId: true,
+      cents: true,
+      created: true,
+      preorder: true,
+      work: { select: { title: true } },
+    },
     where: root ? {} : { work: { authorId: r.user.id } },
-    include: { work: { select: { title: true } } },
     orderBy: { created: "desc" },
     take: 100,
   });
@@ -647,6 +662,9 @@ app.get("/api/panel", editorial, async (r, s) => {
       })
     : [];
   const pending = await db.order.findMany({
+    omit: { paymentRef: true, settlementRef: true },
+    take: 100,
+    orderBy: { created: "asc" },
     where: { ...scope, status: "Entregado", settled: null },
     include: {
       work: { select: { title: true, author: { select: { name: true } } } },
@@ -692,7 +710,7 @@ function byline(w) {
   return w;
 }
 app.get("/api/catalog", async (r, s) => {
-  let [works, ratings] = await Promise.all([
+  let [works, ratings, front] = await Promise.all([
     db.work.findMany({
       where: publicWork,
       omit: { content: true, articleHtml: true },
@@ -711,11 +729,20 @@ app.get("/api/catalog", async (r, s) => {
       _avg: { stars: true },
       _count: true,
     }),
+    currentFront(db),
   ]);
   const map = new Map(ratings.map((x) => [x.workId, x]));
   if (!r.cookies.visitor)
     s.cookie("visitor", token(), { ...cookie, maxAge: 31536000000 });
   s.json({
+    front: front
+      ? {
+          ...front.settings,
+          hero: works.some((w) => w.id === front.settings.hero)
+            ? front.settings.hero
+            : "",
+        }
+      : null,
     google: googleReady(),
     tools: [env.ESCRIBIENDO_URL, env.LEE_URL].map((link) =>
       link && URL.canParse(link) && new URL(link).protocol === "https:"
@@ -850,7 +877,11 @@ app.post("/api/settle/:id", admin, async (r, s) => {
       settled: null,
       cents: { gte: royalty },
     },
-    data: { royalty, settled: new Date() },
+    data: {
+      royalty,
+      settled: new Date(),
+      settlementRef: r.body.reference ? field(r.body.reference, 90) : null,
+    },
   });
   check(done.count, 409, "Verifica el importe y el estado del pedido");
   s.json({ ok: true });
@@ -1050,8 +1081,17 @@ app.post("/api/buy/:id", limit(15), async (r, s) => {
   );
   const campaign = await campaignFor(db, w.id, r.body?.campaign);
   const reserved = preorder(w);
+  const deal = await db.agreement.findUnique({ where: { workId: w.id } });
   let o = await db.order.create({
-    data: { workId: w.id, cents: w.cents, campaign, preorder: reserved },
+    data: {
+      workId: w.id,
+      cents: w.cents,
+      campaign,
+      preorder: reserved,
+      titleSnapshot: w.title,
+      authorSnapshot: w.author.name,
+      rateBps: deal?.rateBps,
+    },
   });
   s.json({
     url:
@@ -1083,7 +1123,19 @@ app.post("/api/order/:id", admin, async (r, s) => {
           id: r.params.id,
           status: status === "Entregado" ? "Pagado" : "Iniciado",
         },
-        data: { status },
+        data: {
+          status,
+          ...(status === "Pagado"
+            ? {
+                paidAt: new Date(),
+                paymentRef: r.body.reference
+                  ? field(r.body.reference, 90).toUpperCase()
+                  : null,
+              }
+            : status === "Entregado"
+              ? { deliveredAt: new Date() }
+              : { cancelledAt: new Date() }),
+        },
       })
     ).count,
     409,
@@ -1282,6 +1334,10 @@ app.get(
 );
 app.use((err, r, s, next) => {
   if (s.headersSent) return next(err);
+  if (err.code === "P2002" && String(err.meta?.target).includes("paymentRef"))
+    return s
+      .status(409)
+      .json({ error: "Esa referencia ya corresponde a otro pago." });
   if (err.code === "P2002" && String(err.meta?.target).includes("episode"))
     return s.status(422).json({
       error: "Esa entrega ya existe. Elige otro número de entrega o temporada.",
