@@ -36,6 +36,8 @@ export function management({ app, db, check, field, admin, editorial, limit }) {
         "Selecciona una publicación disponible.",
       );
     const settings = {
+      tagline: r.body.tagline ? field(r.body.tagline, 65) : "",
+      statement: r.body.statement ? field(r.body.statement, 600) : "",
       hero,
       palette,
       count,

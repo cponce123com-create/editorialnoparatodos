@@ -1,0 +1,64 @@
+import { chromium } from "playwright-core";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+const browser = await chromium.launch({ channel: "chrome", headless: true });
+try {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.goto("http://localhost:3000/catalogo");
+  await page.locator("#q").waitFor();
+  await page.route("**/qa-axe.js", (r) =>
+    r.fulfill({
+      path: process.env.AXE_PATH,
+      contentType: "application/javascript",
+    }),
+  );
+  await page.addScriptTag({ url: "http://localhost:3000/qa-axe.js" });
+  const result = await page.evaluate(() =>
+    axe.run(document.querySelector("main"), {
+      runOnly: {
+        type: "rule",
+        values: [
+          "label",
+          "button-name",
+          "link-name",
+          "image-alt",
+          "aria-valid-attr",
+          "aria-valid-attr-value",
+        ],
+      },
+    }),
+  );
+  assert.deepEqual(
+    result.violations.map((x) => ({ id: x.id, nodes: x.nodes.length })),
+    [],
+  );
+  for (const width of [320, 390, 768, 1366]) {
+    await page.setViewportSize({ width, height: 844 });
+    assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+  }
+  const samples = [];
+  for (let batch = 0; batch < 5; batch++) {
+    const rows = await Promise.all(
+      Array.from({ length: 5 }, async () => {
+        const start = performance.now(),
+          r = await fetch("http://localhost:3000/api/catalog");
+        assert(r.ok);
+        assert((await r.json()).works.length > 0);
+        return performance.now() - start;
+      }),
+    );
+    samples.push(...rows);
+  }
+  samples.sort((a, b) => a - b);
+  const report = {
+    requests: samples.length,
+    concurrency: 5,
+    p95: Math.round(samples[Math.floor(samples.length * 0.95)]),
+    errors: 0,
+  };
+  console.log(JSON.stringify(report));
+  assert(report.p95 < 5000);
+  console.log("Controles de accesibilidad y carga local aprobados");
+} finally {
+  await browser.close();
+}

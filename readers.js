@@ -78,7 +78,10 @@ export function readerRoutes({
       const where = {
         email: addr,
         password: { not: "disabled" },
-        backup: secret,
+        OR: [
+          { backup: secret },
+          { resetDigest: secret, resetUntil: { gt: new Date() } },
+        ],
       };
       const changed = await tx.user.updateMany({
         where,

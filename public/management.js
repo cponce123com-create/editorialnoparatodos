@@ -24,7 +24,7 @@ function deskTasks(data) {
     ["settlements", "Por liquidar", "#ventas/Pendiente"],
   ];
   const prefs = JSON.parse(localStorage.getItem("desk:" + user.id) || "[]");
-  return `<section class="commandDesk"><div class="row between"><div class="label">Dirección editorial · ${data.live} publicaciones</div><div class="row"><a class="pill" href="#portada">Editar portada</a><a class="btn" href="#ventas">Ventas y regalías</a></div></div><div class="taskTiles">${actions.map(([k, name, link]) => `<a data-task="${k}" ${prefs.includes(k) ? "hidden" : ""} ${link ? `href="${link}"` : `href="#panel" onclick="jumpDesk('${k}');return false"`}><b>${data[k]}</b>${name} →</a>`).join("")}</div><details><summary>Configurar accesos en este dispositivo</summary><div class="row">${actions.map(([k, name]) => `<label><input type="checkbox" data-show="${k}" onchange="setTile(this)" ${prefs.includes(k) ? "" : "checked"}>${name}</label>`).join("")}</div></details></section>`;
+  return `<section class="commandDesk"><div class="row between"><div class="label">Dirección editorial · ${data.live} publicaciones</div><div class="row"><a class="pill" href="#lanzamiento">Lanzamiento</a><a class="pill" href="#portada">Editar portada</a><a class="btn" href="#ventas">Ventas y regalías</a></div></div><div class="taskTiles">${actions.map(([k, name, link]) => `<a data-task="${k}" ${prefs.includes(k) ? "hidden" : ""} ${link ? `href="${link}"` : `href="#panel" onclick="jumpDesk('${k}');return false"`}><b>${data[k]}</b>${name} →</a>`).join("")}</div><details><summary>Configurar accesos en este dispositivo</summary><div class="row">${actions.map(([k, name]) => `<label><input type="checkbox" data-show="${k}" onchange="setTile(this)" ${prefs.includes(k) ? "" : "checked"}>${name}</label>`).join("")}</div></details></section>`;
 }
 function setTile(x) {
   const group = x.closest(".commandDesk");
@@ -87,7 +87,7 @@ function frontFields(index) {
       ["tinta", "Tinta"],
     ],
     x.palette,
-  )}</select></label><label>Antetítulo<input name="label" maxlength="45" required value="${esc(x.label)}"></label><label>Aviso opcional<textarea name="announcement" maxlength="150">${esc(x.announcement)}</textarea></label><label>Título de la sección<input name="heading" required maxlength="65" value="${esc(x.heading)}"></label><label>Máximo de libros<select name="count">${pickOptions(
+  )}</select></label><label>Lema editorial<input name="tagline" maxlength="65" value="${esc(x.tagline)}"></label><label>Presentación de la editorial<textarea name="statement" maxlength="600">${esc(x.statement)}</textarea></label><label>Antetítulo<input name="label" maxlength="45" required value="${esc(x.label)}"></label><label>Aviso opcional<textarea name="announcement" maxlength="150">${esc(x.announcement)}</textarea></label><label>Título de la sección<input name="heading" required maxlength="65" value="${esc(x.heading)}"></label><label>Máximo de libros<select name="count">${pickOptions(
     [3, 6, 9, 12].map((n) => [n, n]),
     x.count,
   )}</select></label><label><input type="checkbox" name="rail" ${x.rail ? "checked" : ""}> Cinta de titulares</label><label><input type="checkbox" name="magazine" ${x.magazine ? "checked" : ""}> Sección de revista</label><button class="btn">Publicar portada</button><output></output></form>`;
@@ -210,4 +210,46 @@ async function deskSubmit(f) {
   } finally {
     f.inert = false;
   }
+}
+
+async function requestMail(f) {
+  try {
+    await api("email-request", { email: f.elements.email.value });
+    popup(
+      "Si la cuenta admite recuperación por correo, recibirás un código. Abre Recuperar acceso para usarlo.",
+    );
+  } catch (e) {
+    notify(e);
+  }
+}
+async function launchView() {
+  const d = await api("launch");
+  return `<a href="#panel">← Mi panel</a><h1>Preparar lanzamiento</h1><p>Revisa los servicios y las publicaciones antes de anunciar tu editorial.</p><div class="stats">${[
+    ["Catálogo real", d.real],
+    ["Demostraciones públicas", d.demo],
+    ["Obras en revisión", d.review],
+  ]
+    .map(([k, v]) => `<div>${k}<b>${v}</b></div>`)
+    .join("")}</div><p>Dirección pública · ${esc(d.publicUrl)}</p><ul>${[
+    ["Correo", d.mail],
+    ["Google", d.google],
+    ["Imágenes", d.cloudinary],
+    ["WhatsApp", d.whatsapp],
+  ]
+    .map(([k, v]) => `<li>${k} · ${v ? "Configurado" : "Pendiente"}</li>`)
+    .join(
+      "",
+    )}</ul>${d.mail ? '<button class="pill" onclick="testLaunchMail()">Solicitar correo de prueba a mi cuenta</button>' : ""}<div class="row"><a class="pill" href="#portada">Identidad y portada</a><a class="pill" href="#mesa">Preparar catálogo</a><a class="pill" href="/readyz">Estado del servicio</a></div><p>Los datos reales del catálogo, la verificación del remitente y el dominio deben completarse antes del anuncio público.</p>`;
+}
+
+function testLaunchMail() {
+  api("email-test", { confirm: true })
+    .then(() => popup("Correo de prueba solicitado"))
+    .catch(notify);
+}
+
+function sendMyAlerts() {
+  api("email-notifications", { confirm: true })
+    .then(() => popup("Avisos enviados a tu correo"))
+    .catch(notify);
 }
