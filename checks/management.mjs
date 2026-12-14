@@ -1,0 +1,74 @@
+// Executed only against an isolated database by the CI job.
+import assert from "node:assert/strict";
+import { chromium } from "playwright-core";
+
+const browser = await chromium.launch({ channel: "chrome", headless: true });
+try {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (err) => errors.push(err.message));
+  page.setDefaultTimeout(15000);
+  const open = (path) => page.goto("http://localhost:3000" + path);
+  const click = (name) => page.getByText(name, { exact: true }).first().click();
+  await open("/revista");
+  await page.locator(".entry").first().waitFor();
+  await page.click(".actions button.pill");
+  await page.fill("[name=email]", process.env.SUPERADMIN_EMAIL);
+  await page.fill("[name=password]", process.env.SUPERADMIN_PASSWORD);
+  await page.click("dialog form button");
+  page.on("dialog", (dialog) => dialog.accept());
+  await click("Editar portada");
+  await page.fill('[name="heading"]', "Libros de la semana");
+  await page.selectOption('[name="palette"]', "bosque");
+  await page.selectOption('[name="count"]', "3");
+  await page.uncheck('[name="rail"]');
+  assert.equal(await page.locator("#frontPreview .card").count(), 3);
+  await click("Publicar portada");
+  await page.locator("main .hero.tone-bosque").waitFor();
+  assert.equal(await page.locator(".rail").count(), 0);
+  await open("/#ventas");
+  await click("Acuerdos de regalías");
+  await page.selectOption('[name="work"]', "demo0");
+  await page.fill('[name="rate"]', "35");
+  await click("Guardar acuerdo");
+  await page.getByText(/Acuerdo guardado/).waitFor();
+  await page.evaluate(() => api("buy/demo0", {}));
+  await click("Consultar");
+  await click("Pagado");
+  await page.fill("dialog input[name=reference]", "PRUEBA-1");
+  await click("Confirmar registro");
+  await click("Entregado");
+  await click("Confirmar registro");
+  await click("Liquidar");
+  assert.equal(await page.inputValue("dialog input[name=amount]"), "6.97");
+  await click("Confirmar registro");
+  await page.getByText(/Liquidado · S/).waitFor();
+  const download = page.waitForEvent("download");
+  await click("Constancia PDF");
+  assert((await download).suggestedFilename().endsWith(".pdf"));
+  for (const route of ["panel", "ventas", "portada"]) {
+    await page.setViewportSize({ width: 390, height: 850 });
+    await open("/#" + route);
+    await page
+      .locator(
+        { panel: ".commandDesk", ventas: "#ledger", portada: "#frontPreview" }[
+          route
+        ],
+      )
+      .waitFor();
+    await page.waitForTimeout(650);
+    if (process.env.QA_CAPTURE)
+      await page.screenshot({ path: "/tmp/G" + route + ".png" });
+    assert(
+      await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+      route,
+    );
+  }
+  assert.deepEqual(errors, []);
+  console.log(
+    "Panel móvil, portada, cobro, entrega, liquidación y constancia verificados",
+  );
+} finally {
+  await browser.close();
+}

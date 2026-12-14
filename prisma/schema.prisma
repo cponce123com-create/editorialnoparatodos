@@ -115,16 +115,27 @@ model Rating {
 }
 
 model Order {
-  campaign String?
-  preorder Boolean   @default(false)
-  royalty  Int?
-  settled  DateTime?
-  id       String    @id @default(cuid())
-  work     Work      @relation(fields: [workId], references: [id])
-  workId   String
-  cents    Int
-  status   String    @default("Iniciado")
-  created  DateTime  @default(now())
+  titleSnapshot  String?
+  authorSnapshot String?
+  rateBps        Int?
+  paidAt         DateTime?
+  deliveredAt    DateTime?
+  cancelledAt    DateTime?
+  paymentRef     String?   @unique
+  settlementRef  String?
+  campaign       String?
+  preorder       Boolean   @default(false)
+  royalty        Int?
+  settled        DateTime?
+  id             String    @id @default(cuid())
+  work           Work      @relation(fields: [workId], references: [id])
+  workId         String
+  cents          Int
+  status         String    @default("Iniciado")
+  created        DateTime  @default(now())
+
+  @@index([status, created])
+  @@index([workId, created])
 }
 
 model Reaction {
@@ -344,4 +355,16 @@ model ClubPost {
   created  DateTime @default(now())
 
   @@index([folioId, approved, created])
+}
+
+model Agreement {
+  workId   String @id
+  rateBps  Int
+  revision Int    @default(1)
+}
+
+model FrontPage {
+  revision Int      @id
+  settings Json
+  created  DateTime @default(now())
 }

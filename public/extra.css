@@ -2122,3 +2122,179 @@ footer {
   box-shadow: 0 5px 24px #221d1c40;
   white-space: nowrap;
 }
+.commandDesk {
+  margin: 24px 0;
+  padding: clamp(15px, 3vw, 32px);
+  background: #203c36;
+  color: #fffbec;
+  border-radius: 12px;
+}
+.commandDesk .label,
+.commandDesk summary {
+  color: #ffeaca;
+}
+.commandDesk .pill {
+  border-color: #fff8;
+}
+.taskTiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 12px;
+  margin: 22px 0;
+}
+.taskTiles a {
+  border-top: 1px solid #fff6;
+  padding: 14px 0;
+}
+.taskTiles b {
+  display: block;
+  font:
+    36px Lora,
+    Georgia;
+  margin-bottom: 8px;
+}
+.commandDesk label,
+.frontLayout label:has([type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.commandDesk details {
+  background: none;
+  border-color: #fff5;
+}
+.commandDesk label input,
+.frontLayout input[type="checkbox"] {
+  width: auto;
+}
+.ledgerFilters {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr auto;
+  align-items: end;
+  max-width: none;
+}
+.ledgerFilters > * {
+  min-width: 0;
+}
+.ledgerRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 22px;
+  align-items: center;
+  padding: 22px 0;
+  border-bottom: 1px solid #30271a44;
+  overflow-wrap: anywhere;
+}
+.ledgerRow h3 {
+  font:
+    25px Lora,
+    Georgia;
+  margin: 10px 0;
+}
+.ledgerRow small {
+  color: #665242;
+}
+.ledgerRow .row {
+  gap: 9px;
+}
+.frontLayout {
+  display: grid;
+  grid-template-columns: minmax(240px, 1fr) minmax(0, 2fr);
+  gap: 25px;
+}
+.frontLayout aside {
+  min-width: 0;
+}
+.previewScroll {
+  max-height: 78vh;
+  overflow: auto;
+}
+#frontPreview {
+  margin-top: 18px;
+  border: 1px solid #1e3b3330;
+  zoom: 0.57;
+}
+#frontPreview .hero {
+  grid-template-columns: 1fr 1fr;
+}
+#frontPreview .hero h1 {
+  font-size: 55px;
+}
+#frontPreview .book {
+  width: 210px;
+}
+#frontPreview .grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.homeNotice {
+  background: #203c36;
+  color: #fff7dc;
+  text-align: center;
+  padding: 15px 6%;
+  overflow-wrap: anywhere;
+}
+.tone-bosque .vista {
+  filter: hue-rotate(95deg) saturate(0.68);
+}
+.tone-bosque {
+  --r: #1e5545;
+}
+.tone-tinta .vista {
+  filter: grayscale(1);
+}
+.tone-tinta {
+  --r: #2e3157;
+}
+#ledger .row button:disabled {
+  opacity: 0.5;
+}
+[data-management] output {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 850px) {
+  .ledgerFilters,
+  .frontLayout,
+  .ledgerRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ledgerRow {
+    gap: 14px;
+  }
+  #frontPreview {
+    zoom: 0.38;
+  }
+  .taskTiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ledgerFilters input,
+  .ledgerFilters select,
+  #workQuery {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+.deskLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 15px 24px;
+  padding: 0 0 22px;
+  margin: 18px 0;
+  border-bottom: 1px solid #30211430;
+}
+.deskLinks a {
+  font-weight: 600;
+  color: #235448;
+}
+.deskLinks a:hover {
+  text-decoration: underline;
+}
+.taskTiles [hidden],
+[data-work-state][hidden] {
+  display: none;
+}
+.commandDesk .row {
+  gap: 12px;
+}
+.commandDesk .taskTiles a {
+  font-size: 14px;
+}

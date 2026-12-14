@@ -32,6 +32,8 @@ async function view(path) {
       "\n" +
       readFileSync("public/folios.js", "utf8") +
       "\n" +
+      readFileSync("public/management.js", "utf8") +
+      "\n" +
       readFileSync("public/app.js", "utf8"),
   );
   return w;
@@ -254,20 +256,64 @@ test("Las observaciones de edición se guardan y resuelven sin alterar las notas
   const w = await view("/");
   try {
     const calls = [];
-    w.HTMLDialogElement.prototype.showModal = function () { this.open = true };
+    w.HTMLDialogElement.prototype.showModal = function () {
+      this.open = true;
+    };
     w.fetch = async (url, options) => {
       if (options.body) calls.push([url, JSON.parse(options.body)]);
-      return { ok: true, json: async () => options.body ? {ok:true} : [
-        {id:"note1", quote:"Puerto", name:"Ana", body:"Revisar", done:false}
-      ] };
+      return {
+        ok: true,
+        json: async () =>
+          options.body
+            ? { ok: true }
+            : [
+                {
+                  id: "note1",
+                  quote: "Puerto",
+                  name: "Ana",
+                  body: "Revisar",
+                  done: false,
+                },
+              ],
+      };
     };
     assert.equal(typeof w.saveReaderAnnotation, "function");
-    await w.saveAnnotation("demo6", {quote:"Puerto", body:"Revisar"});
-    assert.match(w.document.querySelector(".annotation").textContent, /Resolver/);
-    await w.saveAnnotation("demo6", {id:"note1", done:true});
+    await w.saveAnnotation("demo6", { quote: "Puerto", body: "Revisar" });
+    assert.match(
+      w.document.querySelector(".annotation").textContent,
+      /Resolver/,
+    );
+    await w.saveAnnotation("demo6", { id: "note1", done: true });
     assert.deepEqual(calls, [
-      ["/api/notes/demo6", {quote:"Puerto", body:"Revisar"}],
-      ["/api/notes/demo6", {id:"note1", done:true}]
+      ["/api/notes/demo6", { quote: "Puerto", body: "Revisar" }],
+      ["/api/notes/demo6", { id: "note1", done: true }],
     ]);
-  } finally { w.close(); }
+  } finally {
+    w.close();
+  }
+});
+test("La portada escapa anuncios y respeta los bloques configurados", async () => {
+  const w = await view("/");
+  try {
+    const section = w.document.createElement("div");
+    section.innerHTML = w.home(
+      {
+        label: "Hoy",
+        heading: "Más libros",
+        palette: "bosque",
+        count: 3,
+        announcement: "<img onerror=alert(1)>",
+        rail: false,
+        magazine: false,
+      },
+      1,
+    );
+    assert(!section.querySelector(".homeNotice img,.rail,.dark"));
+    assert.equal(section.querySelectorAll(".card").length, 3);
+    assert.equal(section.querySelector(".hero h1").textContent, works[1].title);
+    assert.equal(w.royaltyFor({ rateBps: 3500, cents: 1599 }), 560);
+    assert.equal(w.royaltyFor({ rateBps: null, cents: 1599 }), null);
+  } finally {
+    w.close();
+  }
 });

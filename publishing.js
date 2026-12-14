@@ -294,7 +294,18 @@ export function publishing({
       },
     });
     check(u, 404, "Perfil privado");
-    s.json(u);
+    const publishedIds = new Set(
+      (
+        await db.work.findMany({
+          where: {
+            state: "PUBLISHED",
+            id: { in: u.items.map((x) => x.target) },
+          },
+          select: { id: true },
+        })
+      ).map((x) => x.id),
+    );
+    s.json({ ...u, items: u.items.filter((x) => publishedIds.has(x.target)) });
   });
   app.post("/api/recommend/:id", signed, limit(15), async (r, s) => {
     const to = await db.user.findFirst({
