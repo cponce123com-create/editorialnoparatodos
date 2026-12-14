@@ -83,7 +83,7 @@ const Card = Node.create({
     return node.attrs.title;
   },
 });
-export function mount(f, { api, esc, popup, formatText, works, hydrate }) {
+export function mount(f, { api, esc, popup, formatText, works }) {
   const find = (s) => f.querySelector(s),
     fields = f.elements;
   const rich = fields.articleHtml,
@@ -384,7 +384,6 @@ export function mount(f, { api, esc, popup, formatText, works, hydrate }) {
     popup(
       `<article class="articleBody"><h1>${esc(fields.title.value)}</h1><p>${esc(fields.summary.value)}</p>${cover.hidden ? "" : `<figure><img src="${esc(cover.src)}" alt="${esc(fields.coverAlt.value)}"><figcaption>${esc(fields.coverCaption.value)}<small>${esc(fields.coverCredit.value)}</small></figcaption></figure>`}${editor.getHTML()}</article>`,
     );
-    hydrate(document.querySelector("dialog"));
   };
   f.restoreColumn = () =>
     editor.commands.setContent(rich.value || plain(body.value));

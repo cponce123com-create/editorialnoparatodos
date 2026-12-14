@@ -930,7 +930,7 @@ function activateEditor() {
   if (isColumn)
     import("/composer.js").then((m) => {
       if (f.isConnected)
-        m.mount(f, { api, esc, popup, formatText, works, hydrate });
+        m.mount(f, { api, esc, popup, formatText, works });
     });
   const key =
     "draft:" +
@@ -1421,6 +1421,8 @@ function hydrate(root) {
     ".articleBody section[data-block]",
   )) {
     const link = block.querySelector("a[href]");
+    if (block.dataset.ready) continue;
+    block.dataset.ready = "true";
     if (!link) continue;
     const kind = block.dataset.block;
     if (kind === "book") {

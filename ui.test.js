@@ -91,3 +91,22 @@ test("Para ti prioriza autores seguidos sin alterar el catálogo", async () => {
   assert.equal(w.document.querySelectorAll(".entry").length, 4);
   w.close();
 });
+test("La vista previa muestra un reproductor por audio y espera para cargar YouTube", async () => {
+  const w = await view("/revista");
+  const dialog = w.document.querySelector("dialog");
+  dialog.showModal = () => {};
+  w.popup(`<div class="articleBody">
+  <section data-block="audio"><a href="https://example.org/audio.mp3">Audio</a></section>
+  <section data-block="video"><a href="https://youtu.be/abcdefghijk">Video</a></section>
+  </div>`);
+  w.hydrate(dialog);
+  assert.equal(dialog.querySelectorAll("audio").length, 1);
+  assert.equal(dialog.querySelector("audio").preload, "none");
+  assert.equal(dialog.querySelector("iframe"), null);
+  dialog.querySelector("section button").click();
+  assert.equal(
+    dialog.querySelector("iframe").src,
+    "https://www.youtube-nocookie.com/embed/abcdefghijk",
+  );
+  w.close();
+});
