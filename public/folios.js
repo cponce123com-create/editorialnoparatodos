@@ -40,7 +40,7 @@ async function folioPage(route, id) {
       (selected
         .map(
           (x) =>
-            `<a class="folioCard" href="#${route}/${x.id}">${cover(x) ? `<img src="${esc(jacketSource(cover(x)))}" alt="">` : ""}<div><small>${badge(x)}</small><h2>${esc(x.title)}</h2><p>${esc(x.intro.slice(0, 220))}</p></div></a>`,
+            `<a class="folioCard" href="#${route}/${x.id}">${cover(x) ? `<img src="${esc(jacketSource(cover(x)))}" alt="${esc("Portada de " + x.title)}">` : ""}<div><small>${badge(x)}</small><h2>${esc(x.title)}</h2><p>${esc(x.intro.slice(0, 220))}</p></div></a>`,
         )
         .join("") ||
         `<p>${club ? "Aquí podrás conversar sobre las lecturas de cada club." : "Las próximas selecciones de la revista aparecerán aquí."}</p>`)

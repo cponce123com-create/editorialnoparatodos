@@ -151,7 +151,7 @@ async function pressPage(id) {
       nav +
       `<div class="pressHero"><div class="label">No Para Todos · Producción</div><h1>Mesa editorial</h1><p>Del primer manuscrito a la edición digital.</p>${user.role !== "READER" ? '<button class="btn" data-action="a9f4c0392695a">+ Nuevo original</button>' : ""}</div>
  <div class="row between"><h2>Expedientes · ${list.length}</h2><select aria-label="Filtrar por etapa" data-change-action="a5545e0538d49"><option value="">Todas las etapas</option>${options(pressStages)}</select></div>
- ${list.map((e) => `<a class="pressRow" data-stage="${e.stage}" href="#mesa/${e.workId}"><img loading="lazy" src="/api/edition-file/${e.workId}/cover?v=${e.revision}" alt=""><div><small>${esc(e.authorName)} · ${localDate(e.updated)}</small><h3>${esc(e.work.title)}</h3></div><span class="pill">${pressStages[e.stage]} →</span></a>`).join("") || "<p>Los originales y las asignaciones aparecerán aquí.</p>"}`
+ ${list.map((e) => `<a class="pressRow" data-stage="${e.stage}" href="#mesa/${e.workId}"><img loading="lazy" src="/api/edition-file/${e.workId}/cover?v=${e.revision}" alt="${esc("Portada de " + e.work.title)}"><div><small>${esc(e.authorName)} · ${localDate(e.updated)}</small><h3>${esc(e.work.title)}</h3></div><span class="pill">${pressStages[e.stage]} →</span></a>`).join("") || "<p>Los originales y las asignaciones aparecerán aquí.</p>"}`
     );
   const e = await api("editions/" + id),
     w = e.work,

@@ -455,3 +455,19 @@ test("Las estrellas describen la escala y anuncian el botón seleccionado", asyn
     w.close();
   }
 });
+test("Las imágenes de autor y galería tienen alternativas descriptivas y distintas", async () => {
+  const w = await view("/");
+  try {
+    const el = w.document.createElement("div");
+    el.innerHTML =
+      w.author({ id: "ana", name: "Ana", photo: "/0.webp" }) +
+      w.gallery({ title: "Mar", gallery: ["/0.webp", "/1.webp"] }) +
+      w.coverFigure({ cover: "/0.webp", coverAlt: "Una barca sobre el mar" });
+    assert.equal(el.querySelector(".portrait").alt, "Retrato de Ana");
+    const labels = [...el.querySelectorAll(".photos img")].map((i) => i.alt);
+    assert.equal(new Set(labels).size, 2);
+    assert.equal(el.querySelector(".leadPhoto").alt, "Una barca sobre el mar");
+  } finally {
+    w.close();
+  }
+});

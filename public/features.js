@@ -179,7 +179,7 @@ function seriesGrid() {
         list
           .map(
             (w) =>
-              `<a class="item row" href="#serie/${w.seriesId}"><img src="${esc(w.cover)}" alt=""><strong>${esc(w.series.title)}</strong> · ${esc(w.author.name)} · ${ordered(w.seriesId).length} entregas →</a>`,
+              `<a class="item row" href="#serie/${w.seriesId}"><img src="${esc(w.cover)}" alt="${esc(w.coverAlt || "Portada de " + w.title)}"><strong>${esc(w.series.title)}</strong> · ${esc(w.author.name)} · ${ordered(w.seriesId).length} entregas →</a>`,
           )
           .join("")
     : "";
