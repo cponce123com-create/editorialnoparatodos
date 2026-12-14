@@ -21,6 +21,7 @@ jobs:
       DATABASE_URL: postgresql://postgres:temporal@localhost:5432/postgres
       DIRECT_URL: postgresql://postgres:temporal@localhost:5432/postgres
       TEST_DATABASE: "yes"
+      VISITOR_SECRET: ci-aislado-visitor-no-usar-en-produccion-123456
     steps:
       - uses: actions/checkout@v4
         with:

@@ -1,3 +1,9 @@
+import {
+  visitorSecret,
+  issueVisitor,
+  validVisitor,
+  voteIP,
+} from "./visitors.js";
 import { descriptionText } from "./meta.js";
 import { sitemapEntries, sitemapXML } from "./sitemap.js";
 import { publicPages } from "./public-pages.js";
@@ -59,6 +65,7 @@ function pass(s) {
   return s;
 }
 export async function init() {
+  visitorSecret();
   if (!(await db.user.count({ where: { role: "SUPERADMIN" } }))) {
     await db.user.create({
       data: {
@@ -185,6 +192,7 @@ app.use("/api", async (r, s, next) => {
         (!r.get("origin") || r.get("origin") === base),
       403,
     );
+  if (!validVisitor(r.cookies.visitor)) delete r.cookies.visitor;
   if (r.cookies.sid) {
     const account = (
       await db.session.findFirst({
@@ -759,7 +767,7 @@ app.get("/api/catalog", async (r, s) => {
   ]);
   const map = new Map(ratings.map((x) => [x.workId, x]));
   if (!r.cookies.visitor)
-    s.cookie("visitor", token(), { ...cookie, maxAge: 31536000000 });
+    s.cookie("visitor", issueVisitor(), { ...cookie, maxAge: 31536000000 });
   s.json({
     front: front
       ? {
@@ -1083,10 +1091,26 @@ app.post("/api/vote/:id", limit(35), async (r, s) => {
     r.cookies.visitor && Number.isInteger(stars) && stars >= 1 && stars <= 5,
   );
   await published(workId);
-  await db.rating.upsert({
-    where: { workId_visitor: { workId, visitor } },
-    create: { workId, visitor, stars },
-    update: { stars },
+  const day = new Date(Date.now() - 18000000).toISOString().slice(0, 10);
+  const ipHash = voteIP(r.ip, day);
+  await db.$transaction(async (tx) => {
+    // Serializa la admisión de navegadores por IP, obra y día.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${day + ipHash + workId})::bigint)`;
+    const where = { day, ipHash, workId };
+    const current = await tx.voteOrigin.count({ where: { ...where, visitor } });
+    if (!current) {
+      check(
+        (await tx.voteOrigin.count({ where })) < 5,
+        429,
+        "Esta conexión alcanzó el límite diario de cinco navegadores para esta obra.",
+      );
+      await tx.voteOrigin.create({ data: { ...where, visitor } });
+    }
+    await tx.rating.upsert({
+      where: { workId_visitor: { workId, visitor } },
+      create: { workId, visitor, stars },
+      update: { stars },
+    });
   });
   s.json({ ok: true });
 });

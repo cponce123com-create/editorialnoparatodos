@@ -369,3 +369,12 @@ model FrontPage {
   settings Json
   created  DateTime @default(now())
 }
+
+model VoteOrigin {
+  day     String
+  ipHash  String
+  workId  String
+  visitor String
+
+  @@id([day, ipHash, workId, visitor])
+}

@@ -204,3 +204,7 @@ Las rutas /privacidad, /terminos y /cookies contienen borradores marcados para r
 Fuentes para la revisión del borrador
 - https://www.gob.pe/institucion/anpd/normas-legales/6554453-n-016-2024-jus
 - https://consumidor.gob.pe/libro-de-reclamaciones/
+
+## Auditoría · Punto 10
+
+VISITOR_SECRET firma las cookies visitor y debe mantenerse privado y estable entre despliegues. Genera al menos 32 bytes aleatorios y configúralo en Render antes de desplegar. El blueprint puede generar su valor. Las cookies anteriores se renuevan en el catálogo. Cada IP y obra admite cinco navegadores distintos por día de Lima. Los navegadores admitidos pueden cambiar su voto. VoteOrigin conserva una firma diaria de IP, nunca la IP en claro. Las conexiones compartidas comparten el límite. Una cookie firmada no impide que alguien solicite otras cookies legítimas, por lo que se aplica también el límite diario.

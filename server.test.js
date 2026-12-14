@@ -17,6 +17,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
   env.SUPERADMIN_EMAIL = "editor@example.test";
   env.SUPERADMIN_PASSWORD = randomUUID();
   env.SEED_DEMO = "true";
+  env.VISITOR_SECRET = "secreto-exclusivo-de-pruebas-1234567890";
   env.WHATSAPP_NUMBER = "51999999999";
   await init();
   await init();
@@ -1486,6 +1487,53 @@ test("editorial con PostgreSQL desechable", async (t) => {
         await guest.get(route + "?pagina=100000").expect(404);
         await guest.get(route + "?pagina=-1").expect(400);
       }
+    },
+  );
+
+  await t.test(
+    "La cookie manipulada se rechaza y solo entran cinco navegadores por IP y obra",
+    async () => {
+      const u = await db.user.findUnique({ where: { email: user.email } });
+      const w = await db.work.create({
+        data: {
+          authorId: u.id,
+          title: "Votación",
+          summary: "Prueba",
+          cover: "/0.webp",
+          kind: "Opinión",
+          genre: "Opinión",
+          cents: 0,
+          state: "PUBLISHED",
+          content: "Lectura",
+        },
+      });
+      for (const endpoint of ["vote", "applause", "activity"]) {
+        await request(app)
+          .post("/api/" + endpoint + "/" + w.id)
+          .set("X-Editorial", "1")
+          .set("Cookie", "visitor=identidad-inventada")
+          .send({
+            stars: 5,
+            on: true,
+            session: "a".repeat(32),
+            reading: true,
+            progress: 10,
+            seconds: 5,
+          })
+          .expect(400);
+      }
+      const agents = Array.from({ length: 6 }, () => request.agent(app));
+      for (const a of agents) await a.get("/api/catalog").expect(200);
+      const responses = await Promise.all(
+        agents.map((a) => post(a, "vote/" + w.id, { stars: 4 })),
+      );
+      assert.deepEqual(
+        responses.map((r) => r.status).sort(),
+        [200, 200, 200, 200, 200, 429],
+      );
+      const allowed = agents[responses.findIndex((r) => r.status === 200)];
+      await post(allowed, "vote/" + w.id, { stars: 5 }).expect(200);
+      assert.equal(await db.rating.count({ where: { workId: w.id } }), 5);
     },
   );
   await t.test("Cierre y revocación de sesiones", async () => {
