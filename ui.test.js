@@ -483,3 +483,27 @@ test("El subtítulo del logo tiene al menos 12 píxeles", async () => {
     w.close();
   }
 });
+test("Cerrar un diálogo devuelve el foco al control original incluso tras reemplazar su contenido", async () => {
+  const w = await view("/");
+  try {
+    w.HTMLDialogElement.prototype.showModal = function () {
+      this.open = true;
+    };
+    w.HTMLDialogElement.prototype.close = function () {
+      this.open = false;
+      this.dispatchEvent(new w.Event("close"));
+    };
+    const button = w.document.createElement("button");
+    button.textContent = "Abrir";
+    w.document.body.append(button);
+    button.focus();
+    w.popup('<h2>Primero</h2><button id="inner">Otro paso</button>');
+    w.document.querySelector("#inner").focus();
+    w.popup('<h2>Segundo</h2><button id="final">Cerrar</button>');
+    w.document.querySelector("#final").focus();
+    w.document.querySelector("dialog").close();
+    assert.equal(w.document.activeElement, button);
+  } finally {
+    w.close();
+  }
+});

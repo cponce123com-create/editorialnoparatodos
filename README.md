@@ -13,30 +13,30 @@ Primera versión funcional de la editorial. Servicio Node.js 24, Express 5, Post
 
 Si utilizas New → Web Service, configura estos valores manualmente.
 
-| Campo | Valor |
-| --- | --- |
-| Name | editorialnoparatodos |
-| Branch | main |
-| Runtime | Node |
-| Root Directory | Vacío |
-| Instance | Free |
-| Build Command | npm ci --omit=dev && npm run build |
-| Start Command | npm start |
-| Health Check Path | /healthz |
+| Campo             | Valor                              |
+| ----------------- | ---------------------------------- |
+| Name              | editorialnoparatodos               |
+| Branch            | main                               |
+| Runtime           | Node                               |
+| Root Directory    | Vacío                              |
+| Instance          | Free                               |
+| Build Command     | npm ci --omit=dev && npm run build |
+| Start Command     | npm start                          |
+| Health Check Path | /healthz                           |
 
 El arranque aplica las migraciones pendientes antes de abrir el puerto. Render proporciona PORT. No necesitas disco persistente. Evita ejecutar migraciones de desarrollo en producción.
 
-| Variable | Valor |
-| --- | --- |
-| DATABASE_URL | Neon con pooling activado, host con -pooler, por ejemplo postgresql://USER:PASSWORD@ep-example-pooler.region.aws.neon.tech/neondb?sslmode=require&connection_limit=3 |
-| DIRECT_URL | Neon con pooling desactivado para migraciones, por ejemplo postgresql://USER:PASSWORD@ep-example.region.aws.neon.tech/neondb?sslmode=require |
-| CLOUDINARY_URL | cloudinary://API_KEY:API_SECRET@CLOUD_NAME |
-| WHATSAPP_NUMBER | Número internacional sin + ni espacios, por ejemplo 51 seguido de nueve dígitos para Perú |
-| SUPERADMIN_EMAIL | Tu correo privado de acceso |
-| SUPERADMIN_PASSWORD | Contraseña única de 14 a 200 caracteres. Usa un gestor para generarla |
-| NODE_ENV | production |
-| SEED_DEMO | false en producción |
-| PUBLIC_URL | Opcional. Solo si cambias a dominio propio, usa la URL HTTPS exacta sin barra final y accede desde ese dominio |
+| Variable            | Valor                                                                                                                                                                |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| DATABASE_URL        | Neon con pooling activado, host con -pooler, por ejemplo postgresql://USER:PASSWORD@ep-example-pooler.region.aws.neon.tech/neondb?sslmode=require&connection_limit=3 |
+| DIRECT_URL          | Neon con pooling desactivado para migraciones, por ejemplo postgresql://USER:PASSWORD@ep-example.region.aws.neon.tech/neondb?sslmode=require                         |
+| CLOUDINARY_URL      | cloudinary://API_KEY:API_SECRET@CLOUD_NAME                                                                                                                           |
+| WHATSAPP_NUMBER     | Número internacional sin + ni espacios, por ejemplo 51 seguido de nueve dígitos para Perú                                                                            |
+| SUPERADMIN_EMAIL    | Tu correo privado de acceso                                                                                                                                          |
+| SUPERADMIN_PASSWORD | Contraseña única de 14 a 200 caracteres. Usa un gestor para generarla                                                                                                |
+| NODE_ENV            | production                                                                                                                                                           |
+| SEED_DEMO           | false en producción                                                                                                                                                  |
+| PUBLIC_URL          | Opcional. Solo si cambias a dominio propio, usa la URL HTTPS exacta sin barra final y accede desde ese dominio                                                       |
 
 No incluyas comillas ni el nombre de la variable dentro del valor. En Blueprint los dos valores fijos están preconfigurados. Si sustituyes un dominio actualiza PUBLIC_URL para que coincida con el origen desde el que usas la web.
 
@@ -202,12 +202,13 @@ El punto 2 se omite por decisión del propietario. No se programa respaldo diari
 Las rutas /privacidad, /terminos y /cookies contienen borradores marcados para revisar con abogado. Deben completarse la identidad legal, el contacto, los plazos, las condiciones comerciales y el Libro de Reclamaciones. El aviso de visitor es informativo. Entendido cierra el aviso y no expresa consentimiento para otros usos.
 
 Fuentes para la revisión del borrador
+
 - https://www.gob.pe/institucion/anpd/normas-legales/6554453-n-016-2024-jus
 - https://consumidor.gob.pe/libro-de-reclamaciones/
 
 ## Auditoría · Punto 10
 
-VISITOR_SECRET firma las cookies visitor y debe mantenerse privado y estable entre despliegues. Genera al menos 32 bytes aleatorios y configúralo en Render antes de desplegar. El blueprint puede generar su valor. Las cookies anteriores se renuevan en el catálogo. Cada IP y obra admite cinco navegadores distintos por día de Lima. Los navegadores admitidos pueden cambiar su voto. VoteOrigin conserva una firma diaria de IP, nunca la IP en claro. Las conexiones compartidas comparten el límite. Una cookie firmada no impide que alguien solicite otras cookies legítimas, por lo que se aplica también el límite diario.
+VISITOR_SECRET firma las cookies visitor y debe mantenerse privado y estable entre despliegues. Genera al menos 32 bytes aleatorios y configúralo en Render antes de desplegar. El blueprint puede generar su valor. Las cookies anteriores se renuevan mediante /api/session. Cada IP y obra admite cinco navegadores distintos por día de Lima. Los navegadores admitidos pueden cambiar su voto. VoteOrigin conserva una firma diaria de IP, nunca la IP en claro. Las conexiones compartidas comparten el límite. Una cookie firmada no impide que alguien solicite otras cookies legítimas, por lo que se aplica también el límite diario.
 
 ## Auditoría · Punto 11
 
@@ -252,3 +253,9 @@ Se añade compression porque la auditoría pide compresión HTTP mediante middle
 POST /api/release-due ejecuta releaseDue con Authorization Bearer y PUBLICATION_TOKEN de al menos 32 caracteres aleatorios. Requiere también X-Editorial: 1. El cuerpo puede ser un JSON vacío. La ruta permanece desactivada sin configurar el token.
 
 El workflow release-due.yml se ejecuta cada 15 minutos y manualmente desde GitHub Actions. Configura el mismo token como secreto PUBLICATION_TOKEN en GitHub y Render. La variable de GitHub EDITORIAL_PUBLIC_URL permite cambiar el dominio. Los registros no incluyen el token. También puedes configurar cron-job.org con esa URL, método POST y las mismas cabeceras. El cron puede despertar un servicio suspendido y puede sufrir demoras del proveedor. Las publicaciones vencidas se procesan en lotes y su confirmación evita duplicados simultáneos.
+
+## Cierre de la auditoría
+
+[AUDITORIA-ESTADO.md](AUDITORIA-ESTADO.md) detalla los 29 puntos, los archivos de cada cambio, las seis migraciones y la configuración de Render. Los respaldos diarios se omiten por decisión del propietario.
+
+Los diálogos devuelven el foco a quien los abrió. Si cambia la ruta o desaparece ese control, el foco vuelve al título principal. La navegación anuncia sus cambios y respeta el foco durante actualizaciones de la misma vista.

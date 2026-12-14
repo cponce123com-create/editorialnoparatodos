@@ -2,7 +2,31 @@ const $ = (s) => document.querySelector(s),
   main = $("main"),
   nav = $("nav"),
   dlg = $("dialog");
+let dialogOpener = null,
+  dialogRoute = "";
+bindUIEvent(dlg, "close", () => {
+  if (dlg.open) return;
+  const opener = dialogOpener;
+  dialogOpener = null;
+  if (
+    opener?.isConnected &&
+    !opener.disabled &&
+    !opener.closest("[hidden],[inert]") &&
+    dialogRoute === location.pathname + location.search + location.hash
+  ) {
+    opener.focus({ preventScroll: true });
+  } else {
+    const heading = main.querySelector("h1") || main;
+    heading.setAttribute("tabindex", "-1");
+    heading.focus({ preventScroll: true });
+  }
+});
 function popup(html) {
+  if (!dlg.open) {
+    dialogOpener = document.activeElement;
+    dialogRoute = location.pathname + location.search + location.hash;
+  }
+
   dlg.innerHTML =
     '<button style="float:right;font-size:24px" aria-label="Cerrar" data-action="abb8582837aae">×</button><div style="display:grid;gap:17px;padding:14px">' +
     html +

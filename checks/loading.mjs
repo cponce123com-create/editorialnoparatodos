@@ -18,7 +18,21 @@ try {
   release();
   await page.locator(".hero").waitFor();
   assert.equal(await page.locator("#initialLoading").count(), 0);
-  await page.click(".actions button.pill");
+  const opener = page.locator(".actions button.pill");
+  await opener.focus();
+  await opener.click();
+  await page.getByRole("button", { name: "Cerrar", exact: true }).click();
+  await page.waitForFunction(
+    () =>
+      document.activeElement === document.querySelector(".actions button.pill"),
+  );
+  await opener.click();
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(
+    () =>
+      document.activeElement === document.querySelector(".actions button.pill"),
+  );
+  await opener.click();
   await page.fill("[name=email]", process.env.SUPERADMIN_EMAIL);
   await page.fill("[name=password]", process.env.SUPERADMIN_PASSWORD);
   await page.click("dialog form button");
