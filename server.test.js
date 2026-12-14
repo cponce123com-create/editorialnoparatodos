@@ -1536,6 +1536,56 @@ test("editorial con PostgreSQL desechable", async (t) => {
       assert.equal(await db.rating.count({ where: { workId: w.id } }), 5);
     },
   );
+
+  await t.test(
+    "Los clics repetidos crean un solo pedido por navegador, obra y hora",
+    async () => {
+      const u = await db.user.findUnique({ where: { email: user.email } });
+      const work = await db.work.create({
+        data: {
+          authorId: u.id,
+          title: "Compra única",
+          summary: "Prueba",
+          kind: "Libro",
+          genre: "Novela",
+          cents: 2200,
+          cover: "/0.webp",
+          state: "PUBLISHED",
+          content: "Original privado",
+        },
+      });
+      const { body: campaign } = await post(root, "campaign/" + work.id, {
+        label: "Lanzamiento",
+      }).expect(200);
+      const one = request.agent(app),
+        two = request.agent(app);
+      await one.get("/api/catalog");
+      await two.get("/api/catalog");
+      const results = await Promise.all(
+        [1, 2, 3].map(() =>
+          post(one, "buy/" + work.id, { campaign: campaign.id }),
+        ),
+      );
+      assert(
+        results.every((r) => r.status === 200),
+        JSON.stringify(results.map((r) => [r.status, r.body])),
+      );
+      assert.equal(new Set(results.map((r) => r.body.url)).size, 1);
+      assert.equal(await db.order.count({ where: { workId: work.id } }), 1);
+      await post(two, "buy/" + work.id, { campaign: campaign.id }).expect(200);
+      assert.equal(await db.order.count({ where: { workId: work.id } }), 2);
+      const stats = (await root.get("/api/insights?work=" + work.id)).body;
+      assert.equal(stats.campaigns[0].clicks, 2);
+      const order = await db.order.findFirst({ where: { workId: work.id } });
+      await db.work.update({ where: { id: work.id }, data: { cents: 3300 } });
+      const again = (await post(one, "buy/" + work.id, {})).body;
+      assert(again.url.includes("22.00"));
+      assert.equal(
+        (await db.order.findUnique({ where: { id: order.id } })).cents,
+        2200,
+      );
+    },
+  );
   await t.test("Cierre y revocación de sesiones", async () => {
     const author = await db.user.findUnique({ where: { email: user.email } });
     await post(root, "reset/" + author.id, {}).expect(200);

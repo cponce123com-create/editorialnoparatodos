@@ -1125,16 +1125,29 @@ app.post("/api/buy/:id", limit(15), async (r, s) => {
   const campaign = await campaignFor(db, w.id, r.body?.campaign);
   const reserved = preorder(w);
   const deal = await db.agreement.findUnique({ where: { workId: w.id } });
-  let o = await db.order.create({
-    data: {
-      workId: w.id,
-      cents: w.cents,
-      campaign,
-      preorder: reserved,
-      titleSnapshot: w.title,
-      authorSnapshot: w.author.name,
-      rateBps: deal?.rateBps,
-    },
+  if (!r.cookies.visitor) {
+    r.cookies.visitor = issueVisitor();
+    s.cookie("visitor", r.cookies.visitor, { ...cookie, maxAge: 31536000000 });
+  }
+  const requestKey = digest(
+    r.cookies.visitor + "|" + w.id + "|" + Math.floor(Date.now() / 3600000),
+  );
+  let o = await db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${requestKey})::bigint)`;
+    const previous = await tx.order.findUnique({ where: { requestKey } });
+    if (previous) return previous;
+    return tx.order.create({
+      data: {
+        requestKey,
+        workId: w.id,
+        cents: w.cents,
+        campaign,
+        preorder: reserved,
+        titleSnapshot: w.title,
+        authorSnapshot: w.author.name,
+        rateBps: deal?.rateBps,
+      },
+    });
   });
   s.json({
     url:
@@ -1145,11 +1158,11 @@ app.post("/api/buy/:id", limit(15), async (r, s) => {
         (reserved
           ? "Hola, quiero reservar en preventa «"
           : "Hola, quiero comprar «") +
-          w.title +
+          o.titleSnapshot +
           "» de " +
-          w.author.name +
+          o.authorSnapshot +
           " en PDF y EPUB por S/ " +
-          (w.cents / 100).toFixed(2) +
+          (o.cents / 100).toFixed(2) +
           ". Pedido " +
           o.id +
           ". ¿Cómo realizo el pago?",

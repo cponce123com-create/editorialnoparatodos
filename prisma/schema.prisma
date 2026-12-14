@@ -116,6 +116,7 @@ model Rating {
 }
 
 model Order {
+  requestKey     String?   @unique
   titleSnapshot  String?
   authorSnapshot String?
   rateBps        Int?

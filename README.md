@@ -208,3 +208,7 @@ Fuentes para la revisión del borrador
 ## Auditoría · Punto 10
 
 VISITOR_SECRET firma las cookies visitor y debe mantenerse privado y estable entre despliegues. Genera al menos 32 bytes aleatorios y configúralo en Render antes de desplegar. El blueprint puede generar su valor. Las cookies anteriores se renuevan en el catálogo. Cada IP y obra admite cinco navegadores distintos por día de Lima. Los navegadores admitidos pueden cambiar su voto. VoteOrigin conserva una firma diaria de IP, nunca la IP en claro. Las conexiones compartidas comparten el límite. Una cookie firmada no impide que alguien solicite otras cookies legítimas, por lo que se aplica también el límite diario.
+
+## Auditoría · Punto 11
+
+Los clics de compra de un mismo navegador y obra reutilizan el pedido durante la misma hora. Un bloqueo transaccional evita crear duplicados simultáneos. El pedido conserva precio, autor, campaña y regalía originales. Las métricas cuentan el pedido almacenado, no cada clic. Los pedidos previos a la migración 202612140013_order_requests no se agrupan retrospectivamente porque no incluyen un identificador de visitante.
