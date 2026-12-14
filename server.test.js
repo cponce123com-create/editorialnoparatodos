@@ -1767,6 +1767,19 @@ test("editorial con PostgreSQL desechable", async (t) => {
       }).expect(400);
     },
   );
+
+  await t.test(
+    "Calentar la caché con una cuenta autorizada no abre el original comercial",
+    async () => {
+      const e = await db.edition.findFirst({
+        where: { work: { cents: { gt: 0 } } },
+        select: { workId: true },
+      });
+      assert(e);
+      await root.get("/api/edition-file/" + e.workId + "/pdf").expect(200);
+      await guest.get("/api/edition-file/" + e.workId + "/pdf").expect(403);
+    },
+  );
   await t.test("Cierre y revocación de sesiones", async () => {
     const author = await db.user.findUnique({ where: { email: user.email } });
     await post(root, "reset/" + author.id, {}).expect(200);

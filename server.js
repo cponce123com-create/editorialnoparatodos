@@ -1,3 +1,4 @@
+import { files, editionFileKey } from "./generated.js";
 import { parseUpdated } from "./dates.js";
 import { captureError } from "./errors.js";
 import { installShutdown } from "./shutdown.js";
@@ -1040,23 +1041,27 @@ app.get("/api/epub/:id", limit(15), async (r, s) => {
   const w = await published(r.params.id);
   check(!w.cents, 403);
   if (w.edition) return s.redirect("/api/edition-file/" + w.id + "/epub");
-  const book = await editionEPUB(
-    {
-      work: w,
-      authorName: w.author.name,
-      biography: w.author.bio,
-      collection: w.kind === "Libro" ? "originales" : "breves",
-      manuscript: w.content,
-      updated: w.updated,
-    },
-    base + "/obra/" + w.id,
+  const book = await files.get(
+    JSON.stringify(["epub", w.id, w.updated, w.author.name, w.author.bio]),
+    () =>
+      editionEPUB(
+        {
+          work: w,
+          authorName: w.author.name,
+          biography: w.author.bio,
+          collection: w.kind === "Libro" ? "originales" : "breves",
+          manuscript: w.content,
+          updated: w.updated,
+        },
+        base + "/obra/" + w.id,
+      ),
   );
   await metric(w.id, "downloads");
   s.attachment(w.id + ".epub")
     .type("application/epub+zip")
     .send(book);
 });
-app.get("/api/pdf/:id", limit(40), async (r, s) => {
+app.get("/api/pdf/:id", limit(20), async (r, s) => {
   let w = await published(r.params.id);
   check(!w.cents, 403);
   await metric(w.id, "downloads");
@@ -1072,39 +1077,54 @@ app.get("/api/pdf/:id", limit(40), async (r, s) => {
     return s
       .attachment(w.id + ".pdf")
       .type("pdf")
-      .send(await editionPDF(e, base + "/obra/" + w.id));
+      .send(
+        await files.get(editionFileKey(e, "pdf", base), () =>
+          editionPDF(e, base + "/obra/" + w.id),
+        ),
+      );
   }
-  let doc = new PDF({ size: "A4", margin: 56 });
-  s.attachment(w.id + ".pdf");
-  doc.pipe(s);
-  doc
-    .fillColor("#a92217")
-    .fontSize(12)
-    .text("NO PARA TODOS.   /   " + w.kind)
-    .moveDown()
-    .fillColor("#222")
-    .font("Times-Roman")
-    .fontSize(27)
-    .text(w.title)
-    .fontSize(16)
-    .text(w.author.name)
-    .fontSize(11)
-    .text(
-      [w.coverCaption, w.coverCredit ? "Portada · " + w.coverCredit : ""]
-        .filter(Boolean)
-        .join(" — "),
-    )
-    .moveDown()
-    .fontSize(14)
-    .text(
-      w.content
-        .replaceAll("\n---\n", "\n\n")
-        .replace(/^## /gm, "")
-        .replace(/\*\*([^*\n]+)\*\*/g, "$1")
-        .replace(/\*([^*\n]+)\*/g, "$1"),
-      { lineGap: 5 },
-    );
-  doc.end();
+  const file = await files.get(
+    JSON.stringify(["pdf", w.id, w.updated, w.author.name]),
+    () =>
+      new Promise((resolve, reject) => {
+        let doc = new PDF({ size: "A4", margin: 56 });
+        const chunks = [];
+        doc.on("data", (chunk) => chunks.push(chunk));
+        doc.on("error", reject);
+        doc.on("end", () => resolve(Buffer.concat(chunks)));
+        doc
+          .fillColor("#a92217")
+          .fontSize(12)
+          .text("NO PARA TODOS.   /   " + w.kind)
+          .moveDown()
+          .fillColor("#222")
+          .font("Times-Roman")
+          .fontSize(27)
+          .text(w.title)
+          .fontSize(16)
+          .text(w.author.name)
+          .fontSize(11)
+          .text(
+            [w.coverCaption, w.coverCredit ? "Portada · " + w.coverCredit : ""]
+              .filter(Boolean)
+              .join(" — "),
+          )
+          .moveDown()
+          .fontSize(14)
+          .text(
+            w.content
+              .replaceAll("\n---\n", "\n\n")
+              .replace(/^## /gm, "")
+              .replace(/\*\*([^*\n]+)\*\*/g, "$1")
+              .replace(/\*([^*\n]+)\*/g, "$1"),
+            { lineGap: 5 },
+          );
+        doc.end();
+      }),
+  );
+  s.attachment(w.id + ".pdf")
+    .type("pdf")
+    .send(file);
 });
 app.post("/api/vote/:id", limit(35), async (r, s) => {
   let visitor = digest(r.cookies.visitor || ""),

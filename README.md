@@ -232,3 +232,7 @@ SENTRY_DSN es opcional por entorno. El reporte usa el protocolo HTTPS de sobres 
 ## Auditoría · Punto 17
 
 La interfaz usa acciones declaradas en public/actions.js y delegación por data-action. Los datos variables se serializan como JSON y se escapan antes de entrar en los atributos. No se evalúa código de atributos. public/events.js administra los listeners directos de controles dinámicos mediante addEventListener y retira los anteriores cuando se sustituyen. La CSP declara script-src-attr 'none'. Las portadas, fotos y direcciones de galería se escapan como atributos.
+
+## Auditoría · Punto 18
+
+Los PDF, EPUB, portadas y QR generados se reutilizan en memoria durante cinco minutos con claves que incluyen la obra, sus fechas de actualización, revisión y formato. La caché tiene un máximo de 8 MiB y 16 entradas. Comparte la generación simultánea de un mismo archivo y admite hasta ocho generaciones distintas en curso. Los permisos se comprueban antes de consultar la caché. Los archivos mayores que el presupuesto se entregan sin conservarse.
