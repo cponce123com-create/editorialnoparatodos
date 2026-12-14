@@ -159,3 +159,58 @@ test("Catálogo tolera tildes, transposiciones y filtros combinados", async () =
   assert.equal(w.document.querySelectorAll("#results .card").length, 0);
   w.close();
 });
+test("Herramientas muestra descargas locales de Lee.pe y excluye libros de pago", async () => {
+  const w = await view("/#herramientas");
+  try {
+    assert.match(w.document.querySelector("main").textContent, /Escribiendo/);
+    w.leeGuide("demo0");
+    assert(!w.document.querySelector("dialog a[download]"));
+    w.HTMLDialogElement.prototype.showModal = function () {};
+    w.leeGuide("demo6");
+    assert.deepEqual(
+      [...w.document.querySelectorAll("dialog a[download]")].map(
+        (a) => a.pathname,
+      ),
+      ["/api/epub/demo6", "/api/pdf/demo6"],
+    );
+  } finally {
+    w.close();
+  }
+});
+test("Escribiendo conserva el orden del EPUB y rechaza capítulos faltantes", async (t) => {
+  const { window } = new JSDOM("");
+  globalThis.DOMParser = window.DOMParser;
+  t.after(() => {
+    delete globalThis.DOMParser;
+    window.close();
+  });
+  const { epub } = await import("./public/import.mjs");
+  const zip = await import("fflate");
+  const files = {
+    "META-INF/container.xml":
+      '<container><rootfile full-path="EPUB/package.opf"/></container>',
+    "EPUB/package.opf":
+      '<package xmlns:dc="http://purl.org/dc/elements/1.1/"><metadata><dc:title>Río</dc:title><dc:creator>Ana</dc:creator></metadata><manifest><item id="a" href="a.xhtml"/><item id="b" href="b.xhtml"/></manifest><spine><itemref idref="cover" linear="no"/><itemref idref="b"/><itemref idref="a"/></spine></package>',
+    "EPUB/b.xhtml":
+      '<html><body><h1 class="chapter-title">Inicio</h1><p>Uno</p></body></html>',
+    "EPUB/a.xhtml":
+      "<html><head><title>Fin</title></head><body><p>Dos</p></body></html>",
+  };
+  const read = () =>
+    epub(
+      zip.zipSync(
+        Object.fromEntries(
+          Object.entries(files).map(([k, v]) => [k, zip.strToU8(v)]),
+        ),
+      ),
+      true,
+      zip,
+    );
+  assert.deepEqual(await read(), {
+    title: "Río",
+    author: "Ana",
+    chapters: ["## Inicio\nUno", "## Fin\nDos"],
+  });
+  delete files["EPUB/a.xhtml"];
+  await assert.rejects(read(), /Falta un capítulo/);
+});

@@ -4,8 +4,8 @@ function xml(source) {
   if (doc.querySelector("parsererror")) throw Error("Estructura EPUB inválida");
   return doc;
 }
-export async function epub(data) {
-  const { unzipSync, strFromU8 } = await import("/vendor/zip.mjs");
+export async function epub(data, manuscript = false, zip = null) {
+  const { unzipSync, strFromU8 } = zip || (await import("/vendor/zip.mjs"));
   let total = 0,
     n = 0;
   const files = unzipSync(data, {
@@ -28,21 +28,62 @@ export async function epub(data) {
       ]),
     );
   const chapters = [];
+  let length = 0;
   for (const node of opf.querySelectorAll("itemref")) {
+    if (manuscript && node.getAttribute("linear") === "no") continue;
     const href = paths.get(node.getAttribute("idref"));
-    if (!href) continue;
+    if (!href) {
+      if (manuscript)
+        throw Error("Falta un capítulo del EPUB. Exporta otra copia.");
+      continue;
+    }
     const name = decodeURIComponent(
       new URL(href, "https://epub.invalid/" + root).pathname.slice(1),
     );
-    if (!files[name]) continue;
+    if (!files[name]) {
+      if (manuscript)
+        throw Error("Falta un capítulo del EPUB. Exporta otra copia.");
+      continue;
+    }
     const body = get(name).querySelector("body");
-    if (!body) continue;
+    if (!body) {
+      if (manuscript)
+        throw Error("Falta un capítulo del EPUB. Exporta otra copia.");
+      continue;
+    }
     body.querySelectorAll("script,style,svg,nav").forEach((x) => x.remove());
+    const heading =
+      body.querySelector(".chapter-title") ||
+      (body.firstElementChild?.matches("h1,h2") && body.firstElementChild);
+    const nameTitle = (
+      heading || body.ownerDocument.querySelector("title")
+    )?.textContent
+      .trim()
+      .replace(/\s+/g, " ");
+    if (manuscript && heading) heading.remove();
     const text =
       [...body.querySelectorAll("h1,h2,h3,h4,p,li")]
         .map((x) => x.textContent.trim())
         .join("\n\n") || body.textContent;
-    if (text.trim()) chapters.push(text.trim());
+    if (manuscript && !text.trim() && heading)
+      throw Error("Capítulo sin texto: " + nameTitle + ". Revisa el original.");
+    if (text.trim()) {
+      const part = manuscript
+        ? "## " +
+          (nameTitle || "Capítulo " + (chapters.length + 1)) +
+          "\n" +
+          text.trim()
+        : text.trim();
+      length += part.length;
+      if (length > (manuscript ? 80000 : 12000000))
+        throw Error("El texto del EPUB excede el límite.");
+      chapters.push(part);
+    }
+  }
+  if (manuscript) {
+    const meta = (k) =>
+      opf.getElementsByTagNameNS("*", k)[0]?.textContent.trim() || "";
+    return { title: meta("title"), author: meta("creator"), chapters };
   }
   return chapters;
 }

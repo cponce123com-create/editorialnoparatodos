@@ -1,3 +1,4 @@
+import { unzipSync, strFromU8 } from "fflate";
 import { releaseDue } from "./publishing.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -45,6 +46,31 @@ test("editorial con PostgreSQL desechable", async (t) => {
     await guest.get("/api/pdf/demo6").expect(200).expect("content-type", /pdf/);
     await guest.get("/api/pdf/demo0").expect(403);
   });
+  await t.test(
+    "Lee.pe recibe EPUB íntegro solo de obras gratuitas publicadas",
+    async () => {
+      await guest.get("/api/epub/demo0").expect(403);
+      await guest.get("/api/epub/ausente").expect(404);
+      const file = await guest
+        .get("/api/epub/demo6")
+        .buffer(true)
+        .parse((s, done) => {
+          const chunks = [];
+          s.on("data", (x) => chunks.push(x));
+          s.on("end", () => done(null, Buffer.concat(chunks)));
+        })
+        .expect(200)
+        .expect("content-type", /epub/);
+      const zip = unzipSync(file.body);
+      assert.equal(strFromU8(zip.mimetype), "application/epub+zip");
+      assert.match(strFromU8(zip["book.opf"]), /Una banca/);
+      assert(
+        Object.keys(zip)
+          .filter((p) => p.endsWith(".xhtml"))
+          .some((p) => strFromU8(zip[p]).includes("municipalidad")),
+      );
+    },
+  );
   await t.test("sesiones, permisos y origen", async () => {
     await guest.get("/api/panel").expect(401);
     await post(root, "login", {

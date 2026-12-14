@@ -154,3 +154,9 @@ En Lectores y difusión (/#difusion), selecciona una obra publicada para crear c
 El panel permite comparar 7, 30 o 90 días. La actividad comienza a registrarse desde la instalación. Los identificadores seudónimos por navegador y autor aproximan lectores únicos. Tiempo visible y desplazamiento estiman lectura y finalización, incluida solo la muestra en títulos de pago. Compartir registra la acción en la web sin comprobar la entrega. La actividad de más de 90 días se depura al registrar actividad nueva. Los fragmentos destacados requieren coincidencias con texto público y al menos tres lectores.
 
 El catálogo busca dentro de obras gratuitas publicadas mediante PostgreSQL en español. Las sugerencias y los filtros usan los metadatos del catálogo. La migración 202612140008_reach se aplica con npm start. Se mantienen las variables de entorno existentes.
+
+## Lote D · Intercambio con Escribiendo y Lee.pe
+
+En /#herramientas, accede como escritor e importa un EPUB exportado por Escribiendo. Revisa el índice y pulsa Usar este manuscrito. El archivo se procesa en el navegador y se guarda el texto al crear el expediente privado. Se importan el título y los capítulos en orden de lectura. Revisa las notas, imágenes y formato por separado. El autor del archivo se muestra como referencia y no cambia la cuenta. Se admiten hasta 5 MB y 80 000 caracteres. DOCX y TXT importan texto plano.
+
+Las obras gratuitas ofrecen PDF y EPUB. Si no existe una edición maquetada, el EPUB se genera con el texto público y una cubierta de colección. En Android, importa el archivo desde Descargas en Lee.pe. Los libros de pago siguen entregándose por WhatsApp. El intercambio es manual y no sincroniza cuentas ni posiciones. ESCRIBIENDO_URL y LEE_URL siguen siendo opcionales.

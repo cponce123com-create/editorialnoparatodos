@@ -1,6 +1,6 @@
 import { reach, campaignFor, preorder } from "./reach.js";
 import { production } from "./production.js";
-import { pdf as editionPDF } from "./books.js";
+import { epub as editionEPUB, pdf as editionPDF } from "./books.js";
 import { publishing, remember, releaseDue } from "./publishing.js";
 import { googleReady, googleRoutes } from "./google.js";
 import { cleanArticle, plainArticle } from "./article.js";
@@ -902,6 +902,26 @@ app.get("/api/read/:id", async (r, s) => {
     applauded,
   });
 });
+app.get("/api/epub/:id", limit(15), async (r, s) => {
+  const w = await published(r.params.id);
+  check(!w.cents, 403);
+  if (w.edition) return s.redirect("/api/edition-file/" + w.id + "/epub");
+  const book = await editionEPUB(
+    {
+      work: w,
+      authorName: w.author.name,
+      biography: w.author.bio,
+      collection: w.kind === "Libro" ? "originales" : "breves",
+      manuscript: w.content,
+      updated: w.updated,
+    },
+    base + "/obra/" + w.id,
+  );
+  await metric(w.id, "downloads");
+  s.attachment(w.id + ".epub")
+    .type("application/epub+zip")
+    .send(book);
+});
 app.get("/api/pdf/:id", limit(40), async (r, s) => {
   let w = await published(r.params.id);
   check(!w.cents, 403);
@@ -911,6 +931,10 @@ app.get("/api/pdf/:id", limit(40), async (r, s) => {
       where: { workId: w.id },
       include: { work: true },
     });
+    check(
+      e?.stage === "LIVE" && e.work.state === "PUBLISHED" && !e.work.cents,
+      403,
+    );
     return s
       .attachment(w.id + ".pdf")
       .type("pdf")

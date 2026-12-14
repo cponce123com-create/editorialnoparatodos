@@ -438,10 +438,17 @@ function share(w) {
   const u = location.origin + url(w);
   return `<div class="row share"><a class="pill" rel="noopener" target="_blank" href="https://wa.me/?text=${encodeURIComponent(w.title + " " + u)}">WhatsApp ↗</a><a class="pill" rel="noopener" target="_blank" href="https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(u)}">Facebook ↗</a><button class="pill" onclick="navigator.clipboard.writeText('${u}').then(()=>this.textContent='Copiado ✓')">Copiar enlace</button><button class="pill promote" onmousedown="event.preventDefault()" onclick="promote('${w.id}')">Crear para redes</button></div>`;
 }
+function leeGuide(id) {
+  const w = works.find((x) => x.id === id);
+  if (!w || w.cents) return;
+  popup(
+    `<div class="label">Lee.pe · Android</div><h2>${esc(w.title)}</h2><p>Elige EPUB para ajustar la letra o PDF para conservar la página.</p><div class="row"><a class="btn" href="/api/epub/${id}" download>Descargar EPUB</a><a class="pill" href="/api/pdf/${id}" download>Descargar PDF</a></div><ol><li>Abre Lee.pe y elige importar desde tu biblioteca.</li><li>En Descargas, selecciona el archivo que acabas de guardar.</li><li>Ya puedes leer sin conexión. El progreso se guarda en la app por separado.</li></ol>${toolLinks[1] ? `<a class="pill" href="${esc(toolLinks[1])}" target="_blank" rel="noopener noreferrer">Visitar Lee.pe ↗</a>` : ""}`,
+  );
+}
 const buy = (w) =>
   w.cents
     ? `<button class="btn" data-purchase onclick="purchase(this,'${w.id}')">${inPresale(w) ? "Reservar en preventa" : "Comprar por WhatsApp"} · ${money(w)}</button>`
-    : `<a class="btn" href="/api/pdf/${w.id}" download>↓ Descargar PDF gratis</a>${w.edition ? `<a class="pill" href="/api/edition-file/${w.id}/epub" download>↓ EPUB gratis</a>` : ""}`;
+    : `<a class="btn" href="/api/pdf/${w.id}" download>↓ Descargar PDF gratis</a><a class="pill" href="/api/epub/${w.id}" download>↓ EPUB gratis</a><button class="pill" onclick="leeGuide('${w.id}')">Leer en Lee.pe</button>`;
 async function purchase(btn, id) {
   btn.disabled = true;
   try {
@@ -1301,8 +1308,16 @@ async function render() {
           : "");
       break;
     case "herramientas":
-      inner =
-        '<h1>Herramientas</h1><div class="split"><section class="section"><h2>Escribiendo</h2><p>Organiza tus ideas, personajes y capítulos. Prepara tu manuscrito para publicarlo.</p></section><section class="section"><h2>Lee.pe</h2><p>Organiza tu biblioteca digital y disfruta tus libros en PDF y EPUB.</p></section></div>';
+      inner = `<div class="label">Herramientas · No Para Todos</div><h1>De la escritura a la lectura</h1><div class="split"><section class="section"><div class="label">01 · Para autores</div><h2>Escribiendo</h2><p>Exporta tu libro como EPUB desde Escribiendo. En la mesa editorial podrás revisar el índice e incorporar el texto a un original privado antes de enviarlo a evaluación.</p>${user && user.role !== "READER" ? '<button class="btn" onclick="newEdition()">Importar desde Escribiendo</button><a class="pill" href="#mesa">Mesa editorial</a>' : user ? '<a class="pill" href="#convocatorias">Ver convocatorias</a>' : '<button class="btn" onclick="access()">Acceder como escritor</button>'}</section><section class="section"><div class="label">02 · Para lectores</div><h2>Lee.pe</h2><p>Descarga una lectura gratuita en EPUB o PDF. En Lee.pe para Android, impórtala desde Descargas para leerla o escucharla sin conexión.</p><a class="btn" href="#catalogo">Explorar catálogo</a></section></div><h2>Para llevar en tu biblioteca</h2>${
+        works
+          .filter((w) => !w.cents)
+          .slice(0, 6)
+          .map(
+            (w) =>
+              `<div class="item row between"><a href="${url(w)}">${esc(w.title)} · ${esc(w.author.name)}</a><button class="pill" onclick="leeGuide('${w.id}')">Leer en Lee.pe</button></div>`,
+          )
+          .join("") || "<p>Aún no hay lecturas gratuitas.</p>"
+      }`;
       break;
     case "recuperar":
       inner = "Recuperar acceso";

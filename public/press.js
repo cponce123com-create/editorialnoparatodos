@@ -52,26 +52,70 @@ function pressField(key, label, v = "", max = 120, required = true) {
   return `<label>${label}${max > 180 ? `<textarea ${attrs} rows="${max > 5000 ? 14 : 3}">${esc(v)}</textarea>` : `<input ${attrs} value="${esc(v)}">`}</label>`;
 }
 function bookText(value = "") {
-  return `<label>Importar texto de Word o TXT<input type="file" accept=".docx,.txt" onchange="pressImport(this)"></label>${pressField("manuscript", "Original privado · inicia cada capítulo con ## y un espacio", value, 80000)}`;
+  return `<label>Desde Escribiendo · EPUB, Word o TXT<input type="file" accept=".epub,.docx,.txt" onchange="pressImport(this)"></label><small>El EPUB conserva títulos y orden de capítulos. Solo se extrae texto. Máximo 5 MB y 80 000 caracteres.</small><div class="importReview" aria-live="polite"></div>${pressField("manuscript", "Original privado · inicia cada capítulo con ## y un espacio", value, 80000)}`;
 }
 function pressImport(el) {
   const file = el.files[0],
     f = el.form;
   if (!file) return;
   el.value = "";
+  const review = el.closest("label").nextElementSibling.nextElementSibling;
+  review.replaceChildren();
+  const ticket = Symbol();
+  el.importTicket = ticket;
   attempt(async () => {
     if (file.size > 5000000) throw Error("El archivo supera 5 MB.");
     const area = f.elements.manuscript,
       prior = area.value;
-    const text = /\.docx$/i.test(file.name)
-      ? (
-          await (
-            await import("/vendor/word.mjs")
-          ).extractRawText({ arrayBuffer: await file.arrayBuffer() })
-        ).value
-      : await file.text();
+    if (!/\.(docx|txt|epub)$/i.test(file.name))
+      throw Error("Selecciona EPUB, DOCX o TXT.");
+    const book = /\.epub$/i.test(file.name)
+      ? await (
+          await import("/import.mjs")
+        ).epub(new Uint8Array(await file.arrayBuffer()), true)
+      : null;
+    const text = book
+      ? book.chapters.join("\n\n")
+      : /\.docx$/i.test(file.name)
+        ? (
+            await (
+              await import("/vendor/word.mjs")
+            ).extractRawText({ arrayBuffer: await file.arrayBuffer() })
+          ).value
+        : await file.text();
     if (!text.trim() || text.length > 80000 || area.value !== prior)
       throw Error("Revisa el archivo y el límite de 80 000 caracteres.");
+    if (el.importTicket !== ticket || !el.isConnected) return;
+    if (book) {
+      review.innerHTML =
+        '<strong></strong><p></p><details><summary>Revisar capítulos</summary><ol></ol></details><button type="button" class="pill">Usar este manuscrito</button>';
+      review.querySelector("strong").textContent = [book.title, book.author]
+        .filter(Boolean)
+        .join(" · ");
+      review.querySelector("p").textContent =
+        book.chapters.length +
+        " capítulos · " +
+        text.length +
+        " caracteres. Revisa los créditos antes de guardar.";
+      for (const part of book.chapters) {
+        const li = document.createElement("li");
+        li.textContent = part.split("\n")[0].slice(3);
+        review.querySelector("ol").append(li);
+      }
+      review.querySelector("button").onclick = () => {
+        if (area.value !== prior)
+          return alert("El texto cambió. Selecciona el archivo de nuevo.");
+        if (prior && !confirm("¿Reemplazar el texto del formulario?")) return;
+        const title = f.elements.namedItem("title");
+        if (title && !title.value && book.title.length <= title.maxLength)
+          title.value = book.title;
+        area.value = text;
+        area.dispatchEvent(new Event("input", { bubbles: true }));
+        review.textContent =
+          "Texto incorporado. Revisa el original antes de guardarlo.";
+      };
+      return;
+    }
     if (!prior || confirm("¿Reemplazar el texto del formulario?")) {
       area.value = text;
       area.dispatchEvent(new Event("input", { bubbles: true }));
