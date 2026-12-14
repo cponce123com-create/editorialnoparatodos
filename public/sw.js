@@ -1,4 +1,4 @@
-const version = "npt-offline-1";
+const version = "npt-offline-2";
 const shell = ["/offline.html", "/offline.js", "/offline.css", "/marca.svg"];
 self.addEventListener("install", (e) =>
   e.waitUntil(
@@ -28,15 +28,19 @@ self.addEventListener("fetch", (e) => {
     );
   } else if (
     r.mode === "navigate" &&
-    /^\/(?:$|revista$|catalogo$|obra\/|autor\/)/.test(u.pathname)
+    /^\/(?:$|revista$|catalogo$|editorial$|publicar$|herramientas$|autores$|convocatorias$|obra\/|autor\/)/.test(
+      u.pathname,
+    )
   ) {
     e.respondWith(
-      fetch(r, { cache: "no-store" }).then((response) => {
-        if (response.status >= 500) throw Error("Servicio no disponible");
-        return response;
-      }).catch(() =>
-        caches.open(version).then((c) => c.match("/offline.html")),
-      ),
+      fetch(r, { cache: "no-store" })
+        .then((response) => {
+          if (response.status >= 500) throw Error("Servicio no disponible");
+          return response;
+        })
+        .catch(() =>
+          caches.open(version).then((c) => c.match("/offline.html")),
+        ),
     );
   }
 });

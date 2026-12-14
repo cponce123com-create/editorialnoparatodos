@@ -336,3 +336,14 @@ test("El aviso visitor se cierra y no reaparece al confirmar", () => {
     w.close();
   }
 });
+test("Los enlaces antiguos migran a rutas públicas reales", async () => {
+  const w = await view("/#herramientas");
+  try {
+    assert.equal(w.location.pathname, "/herramientas");
+    assert.equal(w.location.hash, "");
+    assert(w.document.querySelector('nav a[href="/autores"]'));
+    assert.match(w.document.querySelector("main").textContent, /Escribiendo/);
+  } finally {
+    w.close();
+  }
+});

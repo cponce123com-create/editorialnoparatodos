@@ -1,3 +1,4 @@
+import { publicPages } from "./public-pages.js";
 import { legalRoutes } from "./legal.js";
 import { publicText, readingFields, validateSample } from "./samples.js";
 import { launchRoutes, mailReady } from "./operations.js";
@@ -947,6 +948,7 @@ app.get("/sitemap.xml", async (r, s) => {
         "/",
         "/revista",
         "/catalogo",
+        ...Object.keys(publicPages),
         ...new Set(list.map((w) => "/autor/" + w.authorId)),
         ...list.map((x) => "/obra/" + x.id),
       ]
@@ -1193,7 +1195,14 @@ app.get("/feed.xml", async (_, s) => {
   );
 });
 app.get(
-  ["/", "/catalogo", "/revista", "/autor/:author", "/obra/:id"],
+  [
+    "/",
+    "/catalogo",
+    "/revista",
+    ...Object.keys(publicPages),
+    "/autor/:author",
+    "/obra/:id",
+  ],
   async (r, s) => {
     if (r.path !== "/" && r.path.endsWith("/"))
       return s.redirect(301, base + r.path.replace(/\/+$/, ""));
@@ -1214,16 +1223,20 @@ app.get(
         })
       : null;
     if (r.params.author) check(author, 404, "Autor no disponible");
-    const pageTitle = author
-      ? author.name + " · No Para Todos"
-      : w
-        ? w.title + " · No Para Todos"
-        : r.path === "/catalogo"
-          ? "Catálogo de libros y lecturas · No Para Todos"
-          : r.path === "/revista"
-            ? "Revista abierta · No Para Todos"
-            : "No Para Todos — Editorial independiente";
+    const fixed = publicPages[r.path];
+    const pageTitle = fixed
+      ? fixed.title + " · No Para Todos"
+      : author
+        ? author.name + " · No Para Todos"
+        : w
+          ? w.title + " · No Para Todos"
+          : r.path === "/catalogo"
+            ? "Catálogo de libros y lecturas · No Para Todos"
+            : r.path === "/revista"
+              ? "Revista abierta · No Para Todos"
+              : "No Para Todos — Editorial independiente";
     const description =
+      fixed?.description ||
       author?.bio ||
       (w
         ? w.summary
@@ -1258,12 +1271,63 @@ app.get(
             edition: { select: { authorName: true } },
           },
         });
-    const fallback = `<section class="wrap"><a href="/">Inicio</a> · <a href="/catalogo">Catálogo</a> · <a href="/revista">Revista</a>
+    let fallback = `<section class="wrap"><a href="/">Inicio</a> · <a href="/catalogo">Catálogo</a> · <a href="/revista">Revista</a>
  <h1>${escape(w?.title || author?.name || pageTitle)}</h1>
  ${w ? `<a href="/autor/${w.authorId}">${escape(w.author.name)}</a>` : ""}
  <p>${escape(description)}</p>
  ${w ? (w.cents ? "" : `<article style="white-space:pre-wrap">${escape(w.content)}</article>`) : `<ul>${entries.map((x) => `<li><a href="/obra/${x.id}">${escape(x.title)}</a> · <a href="/autor/${x.authorId}">${escape(x.edition?.authorName || x.author.name)}</a></li>`).join("")}</ul>`}
  </section>`;
+
+    if (fixed) {
+      let body = fixed.body;
+      if (r.path === "/autores") {
+        const rows = await db.work.findMany({
+          where: publicWork,
+          select: {
+            authorId: true,
+            author: { select: { name: true } },
+            edition: { select: { authorName: true } },
+          },
+          orderBy: { created: "desc" },
+        });
+        const names = new Map(
+          rows.map((x) => [x.authorId, x.edition?.authorName || x.author.name]),
+        );
+        body +=
+          "<ul>" +
+          [...names]
+            .map(
+              ([id, name]) =>
+                '<li><a href="/autor/' + id + '">' + escape(name) + "</a></li>",
+            )
+            .join("") +
+          "</ul>";
+      }
+      if (r.path === "/convocatorias") {
+        const calls = await db.openCall.findMany({
+          where: { closed: false },
+          select: { id: true, title: true, rules: true, deadline: true },
+          orderBy: { deadline: "asc" },
+        });
+        body +=
+          calls
+            .map(
+              (c) =>
+                "<article><h2>" +
+                escape(c.title) +
+                "</h2><p>" +
+                escape(c.rules) +
+                '</p><a href="/convocatorias">Consultar y participar</a></article>',
+            )
+            .join("") || "<p>No hay convocatorias abiertas.</p>";
+      }
+      fallback =
+        '<section class="wrap"><h1>' +
+        escape(fixed.title) +
+        "</h1>" +
+        body +
+        "</section>";
+    }
     const publisher = {
       "@type": "Organization",
       name: "Editorial No Para Todos",

@@ -60,7 +60,7 @@ function about(settings = coverSettings) {
       settings.statement ||
         "Somos una editorial independiente peruana. Acompañamos a nuevas voces a publicar sin costo y encontrar a sus primeros lectores.",
     ) +
-    '</p><a class="btn" href="#publicar">Publica con nosotros ↗</a></div></section>'
+    '</p><a class="btn" href="/publicar">Publica con nosotros ↗</a></div></section>'
   );
 }
 let emailRecovery = false;
@@ -301,7 +301,7 @@ function libraryView() {
     .filter(Boolean);
   const citations = works.filter((w) => JSON.parse(item("notes", w.id)).length);
   const unread = shelf.alerts.filter((x) => !x.seen).length;
-  return `<div class="shelf"><div class="row between"><div class="label">Mi biblioteca</div><div class="row"><a href="#mesa">Mis manuscritos</a><a href="#convocatorias">Convocatorias</a><button onclick="refreshLibrary()">↻ Sincronizar</button>${user.role !== "READER" ? '<a href="#panel">Panel editorial</a>' : ""}<button onclick="logout()">Cerrar sesión</button></div></div><h1>Hola, ${esc(user.name)}</h1>${libraryPlus()}
+  return `<div class="shelf"><div class="row between"><div class="label">Mi biblioteca</div><div class="row"><a href="#mesa">Mis manuscritos</a><a href="/convocatorias">Convocatorias</a><button onclick="refreshLibrary()">↻ Sincronizar</button>${user.role !== "READER" ? '<a href="#panel">Panel editorial</a>' : ""}<button onclick="logout()">Cerrar sesión</button></div></div><h1>Hola, ${esc(user.name)}</h1>${libraryPlus()}
  <div class="columns"><section><h2>Para ti</h2><p>Elige tus temas. También usamos tus guardados, citas, lecturas y autores seguidos para ordenar las sugerencias.</p><div class="row interests">${topics.map((t, i) => `<button class="pill" aria-pressed="${!!item("topic", t)}" onclick="chooseTopic(${i})">${item("topic", t) ? "✓ " : ""}${esc(t)}</button>`).join("")}</div>
  ${recs.length ? cards(recs) : "<p>Ya exploraste el catálogo. Pronto habrá nuevas lecturas.</p>"}
  <h3>Continuar leyendo</h3>${reading.map((w) => `<a class="row item between" href="${url(w)}#continuar">${esc(w.title)} <small>${item("progress", w.id).split(":")[1]} % →</small></a>`).join("") || "<p>Tu avance aparecerá al leer.</p>"}
@@ -309,7 +309,7 @@ function libraryView() {
  ${annotationShelf()}<h3>Mis citas</h3>${citations.map((w) => '<a href="' + url(w) + '">' + esc(w.title) + "</a>" + notes(w.id)).join("") || "<p>Selecciona un fragmento al leer y pulsa Guardar cita.</p>"}</section>
  <aside><h3>Avisos · ${unread}</h3>${emailRecovery ? '<button onclick="sendMyAlerts()">Recibir avisos pendientes por correo</button>' : ""}<button class="follow" onclick="alerts({notify:${!shelf.notify}})">${shelf.notify ? "Pausar avisos" : "Activar avisos"}</button> ${unread ? '<button class="mark" onclick="alerts({})">Marcar como leídos</button>' : ""}
  ${shelf.alerts.map((x) => `<a class="notice" href="${works.some((w) => w.id === x.workId) ? "/obra/" + x.workId : "#mesa"}">${x.seen ? "" : "● "}${esc(x.message)}<small>${dateLabel(x)}</small></a>`).join("") || "<p>Aquí verás nuevas publicaciones de los autores que sigues y respuestas aprobadas.</p>"}
- <h3>Siguiendo</h3>${follows.map((w) => '<div class="row voices">' + byline(w) + followButton(w.authorId) + "</div>").join("") || '<a href="#autores">Descubrir autores →</a>'}
+ <h3>Siguiendo</h3>${follows.map((w) => '<div class="row voices">' + byline(w) + followButton(w.authorId) + "</div>").join("") || '<a href="/autores">Descubrir autores →</a>'}
  <h3>Cuenta</h3><div class="accountTools">${user.googleLinked ? "Google vinculado ✓" : googleEnabled ? '<button onclick="linkGoogle()">Vincular Google</button>' : ""}${user.googleOnly ? "<small>Gestiona tu acceso desde Google.</small>" : '<button onclick="passwordForm()">Cambiar contraseña</button><button onclick="newBackup()">Nuevo código de respaldo</button>'}<button onclick="importGuest()">Importar lecturas de este navegador</button></div></aside></div></div>`;
 }
 async function refreshLibrary() {
@@ -1043,7 +1043,7 @@ async function panel() {
   panelData = await api("panel");
   const root = user.role === "SUPERADMIN",
     { works: items, orders } = panelData;
-  return `<div class="row between"><span class="label">${root ? "Superadmin" : "Escritor"}</span><button onclick="logout()">Cerrar sesión</button></div><h1>${esc(user.name)}</h1>${root ? deskTasks(await api("control")) : '<a class="pill" href="#ventas">Mis ventas y regalías</a>'}<div class="deskLinks"><a href="#mesa">Mesa editorial</a><a href="#difusion">Lectores y difusión</a><a href="#convocatorias">Convocatorias</a>${root ? '<a href="#ediciones">Ediciones</a><a href="#clubes">Clubes</a>' : ""}<a href="#biblioteca">Mi biblioteca y avisos</a></div><div class="row"><a href="#columna" class="btn">+ Escribir columna</a><a href="#editar" class="pill">+ Libro</a><button class="btn" onclick="newEdition()">+ Original privado</button><button onclick="profile()">Mi perfil</button><button onclick="passwordForm()">Cambiar contraseña</button>${root ? '<button class="pill" onclick="newUser()">Crear escritor</button>' : ""}</div><div class="stats"><div>Publicaciones<b>${items.length}</b></div><div>En revisión<b>${items.filter((w) => w.state === "REVIEW").length}</b></div><div>Pedidos recientes<b>${orders.length}</b></div></div>${root ? staffPanel() : ""}${insights(root)}${sagaPanel()}<h2>Obras</h2><div class="row"><input placeholder="Buscar por título o autor" id="workQuery" oninput="filterWorks()"><select id="workFilter" aria-label="Estado" onchange="filterWorks()"><option value="">Todos los estados</option><option value="REVIEW">En revisión</option><option value="DRAFT">Borradores</option><option value="PUBLISHED">Publicados</option><option value="HIDDEN">Ocultos</option></select></div>${items.map((w, j) => `<div class="row item" data-work-state="${w.state}"><img src="${w.cover}"><strong>${esc(w.title || "Sin título")} · ${esc(w.author.name)}</strong>${{ REVIEW: "En revisión", DRAFT: "Borrador", PUBLISHED: "Publicado", HIDDEN: "Oculto" }[w.state]}${w.seriesId ? " · T" + w.season + " / " + w.episode : ""}${w.state === "REVIEW" && w.authorId === user.id ? `<button onclick="editorialNotes('${w.id}').catch(notify)">Notas privadas</button>` : ""}${w.scheduled ? " · " + localDate(w.scheduled) : ""}${w.state === "DRAFT" && w.kind === "Libro" && w.authorId === user.id ? `<button class="pill" onclick="newEdition('${w.id}')">Copiar a mesa</button>` : ""}${w.state === "DRAFT" && w.authorId === user.id ? '<a href="#editar/' + w.id + '">Editar</a>' : ""}${w.state === "PUBLISHED" ? `<button class="pill" onclick="promote('${w.id}')">Crear para redes</button>` : ""}${root ? '<button class="pill" onclick="review(' + j + ')">Revisar</button>' : ""}</div>`).join("")}<h3>Pedidos</h3><a class="pill" href="#ventas">Consultar ventas y liquidaciones →</a>`;
+  return `<div class="row between"><span class="label">${root ? "Superadmin" : "Escritor"}</span><button onclick="logout()">Cerrar sesión</button></div><h1>${esc(user.name)}</h1>${root ? deskTasks(await api("control")) : '<a class="pill" href="#ventas">Mis ventas y regalías</a>'}<div class="deskLinks"><a href="#mesa">Mesa editorial</a><a href="#difusion">Lectores y difusión</a><a href="/convocatorias">Convocatorias</a>${root ? '<a href="#ediciones">Ediciones</a><a href="#clubes">Clubes</a>' : ""}<a href="#biblioteca">Mi biblioteca y avisos</a></div><div class="row"><a href="#columna" class="btn">+ Escribir columna</a><a href="#editar" class="pill">+ Libro</a><button class="btn" onclick="newEdition()">+ Original privado</button><button onclick="profile()">Mi perfil</button><button onclick="passwordForm()">Cambiar contraseña</button>${root ? '<button class="pill" onclick="newUser()">Crear escritor</button>' : ""}</div><div class="stats"><div>Publicaciones<b>${items.length}</b></div><div>En revisión<b>${items.filter((w) => w.state === "REVIEW").length}</b></div><div>Pedidos recientes<b>${orders.length}</b></div></div>${root ? staffPanel() : ""}${insights(root)}${sagaPanel()}<h2>Obras</h2><div class="row"><input placeholder="Buscar por título o autor" id="workQuery" oninput="filterWorks()"><select id="workFilter" aria-label="Estado" onchange="filterWorks()"><option value="">Todos los estados</option><option value="REVIEW">En revisión</option><option value="DRAFT">Borradores</option><option value="PUBLISHED">Publicados</option><option value="HIDDEN">Ocultos</option></select></div>${items.map((w, j) => `<div class="row item" data-work-state="${w.state}"><img src="${w.cover}"><strong>${esc(w.title || "Sin título")} · ${esc(w.author.name)}</strong>${{ REVIEW: "En revisión", DRAFT: "Borrador", PUBLISHED: "Publicado", HIDDEN: "Oculto" }[w.state]}${w.seriesId ? " · T" + w.season + " / " + w.episode : ""}${w.state === "REVIEW" && w.authorId === user.id ? `<button onclick="editorialNotes('${w.id}').catch(notify)">Notas privadas</button>` : ""}${w.scheduled ? " · " + localDate(w.scheduled) : ""}${w.state === "DRAFT" && w.kind === "Libro" && w.authorId === user.id ? `<button class="pill" onclick="newEdition('${w.id}')">Copiar a mesa</button>` : ""}${w.state === "DRAFT" && w.authorId === user.id ? '<a href="#editar/' + w.id + '">Editar</a>' : ""}${w.state === "PUBLISHED" ? `<button class="pill" onclick="promote('${w.id}')">Crear para redes</button>` : ""}${root ? '<button class="pill" onclick="review(' + j + ')">Revisar</button>' : ""}</div>`).join("")}<h3>Pedidos</h3><a class="pill" href="#ventas">Consultar ventas y liquidaciones →</a>`;
 }
 function review(j) {
   const w = panelData.works[j];
@@ -1202,7 +1202,18 @@ document.onsubmit = async (e) => {
     e.submitter.disabled = false;
   }
 };
+const realSections = [
+  "editorial",
+  "publicar",
+  "herramientas",
+  "autores",
+  "convocatorias",
+];
 async function render() {
+  const legacy = location.hash.slice(1);
+  if (realSections.includes(legacy))
+    history.replaceState(null, "", "/" + legacy);
+
   const frame = ++version,
     [r, id] = (
       location.hash.slice(1) ||
@@ -1214,7 +1225,9 @@ async function render() {
             ? "catalogo"
             : location.pathname === "/revista"
               ? "revista"
-              : "inicio")
+              : realSections.includes(location.pathname.slice(1))
+                ? location.pathname.slice(1)
+                : "inicio")
     ).split("/");
   const active = $('form[data-path="works"]');
   if (active && !active.completed && r === "panel") {
@@ -1233,7 +1246,7 @@ async function render() {
   })
     .map(
       ([k, v]) =>
-        `<a href="${["catalogo", "revista"].includes(k) ? "/" + k : "#" + k}" ${r === k ? 'aria-current="page"' : ""} class="${r === k ? "on" : ""}">${v}</a>`,
+        `<a href="${["catalogo", "revista", ...realSections].includes(k) ? "/" + k : "#" + k}" ${r === k ? 'aria-current="page"' : ""} class="${r === k ? "on" : ""}">${v}</a>`,
     )
     .join("");
   let inner = "",
@@ -1305,7 +1318,7 @@ async function render() {
       break;
     case "publicar":
       inner =
-        '<h1>Publica con nosotros</h1><a class="btn" href="#convocatorias">Ver convocatorias y concursos →</a><p>La publicación es gratuita. Solicita tu cuenta al equipo editorial. Con tu acceso podrás enviar libros, columnas, panfletos y otros textos para revisión.</p><button class="btn" onclick="access()">Acceder</button>' +
+        '<h1>Publica con nosotros</h1><a class="btn" href="/convocatorias">Ver convocatorias y concursos →</a><p>La publicación es gratuita. Solicita tu cuenta al equipo editorial. Con tu acceso podrás enviar libros, columnas, panfletos y otros textos para revisión.</p><button class="btn" onclick="access()">Acceder</button>' +
         (contact
           ? '<p><a class="pill" href="https://wa.me/' +
             contact +
@@ -1313,7 +1326,7 @@ async function render() {
           : "");
       break;
     case "herramientas":
-      inner = `<div class="label">Herramientas · No Para Todos</div><h1>De la escritura a la lectura</h1><div class="split"><section class="section"><div class="label">01 · Para autores</div><h2>Escribiendo</h2><p>Exporta tu libro como EPUB desde Escribiendo. En la mesa editorial podrás revisar el índice e incorporar el texto a un original privado antes de enviarlo a evaluación.</p>${user && user.role !== "READER" ? '<button class="btn" onclick="newEdition()">Importar desde Escribiendo</button><a class="pill" href="#mesa">Mesa editorial</a>' : user ? '<a class="pill" href="#convocatorias">Ver convocatorias</a>' : '<button class="btn" onclick="access()">Acceder como escritor</button>'}</section><section class="section"><div class="label">02 · Para lectores</div><h2>Lee.pe</h2><p>Descarga una lectura gratuita en EPUB o PDF. En Lee.pe para Android, impórtala desde Descargas para leerla o escucharla sin conexión.</p><a class="btn" href="#catalogo">Explorar catálogo</a></section></div><h2>Para llevar en tu biblioteca</h2>${
+      inner = `<div class="label">Herramientas · No Para Todos</div><h1>De la escritura a la lectura</h1><div class="split"><section class="section"><div class="label">01 · Para autores</div><h2>Escribiendo</h2><p>Exporta tu libro como EPUB desde Escribiendo. En la mesa editorial podrás revisar el índice e incorporar el texto a un original privado antes de enviarlo a evaluación.</p>${user && user.role !== "READER" ? '<button class="btn" onclick="newEdition()">Importar desde Escribiendo</button><a class="pill" href="#mesa">Mesa editorial</a>' : user ? '<a class="pill" href="/convocatorias">Ver convocatorias</a>' : '<button class="btn" onclick="access()">Acceder como escritor</button>'}</section><section class="section"><div class="label">02 · Para lectores</div><h2>Lee.pe</h2><p>Descarga una lectura gratuita en EPUB o PDF. En Lee.pe para Android, impórtala desde Descargas para leerla o escucharla sin conexión.</p><a class="btn" href="#catalogo">Explorar catálogo</a></section></div><h2>Para llevar en tu biblioteca</h2>${
         works
           .filter((w) => !w.cents)
           .slice(0, 6)
@@ -1378,7 +1391,7 @@ async function render() {
         inner =
           r === "panel"
             ? libraryView()
-            : '<a href="#publicar">Solicitar acceso de escritor →</a>';
+            : '<a href="/publicar">Solicitar acceso de escritor →</a>';
       else if (r === "panel") inner = await panel();
       else {
         panelData = await api("panel");

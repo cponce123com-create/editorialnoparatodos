@@ -1395,6 +1395,35 @@ test("editorial con PostgreSQL desechable", async (t) => {
       assert((await guest.get("/")).text.includes('src="/cookie-notice.js"'));
     },
   );
+
+  await t.test(
+    "Las secciones públicas tienen ruta, contenido SSR y canonical",
+    async () => {
+      for (const route of [
+        "editorial",
+        "publicar",
+        "herramientas",
+        "autores",
+        "convocatorias",
+      ]) {
+        const { text } = await guest.get("/" + route).expect(200);
+        assert(
+          text.includes(
+            'rel="canonical" href="http://localhost:3000/' + route + '"',
+          ),
+        );
+        assert.match(text, /<h1>/);
+        assert(!text.includes("Cargando la editorial"));
+        assert(
+          (await guest.get("/sitemap.xml")).text.includes(
+            "/" + route + "</loc>",
+          ),
+        );
+      }
+      assert((await guest.get("/autores")).text.includes("/autor/"));
+      assert((await guest.get("/herramientas")).text.includes("Escribiendo"));
+    },
+  );
   await t.test("Cierre y revocación de sesiones", async () => {
     const author = await db.user.findUnique({ where: { email: user.email } });
     await post(root, "reset/" + author.id, {}).expect(200);

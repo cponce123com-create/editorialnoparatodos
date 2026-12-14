@@ -145,7 +145,7 @@ function staffPanel() {
 async function pressPage(id) {
   const { list, collections } = await api("editions");
   const root = user.role === "SUPERADMIN";
-  const nav = `<div class="row between"><a href="#${user.role === "READER" ? "biblioteca" : "panel"}">← Mi cuenta</a><a class="pill" href="#convocatorias">Convocatorias ↗</a></div>`;
+  const nav = `<div class="row between"><a href="#${user.role === "READER" ? "biblioteca" : "panel"}">← Mi cuenta</a><a class="pill" href="/convocatorias">Convocatorias ↗</a></div>`;
   if (!id)
     return (
       nav +
