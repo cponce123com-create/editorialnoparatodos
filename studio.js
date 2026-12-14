@@ -23,20 +23,25 @@ export function extras(editor, f, { api, popup, esc }) {
   f.querySelector(".formatbar").before(tools);
   const [focus, table, row, col, remove, note, ref, sort, check] =
     tools.querySelectorAll("button");
-  focus.onclick = () => {
+  bindUIEvent(focus, "click", () => {
     focus.textContent = f.classList.toggle("focused")
       ? "Salir del enfoque"
       : "Modo enfoque";
-  };
-  table.onclick = () =>
+  });
+  bindUIEvent(table, "click", () =>
     editor
       .chain()
       .focus()
       .insertTable({ rows: 3, cols: 2, withHeaderRow: true })
-      .run();
-  row.onclick = () => editor.chain().focus().addRowAfter().run();
-  col.onclick = () => editor.chain().focus().addColumnAfter().run();
-  remove.onclick = () => editor.chain().focus().deleteTable().run();
+      .run(),
+  );
+  bindUIEvent(row, "click", () => editor.chain().focus().addRowAfter().run());
+  bindUIEvent(col, "click", () =>
+    editor.chain().focus().addColumnAfter().run(),
+  );
+  bindUIEvent(remove, "click", () =>
+    editor.chain().focus().deleteTable().run(),
+  );
   function append(type) {
     const value = prompt(type);
     if (!value?.trim()) return;
@@ -64,9 +69,9 @@ export function extras(editor, f, { api, popup, esc }) {
       })
       .run();
   }
-  note.onclick = () => append("Nota al pie");
-  ref.onclick = () => append("Referencia");
-  sort.onclick = () => {
+  bindUIEvent(note, "click", () => append("Nota al pie"));
+  bindUIEvent(ref, "click", () => append("Referencia"));
+  bindUIEvent(sort, "click", () => {
     const blocks = editor.getJSON().content;
     popup(
       '<h2>Ordenar bloques</h2><small>Arrastra o utiliza las flechas.</small><ol class="sorter"></ol><button class="btn applyOrder">Aplicar orden</button>',
@@ -87,28 +92,32 @@ export function extras(editor, f, { api, popup, esc }) {
             node.type.name
           ).slice(0, 70),
         );
-      li.firstChild.onclick = () => li.previousElementSibling?.before(li);
-      li.children[1].onclick = () => li.nextElementSibling?.after(li);
-      li.ondragstart = (e) => {
+      bindUIEvent(li.firstChild, "click", () =>
+        li.previousElementSibling?.before(li),
+      );
+      bindUIEvent(li.children[1], "click", () =>
+        li.nextElementSibling?.after(li),
+      );
+      bindUIEvent(li, "dragstart", (e) => {
         source = li;
         e.dataTransfer.setData("text/plain", String(index));
-      };
-      li.ondragover = (e) => e.preventDefault();
-      li.ondrop = (e) => {
+      });
+      bindUIEvent(li, "dragover", (e) => e.preventDefault());
+      bindUIEvent(li, "drop", (e) => {
         e.preventDefault();
         if (source && source !== li) li.before(source);
-      };
+      });
       list.append(li);
     });
-    document.querySelector(".applyOrder").onclick = () => {
+    bindUIEvent(document.querySelector(".applyOrder"), "click", () => {
       editor.commands.setContent({
         type: "doc",
         content: [...list.children].map((li) => blocks[+li.dataset.index]),
       });
       list.closest("dialog").close();
-    };
-  };
-  check.onclick = () => {
+    });
+  });
+  bindUIEvent(check, "click", () => {
     const checks = [
       ["Título", f.elements.title.value.trim()],
       ["Tema", f.elements.genre.value.trim()],
@@ -137,9 +146,9 @@ export function extras(editor, f, { api, popup, esc }) {
           )
           .join(""),
     );
-  };
+  });
   const [word, gallery] = tools.querySelectorAll("input");
-  word.onchange = async () => {
+  bindUIEvent(word, "change", async () => {
     const file = word.files[0];
     word.value = "";
     if (!file) return;
@@ -172,8 +181,8 @@ export function extras(editor, f, { api, popup, esc }) {
         "Revisa el archivo Word. Debe tener texto, hasta 5 MB y 80 000 caracteres.",
       );
     }
-  };
-  gallery.onchange = async () => {
+  });
+  bindUIEvent(gallery, "change", async () => {
     const files = [...gallery.files];
     gallery.value = "";
     if (
@@ -210,5 +219,5 @@ export function extras(editor, f, { api, popup, esc }) {
     } finally {
       gallery.disabled = false;
     }
-  };
+  });
 }

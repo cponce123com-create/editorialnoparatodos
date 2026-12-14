@@ -7,7 +7,7 @@
     "node": "24.x"
   },
   "scripts": {
-    "build": "prisma generate && esbuild composer.js social.js studio.js --bundle --minify --format=esm --outdir=public && esbuild word.js --bundle --minify --format=esm --outfile=public/vendor/word.mjs",
+    "build": "prisma generate && node scripts/build.mjs",
     "start": "prisma migrate deploy && node server.js",
     "test": "node --test"
   },
@@ -20,6 +20,7 @@
     "@tiptap/extension-table": "^3.35.2",
     "@tiptap/starter-kit": "^3.35.2",
     "cloudinary": "^2.11.0",
+    "compression": "^1.8.2",
     "cookie-parser": "^1.4.7",
     "diff": "^9.0.0",
     "esbuild": "^0.28.2",

@@ -1,3 +1,4 @@
+import { equalCredential } from "./credentials.js";
 import { createHash } from "node:crypto";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 
@@ -72,8 +73,10 @@ export function googleRoutes({
       });
       check(
         !account.googleSub &&
-          (await hash(pass(r.body.current), account.password.split(":")[0])) ===
+          equalCredential(
+            await hash(pass(r.body.current), account.password.split(":")[0]),
             account.password,
+          ),
         403,
         "Verifica tu contraseña",
       );
@@ -155,6 +158,7 @@ export function googleRoutes({
           },
         });
       }
+      await db.pendingReader.deleteMany({ where: { email: addr } });
       const sid = token(),
         maxAge = 86400000;
       await db.session.create({

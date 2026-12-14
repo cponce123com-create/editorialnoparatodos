@@ -1,3 +1,4 @@
+import { cleanExpiredSessions } from "./sessions.js";
 import { totpCode } from "./totp.js";
 import { unzipSync, strFromU8 } from "fflate";
 import { releaseDue } from "./publishing.js";
@@ -39,9 +40,24 @@ test("editorial con PostgreSQL desechable", async (t) => {
   await t.test("catálogo y vistas públicas sin credenciales", async () => {
     let { body } = await guest.get("/api/catalog").expect(200);
     assert.equal(body.works.length, 10);
+    await guest.get("/api/session").expect(200);
     assert(!JSON.stringify(body).includes("password"));
     assert(!("content" in body.works[0]));
-    await guest.get("/").expect(200);
+    await guest
+      .get("/")
+      .expect(200)
+      .expect((r) => {
+        assert(
+          r.headers["content-security-policy"].includes(
+            "script-src-attr 'none'",
+          ),
+        );
+        assert(
+          !r.headers["content-security-policy"].includes(
+            "script-src-attr 'unsafe-inline'",
+          ),
+        );
+      });
     await guest
       .get("/obra/demo6")
       .expect(200)
@@ -86,7 +102,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
         ["/obra/demo0", "Book"],
         ["/obra/demo6", "Article"],
       ]) {
-        const { text } = await guest.get(route).expect(200);
+        const { text } = await guest.get(route).redirects(1).expect(200);
         const schema = JSON.parse(
           text.match(/<script type="application\/ld\+json">(.+?)<\/script>/)[1],
         );
@@ -120,11 +136,11 @@ test("editorial con PostgreSQL desechable", async (t) => {
     "API privada, orígenes, límites de entrada y caché estática",
     async () => {
       await guest
-        .get("/api/catalog")
+        .get("/api/session")
         .expect("Cache-Control", /no-store/)
         .expect("X-Robots-Tag", /noindex/);
-      await guest.get("/0.webp").expect("Cache-Control", /max-age=86400/);
-      await guest.get("/lora.woff2").expect(200);
+      await guest.get("/0.webp").redirects(1).expect(200);
+      await guest.get("/lora.woff2").redirects(1).expect(200);
       await post(guest, "login", {})
         .set("Sec-Fetch-Site", "cross-site")
         .expect(403);
@@ -252,7 +268,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
       "/sw.js",
       "/offline.html",
     ])
-      await guest.get(route).expect(200);
+      await guest.get(route).redirects(1).expect(200);
   });
   await t.test("revisión, borradores y versión obsoleta", async () => {
     let data = {
@@ -392,7 +408,10 @@ test("editorial con PostgreSQL desechable", async (t) => {
       .expect(200)
       .expect(/obra\/demo6/);
     for (const name of ["pdf.mjs", "pdf.worker.mjs", "zip.mjs"])
-      await guest.get("/vendor/" + name).expect(200);
+      await guest
+        .get("/vendor/" + name)
+        .redirects(1)
+        .expect(200);
   });
   const a = request.agent(app),
     b = request.agent(app),
@@ -403,13 +422,24 @@ test("editorial con PostgreSQL desechable", async (t) => {
     name: "Lector",
   };
   let backup, userId;
+  const sentCodes = new Map();
   await t.test("Registro opcional y permisos de lector", async () => {
+    env.BREVO_API_KEY = "clave-de-prueba";
+    env.MAIL_FROM = "noreply@example.test";
+    app.locals.sendVerification = async (address, subject, text) =>
+      sentCodes.set(address, text.match(/[a-f0-9]{64}/)[0]);
     const res = await post(a, "register", {
       ...creds,
       role: "SUPERADMIN",
     }).expect(200);
-    backup = res.body.backup;
-    const session = (await a.get("/api/catalog")).body.user;
+    await a.get("/api/library").expect(401);
+    assert(!(await db.user.count({ where: { email: creds.email } })));
+    const verified = await post(a, "verify-reader", {
+      email: creds.email,
+      code: sentCodes.get(creds.email),
+    }).expect(200);
+    backup = verified.body.backup;
+    const session = (await a.get("/api/session")).body.user;
     userId = session.id;
     assert.equal(session.role, "READER");
     assert(!("backup" in session));
@@ -421,6 +451,18 @@ test("editorial con PostgreSQL desechable", async (t) => {
       ...creds,
       email: "another@example.test",
     }).expect(200);
+    await post(other, "verify-reader", {
+      email: "another@example.test",
+      code: sentCodes.get("another@example.test"),
+    }).expect(200);
+    const repeated = await post(guest, "register", creds).expect(200);
+    assert.deepEqual(repeated.body, res.body);
+    await post(guest, "verify-reader", {
+      email: creds.email,
+      code: sentCodes.get(creds.email),
+    }).expect(400);
+    delete env.BREVO_API_KEY;
+    delete env.MAIL_FROM;
     await post(b, "login", creds).expect(200);
   });
   await t.test(
@@ -752,6 +794,15 @@ test("editorial con PostgreSQL desechable", async (t) => {
           name: "Prueba",
         };
         app.locals.googleIdentity = async () => identity;
+        await db.pendingReader.create({
+          data: {
+            email: identity.email,
+            name: "No verificado",
+            password: "no-activada",
+            tokenHash: "sin-verificar",
+            expires: new Date(Date.now() + 60000),
+          },
+        });
         const flow = await start(google);
         await guest
           .get(flow)
@@ -762,9 +813,13 @@ test("editorial con PostgreSQL desechable", async (t) => {
           .get(flow)
           .expect(302)
           .expect("Location", "/#google-cancelado");
-        const account = (await google.get("/api/catalog")).body.user;
+        const account = (await google.get("/api/session")).body.user;
         assert.equal(account.role, "READER");
         assert.equal(account.googleLinked, true);
+        assert.equal(
+          await db.pendingReader.count({ where: { email: identity.email } }),
+          0,
+        );
         assert(!("googleSub" in account));
         await google.get("/api/panel").expect(403);
         await post(google, "logout", {}).expect(200);
@@ -773,7 +828,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
           .expect(302)
           .expect("Location", "/#biblioteca");
         assert.equal(
-          (await google.get("/api/catalog")).body.user.id,
+          (await google.get("/api/session")).body.user.id,
           account.id,
         );
         await post(google, "logout", {}).expect(200);
@@ -874,7 +929,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
         const agent = request.agent(app);
         await post(agent, "login", data).expect(200);
         operators[craft] = agent;
-        assignment[key] = (await agent.get("/api/catalog")).body.user.id;
+        assignment[key] = (await agent.get("/api/session")).body.user.id;
       }
       const { EDITOR, COPY, DESIGN } = operators;
       const {
@@ -1071,7 +1126,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
       city: "Lima",
       links: "Mi blog | https://example.test/",
     }).expect(200);
-    const account = (await writer.get("/api/catalog")).body.user;
+    const account = (await writer.get("/api/session")).body.user;
     assert.equal(account.links[0].label, "Mi blog");
     assert.equal(account.country, "Perú");
     await guest.get("/api/insights").expect(401);
@@ -1397,14 +1452,14 @@ test("editorial con PostgreSQL desechable", async (t) => {
         assert(text.includes('href="' + path + '"'));
         assert(!text.includes('src="/app.js"'));
         assert(!text.includes('src="/boot.js"'));
-        assert.match(text, /<main><article/);
+        assert.match(text, /<main[^>]*><article/);
       }
       assert((await guest.get("/privacidad")).text.includes("29733"));
       assert(
         (await guest.get("/terminos")).text.includes("Libro de Reclamaciones"),
       );
       assert((await guest.get("/cookies")).text.includes("visitor"));
-      assert((await guest.get("/")).text.includes('src="/cookie-notice.js"'));
+      assert((await guest.get("/")).text.includes("<script src="));
     },
   );
 
@@ -1533,7 +1588,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
           .expect(400);
       }
       const agents = Array.from({ length: 6 }, () => request.agent(app));
-      for (const a of agents) await a.get("/api/catalog").expect(200);
+      for (const a of agents) await a.get("/api/session").expect(200);
       const responses = await Promise.all(
         agents.map((a) => post(a, "vote/" + w.id, { stars: 4 })),
       );
@@ -1569,8 +1624,8 @@ test("editorial con PostgreSQL desechable", async (t) => {
       }).expect(200);
       const one = request.agent(app),
         two = request.agent(app);
-      await one.get("/api/catalog");
-      await two.get("/api/catalog");
+      await one.get("/api/session");
+      await two.get("/api/session");
       const results = await Promise.all(
         [1, 2, 3].map(() =>
           post(one, "buy/" + work.id, { campaign: campaign.id }),
@@ -1621,7 +1676,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
       }).expect(200);
       await otherSession.get("/api/panel").expect(401);
       assert(
-        !JSON.stringify((await secure.get("/api/catalog")).body.user).includes(
+        !JSON.stringify((await secure.get("/api/session")).body.user).includes(
           setup.secret,
         ),
       );
@@ -1645,6 +1700,193 @@ test("editorial con PostgreSQL desechable", async (t) => {
       }).expect(400);
       await secure.get("/api/panel").expect(401);
       assert.equal(await db.mfaCode.count({ where: { userId: u.id } }), 0);
+    },
+  );
+
+  await t.test(
+    "Un código de registro vencido o incorrecto no activa ni abre sesión",
+    async () => {
+      const { createHash } = await import("node:crypto");
+      const email = "expired-reader@example.test";
+      await db.pendingReader.create({
+        data: {
+          email,
+          name: "Pendiente",
+          password: "sin-activar",
+          tokenHash: createHash("sha256").update("caducado").digest("hex"),
+          expires: new Date(0),
+        },
+      });
+      const pending = request.agent(app);
+      await post(pending, "verify-reader", {
+        email,
+        code: "incorrecto",
+      }).expect(400);
+      await post(pending, "verify-reader", { email, code: "caducado" }).expect(
+        400,
+      );
+      assert.equal(await db.user.count({ where: { email } }), 0);
+      await pending.get("/api/library").expect(401);
+    },
+  );
+
+  await t.test(
+    "La limpieza periódica conserva sesiones vigentes y elimina solo caducadas",
+    async () => {
+      const u = await db.user.findUnique({ where: { email: user.email } });
+      await db.session.createMany({
+        data: [
+          { hash: "caducada-auditoria", userId: u.id, expires: new Date(0) },
+          {
+            hash: "vigente-auditoria",
+            userId: u.id,
+            expires: new Date(Date.now() + 60000),
+          },
+        ],
+      });
+      await cleanExpiredSessions(db);
+      assert.equal(
+        await db.session.count({ where: { hash: "caducada-auditoria" } }),
+        0,
+      );
+      assert.equal(
+        await db.session.count({ where: { hash: "vigente-auditoria" } }),
+        1,
+      );
+    },
+  );
+
+  await t.test(
+    "Las fechas updated inválidas producen 400 sin consultar Prisma",
+    async () => {
+      await post(root, "review/demo0", {
+        state: "PUBLISHED",
+        score: null,
+        updated: "no-es-fecha",
+      }).expect(400);
+      await post(root, "works", {
+        ...baseWork,
+        id: "demo0",
+        updated: "no-es-fecha",
+      }).expect(400);
+    },
+  );
+
+  await t.test(
+    "Calentar la caché con una cuenta autorizada no abre el original comercial",
+    async () => {
+      const e = await db.edition.findFirst({
+        where: { work: { cents: { gt: 0 } } },
+        select: { workId: true },
+      });
+      assert(e);
+      await root.get("/api/edition-file/" + e.workId + "/pdf").expect(200);
+      await guest.get("/api/edition-file/" + e.workId + "/pdf").expect(403);
+    },
+  );
+
+  await t.test(
+    "Los recursos compilados usan hash, compresión y caché inmutable",
+    async () => {
+      const { readFile } = await import("node:fs/promises");
+      const manifest = JSON.parse(
+        await readFile("public/assets/manifest.json", "utf8"),
+      );
+      assert.match(manifest.client, /\.[a-f0-9]{16}\.js$/);
+      await guest
+        .get(manifest.client)
+        .set("Accept-Encoding", "gzip")
+        .expect(200)
+        .expect("Cache-Control", /31536000.*immutable/)
+        .expect("Content-Encoding", /gzip/);
+      const html = (await guest.get("/")).text;
+      assert(html.includes('src="' + manifest.client + '"'));
+      assert(html.includes('src="' + manifest.boot + '"'));
+      assert(!html.includes('src="/app.js"'));
+      const sw = await guest
+        .get("/sw.js")
+        .expect(200)
+        .expect("Cache-Control", /no-cache/);
+      assert.equal(sw.text, await readFile("public" + manifest.worker, "utf8"));
+    },
+  );
+
+  await t.test(
+    "El catálogo cacheable no contiene sesión ni emite cookies",
+    async () => {
+      const response = await root
+        .get("/api/catalog")
+        .expect(200)
+        .expect("Cache-Control", /s-maxage=60/);
+      assert(!("user" in response.body));
+      assert(!response.headers["set-cookie"]);
+      assert(!response.text.includes(env.SUPERADMIN_EMAIL));
+      const fresh = await request(app)
+        .get("/api/session")
+        .expect(200)
+        .expect("Cache-Control", /no-store/);
+      assert.equal(fresh.body.user, null);
+      assert(fresh.headers["set-cookie"].some((v) => v.startsWith("visitor=")));
+      const active = (await root.get("/api/session").expect(200)).body;
+      assert.equal(active.user.role, "SUPERADMIN");
+    },
+  );
+
+  await t.test(
+    "Las portadas JPG antiguas resuelven a recursos WebP",
+    async () => {
+      for (let i = 0; i < 4; i++) {
+        await guest
+          .get("/revista" + i + ".jpg")
+          .redirects(1)
+          .expect(200)
+          .expect("content-type", /webp/);
+      }
+    },
+  );
+
+  await t.test(
+    "El cron externo requiere token y publica una entrega una sola vez",
+    async () => {
+      const u = await db.user.findUnique({ where: { email: user.email } });
+      const row = await db.work.create({
+        data: {
+          authorId: u.id,
+          title: "Programada por cron",
+          summary: "Prueba",
+          kind: "Opinión",
+          genre: "Opinión",
+          content: "Lectura",
+          cents: 0,
+          cover: "/0.webp",
+          state: "REVIEW",
+          scheduled: new Date(0),
+        },
+      });
+      env.PUBLICATION_TOKEN = "secreto-de-cron-exclusivo-de-prueba-123456789";
+      try {
+        await post(guest, "release-due", {}).expect(401);
+        await post(guest, "release-due", {})
+          .set("Authorization", "Bearer incorrecto")
+          .expect(401);
+        await Promise.all(
+          [1, 2].map(() =>
+            post(guest, "release-due", {})
+              .set("Authorization", "Bearer " + env.PUBLICATION_TOKEN)
+              .expect(200),
+          ),
+        );
+        assert.equal(
+          (await db.work.findUnique({ where: { id: row.id } })).state,
+          "PUBLISHED",
+        );
+        assert.equal(
+          await db.alert.count({ where: { workId: row.id, userId: u.id } }),
+          1,
+        );
+      } finally {
+        delete env.PUBLICATION_TOKEN;
+      }
     },
   );
   await t.test("Cierre y revocación de sesiones", async () => {

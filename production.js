@@ -1,3 +1,4 @@
+import { files, editionFileKey } from "./generated.js";
 import { validateSample, publicText } from "./samples.js";
 import { collections, chapters, sample, pdf, epub, jacket } from "./books.js";
 import { onPublication, alertUsers } from "./readers.js";
@@ -346,7 +347,7 @@ export function production({
     });
     s.json({ ok: true, revision: e.revision + 1 });
   });
-  app.get("/api/edition-file/:id/:format", limit(100), async (r, s) => {
+  app.get("/api/edition-file/:id/:format", limit(60), async (r, s) => {
     const { id, format } = r.params;
     check(
       ["epub", "pdf", "cover", "back", "qr", "sample", "sheet"].includes(
@@ -368,23 +369,30 @@ export function production({
       "Archivo privado",
     );
     const link = base + "/obra/" + id;
+    const key = editionFileKey(e, format, base);
     if (live && ["cover", "back"].includes(format))
       s.set("Cache-Control", "public, max-age=300");
     if (format === "qr")
-      return s.type("png").send(await QRCode.toBuffer(link, { width: 960 }));
+      return s
+        .type("png")
+        .send(
+          await files.get(key, () => QRCode.toBuffer(link, { width: 960 })),
+        );
     if (["cover", "back"].includes(format))
-      return s.type("jpeg").send(await jacket(e, link, format === "back"));
+      return s
+        .type("jpeg")
+        .send(await files.get(key, () => jacket(e, link, format === "back")));
     if (live && full && !e.work.cents) await metric(id, "downloads");
     if (format === "epub")
       return s
         .attachment(id + ".epub")
         .type("application/epub+zip")
-        .send(await epub(e, link));
+        .send(await files.get(key, () => epub(e, link)));
     if (format === "sample")
       e.work.content = e.work.cents
         ? publicText(e.work).content
         : e.excerpt || sample(e.manuscript);
-    const file = await pdf(e, link, format);
+    const file = await files.get(key, () => pdf(e, link, format));
     if (!r.query.inline) s.attachment(id + "-" + format + ".pdf");
     s.type("pdf").send(file);
   });

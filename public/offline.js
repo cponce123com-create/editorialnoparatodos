@@ -12,10 +12,10 @@
     window.addEventListener("beforeinstallprompt", (e) => {
       e.preventDefault();
       install.hidden = false;
-      install.onclick = async () => {
+      bindUIEvent(install, "click", async () => {
         install.hidden = true;
         await e.prompt();
-      };
+      });
     });
   function library(op, arg) {
     return new Promise((resolve, reject) => {
@@ -90,12 +90,12 @@
     for (const w of data) {
       const row = add(page, "section", "");
       add(row, "a", w.title + " · " + w.author).href = "/offline.html#" + w.id;
-      add(row, "button", "Eliminar").onclick = async () => {
+      bindUIEvent(add(row, "button", "Eliminar"), "click", async () => {
         if (confirm("¿Eliminar esta copia del dispositivo?")) {
           await library("delete", w.id);
           location.href = "/offline.html";
         }
-      };
+      });
     }
   }
   addEventListener("hashchange", () => location.reload());

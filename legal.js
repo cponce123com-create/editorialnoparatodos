@@ -33,14 +33,14 @@ export function staticPage(
       '<a class="mobile" href="/catalogo">Catálogo</a>',
     )
     .replace(
-      /<button\b[^>]*onclick="access\(\)"[^>]*>([\s\S]*?)<\/button>/g,
+      /<button\b[^>]*>(Acceder[\s\S]*?|Panel editorial[\s\S]*?)<\/button>/g,
       '<a href="/#panel">$1</a>',
     )
     .replace(/<button\b[^>]*id="installNpt"[^>]*>[\s\S]*?<\/button>/g, "")
     .replace(
-      /<main>[\s\S]*?<\/main>/,
+      /<main[^>]*>[\s\S]*?<\/main>/,
       () =>
-        `<main><article class="wrap legal"><h1>${escape(title)}</h1>${body}</article></main>`,
+        `<main id="contenido" tabindex="-1"><article class="wrap legal"><h1>${escape(title)}</h1>${body}</article></main>`,
     );
   s.status(status).type("html").send(page);
 }

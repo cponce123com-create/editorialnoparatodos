@@ -1,3 +1,4 @@
+import { parseUpdated } from "./dates.js";
 import { onPublication, alertUsers } from "./readers.js";
 export const order = [{ season: "asc" }, { episode: "asc" }];
 function snapshot(w) {
@@ -120,7 +121,7 @@ export function publishing({
         where: {
           id: w.id,
           state: "DRAFT",
-          updated: new Date(field(r.body.updated)),
+          updated: parseUpdated(r.body.updated),
         },
         data: {
           ...row.snapshot,

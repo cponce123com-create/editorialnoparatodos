@@ -1,3 +1,5 @@
+import { equalCredential } from "./credentials.js";
+import { mailReady, sendMail } from "./operations.js";
 import { peruDay } from "./reach.js";
 // Per-account items are updated independently, so saving one work on a device
 // never replaces the rest of the library from a stale snapshot.
@@ -48,24 +50,108 @@ export function readerRoutes({
   base,
 }) {
   const resetFields = { backup: null, resetDigest: null, resetUntil: null };
+
+  const registrationMessage = {
+    ok: true,
+    message:
+      "Si el correo admite registro, recibirás un código para verificarlo.",
+  };
   app.post("/api/register", limit(6), async (r, s) => {
-    const b = r.body,
-      backup = token().slice(0, 32);
-    const addr = email(b.email);
+    check(
+      mailReady(),
+      503,
+      "La verificación por correo aún no está configurada. Puedes continuar con Google si está disponible.",
+    );
+    const addr = email(r.body.email),
+      name = field(r.body.name, 60),
+      password = await hash(pass(r.body.password));
     check(!addr.endsWith(".invalid") && !/[<>,;:]/.test(addr));
+    if (await db.user.findUnique({ where: { email: addr } }))
+      return s.json(registrationMessage);
+    const code = token(),
+      now = new Date(),
+      tokenHash = digest(code);
+    const pending = await db.pendingReader.findUnique({
+      where: { email: addr },
+    });
+    if (pending && now - pending.requested < 60000)
+      return s.json(registrationMessage);
+    const data = {
+      name,
+      password,
+      tokenHash,
+      expires: new Date(+now + 900000),
+      requested: now,
+    };
+    await db.pendingReader.upsert({
+      where: { email: addr },
+      create: { email: addr, ...data },
+      update: data,
+    });
+    try {
+      await (app.locals.sendVerification || sendMail)(
+        addr,
+        "Verifica tu cuenta de lector",
+        "Para activar tu cuenta de No Para Todos, introduce este código en la pantalla de verificación. Caduca en 15 minutos.\n\n" +
+          code +
+          "\n\n" +
+          base +
+          "/#verificar",
+      );
+    } catch {
+      await db.pendingReader.deleteMany({ where: { email: addr, tokenHash } });
+      console.error("No se pudo enviar el correo de verificación");
+    }
+    s.json(registrationMessage);
+  });
+  app.post("/api/verify-reader", limit(8), async (r, s) => {
+    const addr = email(r.body.email),
+      code = field(r.body.code, 128);
     const sid = token(),
+      backup = token().slice(0, 32),
       maxAge = 86400000;
-    await db.user.create({
-      data: {
-        name: field(b.name, 60),
-        email: addr,
-        password: await hash(pass(b.password)),
-        role: "READER",
-        backup: digest(backup),
-        sessions: {
-          create: { hash: digest(sid), expires: new Date(Date.now() + maxAge) },
+    await db.$transaction(async (tx) => {
+      const pending = await tx.pendingReader.findFirst({
+        where: {
+          email: addr,
+          tokenHash: digest(code),
+          expires: { gt: new Date() },
         },
-      },
+      });
+      check(pending, 400, "Código inválido o vencido.");
+      check(
+        !(await tx.user.count({ where: { email: addr } })),
+        400,
+        "Código inválido o vencido.",
+      );
+      check(
+        (
+          await tx.pendingReader.deleteMany({
+            where: {
+              email: addr,
+              tokenHash: pending.tokenHash,
+              expires: { gt: new Date() },
+            },
+          })
+        ).count,
+        400,
+        "Código inválido o vencido.",
+      );
+      await tx.user.create({
+        data: {
+          email: addr,
+          name: pending.name,
+          password: pending.password,
+          role: "READER",
+          backup: digest(backup),
+          sessions: {
+            create: {
+              hash: digest(sid),
+              expires: new Date(Date.now() + maxAge),
+            },
+          },
+        },
+      });
     });
     s.cookie("sid", sid, { ...cookie, maxAge }).json({ backup });
   });
@@ -95,8 +181,10 @@ export function readerRoutes({
   app.post("/api/backup", signed, limit(6), async (r, s) => {
     const u = await db.user.findUniqueOrThrow({ where: { id: r.user.id } });
     check(
-      (await hash(pass(r.body.current), u.password.split(":")[0])) ===
+      equalCredential(
+        await hash(pass(r.body.current), u.password.split(":")[0]),
         u.password,
+      ),
       403,
       "Contraseña incorrecta",
     );

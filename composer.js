@@ -224,11 +224,11 @@ export function mount(f, { api, esc, popup, formatText, works }) {
       modal = form.closest("dialog");
     form.elements.size.value = attrs.size || "normal";
     if (pos !== null)
-      form.querySelector(".removePhoto").onclick = () => {
+      bindUIEvent(form.querySelector(".removePhoto"), "click", () => {
         editor.chain().setNodeSelection(pos).deleteSelection().run();
         modal.close();
-      };
-    form.onsubmit = async (e) => {
+      });
+    bindUIEvent(form, "submit", async (e) => {
       e.stopPropagation();
       e.preventDefault();
       const btn = e.submitter;
@@ -273,7 +273,7 @@ export function mount(f, { api, esc, popup, formatText, works }) {
       } finally {
         btn.disabled = false;
       }
-    };
+    });
   }
   function block(a = {}, pos = null) {
     const catalog = works.filter((w) => w.kind === "Libro");
@@ -287,26 +287,26 @@ export function mount(f, { api, esc, popup, formatText, works }) {
       { kind, href, caption, book } = form.elements;
     kind.value = a.kind || "video";
     book.value = a.href || "";
-    kind.onchange = () => {
+    bindUIEvent(kind, "change", () => {
       book.parentElement.hidden = kind.value !== "book";
       href.parentElement.hidden = caption.parentElement.hidden =
         !book.parentElement.hidden;
       href.disabled = !book.parentElement.hidden;
       href.placeholder =
         kind.value === "audio" ? "https://…/audio.mp3" : "https://…";
-    };
-    kind.onchange();
+    });
+    kind.dispatchEvent(new Event("change"));
     const close = () => form.closest("dialog").close();
     if (pos !== null)
-      document.querySelector("#removeBlock").onclick = () => {
+      bindUIEvent(document.querySelector("#removeBlock"), "click", () => {
         close();
         editor
           .chain()
           .focus()
           .deleteRange({ from: pos, to: pos + 1 })
           .run();
-      };
-    form.onsubmit = (e) => {
+      });
+    bindUIEvent(form, "submit", (e) => {
       e.preventDefault();
       e.stopPropagation();
       let target = href.value.trim(),
@@ -342,7 +342,7 @@ export function mount(f, { api, esc, popup, formatText, works }) {
       const chain = editor.chain().focus();
       if (pos === null) chain.insertContent(node).run();
       else chain.insertContentAt({ from: pos, to: pos + 1 }, node).run();
-    };
+    });
   }
   const actions = {
     B: (c) => c.toggleBold(),
@@ -393,8 +393,8 @@ export function mount(f, { api, esc, popup, formatText, works }) {
           "↶": "Deshacer",
           "↷": "Rehacer",
         }[name] || name;
-      btn.onmousedown = (e) => e.preventDefault();
-      btn.onclick = () => command(name);
+      bindUIEvent(btn, "mousedown", (e) => e.preventDefault());
+      bindUIEvent(btn, "click", () => command(name));
       container.append(btn);
     }
   }
@@ -403,19 +403,19 @@ export function mount(f, { api, esc, popup, formatText, works }) {
   window.addEventListener("scroll", hide, { passive: true });
   const cover = find(".coverPreview");
   let localSrc;
-  fields.image.onchange = () => {
+  bindUIEvent(fields.image, "change", () => {
     if (localSrc) URL.revokeObjectURL(localSrc);
     localSrc = fields.image.files[0]
       ? URL.createObjectURL(fields.image.files[0])
       : null;
     cover.src = localSrc || cover.dataset.original;
     cover.hidden = !cover.getAttribute("src");
-  };
-  find(".previewColumn").onclick = () => {
+  });
+  bindUIEvent(find(".previewColumn"), "click", () => {
     popup(
-      `<div class="row"><button onclick="this.parentElement.nextElementSibling.style.maxWidth='360px'">Celular</button><button onclick="this.parentElement.nextElementSibling.style.maxWidth='100%'">Escritorio</button></div><article class="articleBody"><h1>${esc(fields.title.value)}</h1><p>${esc(fields.summary.value)}</p>${cover.hidden ? "" : `<figure><img src="${esc(cover.src)}" alt="${esc(fields.coverAlt.value)}"><figcaption>${esc(fields.coverCaption.value)}<small>${esc(fields.coverCredit.value)}</small></figcaption></figure>`}${editor.getHTML()}</article>`,
+      `<div class="row"><button data-action="ae5c667dc0b1a">Celular</button><button data-action="aead4c15585fe">Escritorio</button></div><article class="articleBody"><h1>${esc(fields.title.value)}</h1><p>${esc(fields.summary.value)}</p>${cover.hidden ? "" : `<figure><img src="${esc(cover.src)}" alt="${esc(fields.coverAlt.value)}"><figcaption>${esc(fields.coverCaption.value)}<small>${esc(fields.coverCredit.value)}</small></figcaption></figure>`}${editor.getHTML()}</article>`,
     );
-  };
+  });
   f.restoreColumn = () =>
     editor.commands.setContent(rich.value || plain(body.value));
   f.syncColumn = () => sync(editor);

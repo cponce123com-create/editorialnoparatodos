@@ -21,7 +21,7 @@ function campaignList(rows) {
     rows
       .map(
         (c) =>
-          `<section class="campaign"><strong>${esc(c.label)}</strong><input readonly value="${esc(campaignLink(c))}" onclick="this.select()"><div class="row"><button class="pill" onclick="navigator.clipboard.writeText(this.parentElement.previousElementSibling.value).then(()=>this.textContent='Copiado')">Copiar enlace</button><button class="pill" onclick="promote('${c.workId}','${c.id}')">Diseñar con este QR</button></div><p>${c.visits || 0} visitas · ${c.clicks || 0} pedidos · ${c.sales || 0} ventas · ${amountPEN(c.revenue || 0)}</p></section>`,
+          `<section class="campaign"><strong>${esc(c.label)}</strong><input readonly value="${esc(campaignLink(c))}" data-action="aabdb74506dc1"><div class="row"><button class="pill" data-action="a09563505f1ae">Copiar enlace</button><button class="pill" data-action="abcf1e5bb8b98" data-click-args="${esc(JSON.stringify([c.workId, c.id]))}">Diseñar con este QR</button></div><p>${c.visits || 0} visitas · ${c.clicks || 0} pedidos · ${c.sales || 0} ventas · ${amountPEN(c.revenue || 0)}</p></section>`,
       )
       .join("") || "<p>Crea un enlace distinto para cada red o lanzamiento.</p>"
   );
@@ -66,11 +66,11 @@ async function audienceView(id) {
     .slice()
     .sort((a, b) => (b.reads || 0) - (a.reads || 0));
   return `<a href="#panel">← Panel editorial</a><div class="reach"><div class="label">No Para Todos · Audiencia</div><h1>Lectores y difusión</h1>
- <div class="row"><select aria-label="Elegir obra" id="analyticsWork" onchange="go('difusion/'+this.value)"><option value="">Todas las obras</option>${mine.map((x) => `<option value="${x.id}" ${w === x ? "selected" : ""}>${esc(x.title)}</option>`).join("")}</select>
- <select aria-label="Periodo" onchange="dashboardDays=Number(this.value);render()">${[7, 30, 90].map((n) => `<option value="${n}" ${dashboardDays === n ? "selected" : ""}>Últimos ${n} días</option>`).join("")}</select></div>
+ <div class="row"><select aria-label="Elegir obra" id="analyticsWork" data-change-action="a977d0802571c"><option value="">Todas las obras</option>${mine.map((x) => `<option value="${x.id}" ${w === x ? "selected" : ""}>${esc(x.title)}</option>`).join("")}</select>
+ <select aria-label="Periodo" data-change-action="aec70bf0a2ee5">${[7, 30, 90].map((n) => `<option value="${n}" ${dashboardDays === n ? "selected" : ""}>Últimos ${n} días</option>`).join("")}</select></div>
  ${w ? promotionPanel(w, d.campaigns) : "<p>Elige una obra para crear campañas, descargar el kit de prensa o configurar el lanzamiento.</p>"}
  <div class="reachStats">${metrics.map(([k, v]) => `<div><small>${k}</small><strong>${v}</strong></div>`).join("")}</div>
- <section class="reachPlot"><div class="row between"><h2>Lecturas por día</h2><span id="dayInfo">Toca una barra para ver el detalle</span></div><div class="dailyBars">${daily.map((x) => `<button title="${x.day} · ${x.reads || 0} lecturas · ${x.sales || 0} ventas" onclick="document.getElementById('dayInfo').textContent=this.title" style="height:${Math.max(2, (100 * (x.reads || 0)) / peak)}%"></button>`).join("")}</div>
+ <section class="reachPlot"><div class="row between"><h2>Lecturas por día</h2><span id="dayInfo">Toca una barra para ver el detalle</span></div><div class="dailyBars">${daily.map((x) => `<button title="${x.day} · ${x.reads || 0} lecturas · ${x.sales || 0} ventas" data-action="a399380854b22" style="height:${Math.max(2, (100 * (x.reads || 0)) / peak)}%"></button>`).join("")}</div>
  <div class="row between"><small>${daily[0]?.day || ""}</small><small>${daily.at(-1)?.day || ""}</small></div></section>
  <div class="reachSplit"><section><h3>Última posición alcanzada</h3>${bars(["0 – 24 %", "25 – 49 %", "50 – 74 %", "75 – 100 %"].map((x, i) => [x, sum(["first", "second", "third", "fourth"][i])]))}</section>
  <section><h3>Fuentes de visitas</h3>${bars(d.sources.map((x) => [x.source, x._count]))}</section></div>
@@ -95,12 +95,12 @@ function promotionPanel(w, campaigns) {
         .slice(0, 16)
     : "";
   return `<div class="reachSplit promotion"><section><div class="label">Estudio del autor</div><h2>${esc(w.title)}</h2>
- <div class="row"><button class="btn" onclick="promote('${w.id}')">Diseñar y descargar</button><a href="#enlaces/${w.authorId}">Página de enlaces ↗</a></div>
+ <div class="row"><button class="btn" data-action="aa51855fb3238" data-click-args="${esc(JSON.stringify([w.id]))}">Diseñar y descargar</button><a href="#enlaces/${w.authorId}">Página de enlaces ↗</a></div>
  <label>Personajes y temas · separados por comas<input id="tagList" value="${esc((w.tags || []).join(", "))}"></label>
  <label>Estado de ánimo<select id="moodList"><option value="">Automático según género</option>${moods.map((x) => `<option ${w.mood === x ? "selected" : ""}>${x}</option>`).join("")}</select></label>
  ${w.cents ? `<label>Lanzamiento · hora local<input type="datetime-local" id="launchDate" value="${local}"></label><small>Una fecha futura activa la preventa de este libro publicado. Su muestra seguirá visible.</small>` : ""}
- <button class="pill" onclick="savePromotion('${w.id}')">Guardar configuración</button></section>
- <section><div class="label">Origen de las ventas</div><h3>Campañas</h3><label>Nombre de campaña<input id="campaignName" maxlength="70" placeholder="Ej. Facebook · Presentación en Lima"></label><button class="pill" onclick="createCampaign('${w.id}')">Crear enlace medible</button>${campaignList(campaigns)}</section></div>`;
+ <button class="pill" data-action="a7373707c71c2" data-click-args="${esc(JSON.stringify([w.id]))}">Guardar configuración</button></section>
+ <section><div class="label">Origen de las ventas</div><h3>Campañas</h3><label>Nombre de campaña<input id="campaignName" maxlength="70" placeholder="Ej. Facebook · Presentación en Lima"></label><button class="pill" data-action="a74dcc2fe7ef2" data-click-args="${esc(JSON.stringify([w.id]))}">Crear enlace medible</button>${campaignList(campaigns)}</section></div>`;
 }
 function savePromotion(id) {
   attempt(async () => {

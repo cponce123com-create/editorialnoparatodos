@@ -80,25 +80,4 @@ jobs:
           node "$RUNNER_TEMP/browser/reading.mjs"
       - name: Comprobar la versión pública en Render
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: |
-          site=https://editorialnoparatodos.onrender.com
-          for attempt in {1..18}; do
-            if curl -fsS --max-time 20 "$site/management.js?rev=$GITHUB_SHA-$attempt" -o /tmp/management.js && cmp -s public/management.js /tmp/management.js; then
-              break
-            fi
-            sleep 10
-          done
-          cmp public/management.js /tmp/management.js
-          for file in boot.js app.js extra.css folios.js sw.js offline.html manifest.webmanifest; do
-            curl -fsS --retry 3 "$site/$file?rev=$GITHUB_SHA" -o "/tmp/$file"
-            cmp "public/$file" "/tmp/$file"
-          done
-          curl -fsS --retry 3 "$site/healthz" | jq -e '.ok == true'
-          curl -fsS --retry 3 "$site/api/folios" | jq -e 'type == "array"'
-          curl -fsS --retry 3 "$site/revista" -o /tmp/revista.html
-          grep -q '/management.js' /tmp/revista.html
-          curl -fsS --retry 3 "$site/api/catalog" | jq -e 'has("works") and has("front")'
-          for route in ledger control front agreements; do
-            status=$(curl -so /dev/null -w "%{http_code}" "$site/api/$route")
-            [[ "$status" == 401 || "$status" == 403 ]]
-          done
+        run: node checks/deployment.mjs

@@ -1,0 +1,26 @@
+name: Publicar entregas programadas
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/15 * * * *"
+permissions:
+  contents: read
+concurrency:
+  group: editorial-publicaciones
+  cancel-in-progress: false
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      PUBLICATION_TOKEN: ${{ secrets.PUBLICATION_TOKEN }}
+      PUBLIC_URL: ${{ vars.EDITORIAL_PUBLIC_URL || 'https://editorialnoparatodos.onrender.com' }}
+    steps:
+      - name: Publicar entregas vencidas
+        if: env.PUBLICATION_TOKEN != ''
+        run: |
+          curl --fail --retry 2 --max-time 60 --request POST \
+            --header "Authorization: Bearer $PUBLICATION_TOKEN" \
+            --header "X-Editorial: 1" \
+            --header "Content-Type: application/json" \
+            --data '{}' "$PUBLIC_URL/api/release-due"

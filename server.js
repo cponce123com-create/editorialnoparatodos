@@ -1,3 +1,11 @@
+import compression from "compression";
+import { assetRoutes, assetTemplate } from "./assets.js";
+import { files, editionFileKey } from "./generated.js";
+import { parseUpdated } from "./dates.js";
+import { captureError } from "./errors.js";
+import { installShutdown } from "./shutdown.js";
+import { cleanExpiredSessions } from "./sessions.js";
+import { equalCredential } from "./credentials.js";
 import { mfaRoutes } from "./mfa.js";
 import { totpKey } from "./totp.js";
 import {
@@ -26,7 +34,7 @@ import helmet from "helmet";
 import cookieParser from "cookie-parser";
 import { rateLimit } from "express-rate-limit";
 import { PrismaClient } from "@prisma/client";
-import { randomBytes, createHash, scrypt, timingSafeEqual } from "node:crypto";
+import { randomBytes, createHash, scrypt } from "node:crypto";
 import { promisify } from "node:util";
 import { readFileSync, statSync } from "node:fs";
 import multer from "multer";
@@ -115,13 +123,15 @@ app.use(
         "frame-src": ["https://www.youtube-nocookie.com"],
         "media-src": ["'self'", "https:"],
         "script-src": ["'self'"],
-        "script-src-attr": ["'unsafe-inline'"],
+        "script-src-attr": ["'none'"],
         "img-src": ["'self'", "https://res.cloudinary.com", "data:", "blob:"],
         "upgrade-insecure-requests": prod ? [] : null,
       },
     },
   }),
 );
+app.use(compression());
+assetRoutes(app);
 app.get("/lora.woff2", (_, s) =>
   s.sendFile(
     "node_modules/@fontsource/lora/files/lora-latin-400-normal.woff2",
@@ -196,7 +206,7 @@ app.use("/api", async (r, s, next) => {
       403,
     );
   if (!validVisitor(r.cookies.visitor)) delete r.cookies.visitor;
-  if (r.cookies.sid) {
+  if (r.cookies.sid && r.path !== "/catalog") {
     const session = await db.session.findFirst({
       where: { hash: digest(r.cookies.sid), expires: { gt: new Date() } },
       select: {
@@ -231,6 +241,7 @@ app.use("/api", async (r, s, next) => {
     r.user?.requiresMfa &&
     ![
       "/catalog",
+      "/session",
       "/login",
       "/logout",
       "/mfa-start",
@@ -239,12 +250,10 @@ app.use("/api", async (r, s, next) => {
       "/mfa-recover",
     ].includes(r.path)
   ) {
-    return s
-      .status(403)
-      .json({
-        error: "Completa la autenticación de dos factores",
-        requiresMfa: true,
-      });
+    return s.status(403).json({
+      error: "Completa la autenticación de dos factores",
+      requiresMfa: true,
+    });
   }
   next();
 });
@@ -302,15 +311,12 @@ app.post("/api/login", limit(10), async (r, s) => {
     u?.password.split(":")[0] || token(),
   );
   check(
-    u &&
-      actual.length === u.password.length &&
-      timingSafeEqual(Buffer.from(actual), Buffer.from(u.password)),
+    u && equalCredential(actual, u.password),
     401,
     "Credenciales incorrectas",
   );
   let id = token(),
     maxAge = 86400000;
-  await db.session.deleteMany({ where: { expires: { lt: new Date() } } });
   await db.session.create({
     data: {
       hash: digest(id),
@@ -328,12 +334,7 @@ app.post("/api/logout", async (r, s) => {
 app.post("/api/password", signed, limit(8), async (r, s) => {
   const u = await db.user.findUniqueOrThrow({ where: { id: r.user.id } });
   const actual = await hash(pass(r.body.current), u.password.split(":")[0]);
-  check(
-    actual.length === u.password.length &&
-      timingSafeEqual(Buffer.from(actual), Buffer.from(u.password)),
-    403,
-    "Contraseña incorrecta",
-  );
+  check(equalCredential(actual, u.password), 403, "Contraseña incorrecta");
   const password = await hash(pass(r.body.password)),
     backup = token().slice(0, 32);
   await db.$transaction([
@@ -526,7 +527,7 @@ app.post("/api/works", editorial, limit(240), workFiles, async (r, s) => {
         id: field(b.id),
         authorId: r.user.id,
         state: "DRAFT",
-        updated: new Date(field(b.updated)),
+        updated: parseUpdated(b.updated),
       }
     : null;
   if (b.seriesId !== undefined) {
@@ -601,7 +602,7 @@ app.post("/api/review/:id", admin, async (r, s) => {
     ["PUBLISHED", "DRAFT", "HIDDEN"].includes(state) &&
       (score === null || (Number.isFinite(score) && score >= 1 && score <= 5)),
   );
-  let where = { id: r.params.id, updated: new Date(r.body.updated) };
+  let where = { id: r.params.id, updated: parseUpdated(r.body.updated) };
   await db.$transaction(async (tx) => {
     const previous = await tx.work.findFirst({
       where,
@@ -771,6 +772,26 @@ function byline(w) {
     };
   return w;
 }
+app.post("/api/release-due", limit(12), async (r, s) => {
+  const secret = env.PUBLICATION_TOKEN;
+  check(
+    secret && secret.length >= 32,
+    503,
+    "La programación externa está pendiente de configuración",
+  );
+  check(
+    equalCredential(r.get("authorization") || "", "Bearer " + secret),
+    401,
+    "Token de programación inválido",
+  );
+  await releaseDue(db);
+  s.json({ ok: true });
+});
+app.get("/api/session", async (r, s) => {
+  if (!r.cookies.visitor)
+    s.cookie("visitor", issueVisitor(), { ...cookie, maxAge: 31536000000 });
+  s.json({ user: r.user || null });
+});
 app.get("/api/catalog", async (r, s) => {
   let [works, ratings, front] = await Promise.all([
     db.work.findMany({
@@ -794,8 +815,7 @@ app.get("/api/catalog", async (r, s) => {
     currentFront(db),
   ]);
   const map = new Map(ratings.map((x) => [x.workId, x]));
-  if (!r.cookies.visitor)
-    s.cookie("visitor", issueVisitor(), { ...cookie, maxAge: 31536000000 });
+  s.set("Cache-Control", "public, max-age=0, s-maxage=60");
   s.json({
     front: front
       ? {
@@ -815,7 +835,6 @@ app.get("/api/catalog", async (r, s) => {
     contact: /^\d{9,15}$/.test(env.WHATSAPP_NUMBER || "")
       ? env.WHATSAPP_NUMBER
       : null,
-    user: r.user,
     works: works.map((w) => ({
       ...byline(w),
       average: map.get(w.id)?._avg.stars,
@@ -1045,23 +1064,27 @@ app.get("/api/epub/:id", limit(15), async (r, s) => {
   const w = await published(r.params.id);
   check(!w.cents, 403);
   if (w.edition) return s.redirect("/api/edition-file/" + w.id + "/epub");
-  const book = await editionEPUB(
-    {
-      work: w,
-      authorName: w.author.name,
-      biography: w.author.bio,
-      collection: w.kind === "Libro" ? "originales" : "breves",
-      manuscript: w.content,
-      updated: w.updated,
-    },
-    base + "/obra/" + w.id,
+  const book = await files.get(
+    JSON.stringify(["epub", w.id, w.updated, w.author.name, w.author.bio]),
+    () =>
+      editionEPUB(
+        {
+          work: w,
+          authorName: w.author.name,
+          biography: w.author.bio,
+          collection: w.kind === "Libro" ? "originales" : "breves",
+          manuscript: w.content,
+          updated: w.updated,
+        },
+        base + "/obra/" + w.id,
+      ),
   );
   await metric(w.id, "downloads");
   s.attachment(w.id + ".epub")
     .type("application/epub+zip")
     .send(book);
 });
-app.get("/api/pdf/:id", limit(40), async (r, s) => {
+app.get("/api/pdf/:id", limit(20), async (r, s) => {
   let w = await published(r.params.id);
   check(!w.cents, 403);
   await metric(w.id, "downloads");
@@ -1077,39 +1100,54 @@ app.get("/api/pdf/:id", limit(40), async (r, s) => {
     return s
       .attachment(w.id + ".pdf")
       .type("pdf")
-      .send(await editionPDF(e, base + "/obra/" + w.id));
+      .send(
+        await files.get(editionFileKey(e, "pdf", base), () =>
+          editionPDF(e, base + "/obra/" + w.id),
+        ),
+      );
   }
-  let doc = new PDF({ size: "A4", margin: 56 });
-  s.attachment(w.id + ".pdf");
-  doc.pipe(s);
-  doc
-    .fillColor("#a92217")
-    .fontSize(12)
-    .text("NO PARA TODOS.   /   " + w.kind)
-    .moveDown()
-    .fillColor("#222")
-    .font("Times-Roman")
-    .fontSize(27)
-    .text(w.title)
-    .fontSize(16)
-    .text(w.author.name)
-    .fontSize(11)
-    .text(
-      [w.coverCaption, w.coverCredit ? "Portada · " + w.coverCredit : ""]
-        .filter(Boolean)
-        .join(" — "),
-    )
-    .moveDown()
-    .fontSize(14)
-    .text(
-      w.content
-        .replaceAll("\n---\n", "\n\n")
-        .replace(/^## /gm, "")
-        .replace(/\*\*([^*\n]+)\*\*/g, "$1")
-        .replace(/\*([^*\n]+)\*/g, "$1"),
-      { lineGap: 5 },
-    );
-  doc.end();
+  const file = await files.get(
+    JSON.stringify(["pdf", w.id, w.updated, w.author.name]),
+    () =>
+      new Promise((resolve, reject) => {
+        let doc = new PDF({ size: "A4", margin: 56 });
+        const chunks = [];
+        doc.on("data", (chunk) => chunks.push(chunk));
+        doc.on("error", reject);
+        doc.on("end", () => resolve(Buffer.concat(chunks)));
+        doc
+          .fillColor("#a92217")
+          .fontSize(12)
+          .text("NO PARA TODOS.   /   " + w.kind)
+          .moveDown()
+          .fillColor("#222")
+          .font("Times-Roman")
+          .fontSize(27)
+          .text(w.title)
+          .fontSize(16)
+          .text(w.author.name)
+          .fontSize(11)
+          .text(
+            [w.coverCaption, w.coverCredit ? "Portada · " + w.coverCredit : ""]
+              .filter(Boolean)
+              .join(" — "),
+          )
+          .moveDown()
+          .fontSize(14)
+          .text(
+            w.content
+              .replaceAll("\n---\n", "\n\n")
+              .replace(/^## /gm, "")
+              .replace(/\*\*([^*\n]+)\*\*/g, "$1")
+              .replace(/\*([^*\n]+)\*/g, "$1"),
+            { lineGap: 5 },
+          );
+        doc.end();
+      }),
+  );
+  s.attachment(w.id + ".pdf")
+    .type("pdf")
+    .send(file);
 });
 app.post("/api/vote/:id", limit(35), async (r, s) => {
   let visitor = digest(r.cookies.visitor || ""),
@@ -1226,7 +1264,7 @@ app.post("/api/order/:id", admin, async (r, s) => {
   );
   s.json({ ok: true });
 });
-const template = readFileSync("template.html", "utf8");
+const template = assetTemplate(readFileSync("template.html", "utf8"));
 const escape = (x) =>
   x.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
 legalRoutes({ app, template, base, escape });
@@ -1325,8 +1363,10 @@ app.get(
         description,
         type: "website",
         url: base + canonicalPath,
-        image: new URL(author?.banner || author?.photo || "/revista0.jpg", base)
-          .href,
+        image: new URL(
+          author?.banner || author?.photo || "/revista0.webp",
+          base,
+        ).href,
       });
     const entries = w
       ? []
@@ -1516,7 +1556,10 @@ app.get(
           "<title>No Para Todos — Editorial independiente</title>",
           () => head + "<title>" + escape(pageTitle) + "</title>",
         )
-        .replace(/<main>.*?<\/main>/s, () => "<main>" + fallback + "</main>")
+        .replace(
+          /<main[^>]*>.*?<\/main>/s,
+          () => '<main id="contenido" tabindex="-1">' + fallback + "</main>",
+        )
         .replace(
           "<title>",
           () =>
@@ -1568,7 +1611,7 @@ app.use((err, r, s, next) => {
       : err instanceof multer.MulterError || err.status === 400
         ? 400
         : 500);
-  if (code === 500) console.error(err.name, err.code);
+  if (code >= 500) void captureError(err);
   s.status(code).json({
     error:
       code === 413
@@ -1597,7 +1640,7 @@ async function planReleases() {
     delay = Math.max(250, Math.min(2147483647, +next.scheduled - Date.now()));
   } catch (err) {
     delay = 60000;
-    console.error("Programación", err.code);
+    void captureError(err);
   } finally {
     if (current === generation && delay)
       releaseTimer = setTimeout(planReleases, delay).unref();
@@ -1606,5 +1649,15 @@ async function planReleases() {
 if (import.meta.main) {
   await init();
   await planReleases();
-  app.listen(Number(env.PORT || 3000), "0.0.0.0");
+  await cleanExpiredSessions(db);
+  const sessionTimer = setInterval(
+    () => cleanExpiredSessions(db).catch((err) => void captureError(err)),
+    3600000,
+  ).unref();
+  const server = app.listen(Number(env.PORT || 3000), "0.0.0.0");
+  installShutdown(server, db, () => {
+    generation++;
+    clearTimeout(releaseTimer);
+    clearInterval(sessionTimer);
+  });
 }

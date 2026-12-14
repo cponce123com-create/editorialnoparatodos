@@ -3,7 +3,7 @@ import { totpCode } from "./totp.js";
 import { readFile, writeFile } from "node:fs/promises";
 export async function finishQaMfa(page) {
   await page.locator("form[data-mfa]").first().waitFor();
-  const state = await page.evaluate(() => api("catalog").then((x) => x.user));
+  const state = await page.evaluate(() => api("session").then((x) => x.user));
   const file = process.env.MFA_TEST_FILE || "/tmp/npt-mfa-test.json";
   let info;
   if (!state.totpEnabled) {

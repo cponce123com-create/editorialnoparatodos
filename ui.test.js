@@ -24,7 +24,11 @@ async function view(path) {
         : { works },
   });
   await w.eval(
-    readFileSync("public/explore.js", "utf8") +
+    readFileSync("public/events.js", "utf8") +
+      "\n" +
+      readFileSync("public/actions.js", "utf8") +
+      "\n" +
+      readFileSync("public/explore.js", "utf8") +
       "\n" +
       readFileSync("public/audience.js", "utf8") +
       "\n" +
@@ -343,6 +347,162 @@ test("Los enlaces antiguos migran a rutas públicas reales", async () => {
     assert.equal(w.location.hash, "");
     assert(w.document.querySelector('nav a[href="/autores"]'));
     assert.match(w.document.querySelector("main").textContent, /Escribiendo/);
+  } finally {
+    w.close();
+  }
+});
+test("Las acciones delegadas transportan datos como texto y reemplazan listeners sin duplicarlos", async () => {
+  const w = await view("/");
+  try {
+    const id = "dato'\"><img src=x onerror=alert(1)>";
+    let calls = [];
+    w.review = (value) => calls.push(value);
+    w.document.querySelector("main").innerHTML = w.reviewButton(id);
+    const button = w.document.querySelector("main button");
+    assert(!w.document.querySelector("main img"));
+    assert(!button.hasAttribute("onclick"));
+    button.click();
+    assert.deepEqual(calls, [id]);
+    w.bindUIEvent(button, "click", () => calls.push("reemplazado"));
+    w.bindUIEvent(button, "click", () => calls.push("último"));
+    button.click();
+    assert.deepEqual(calls, [id, "último"]);
+  } finally {
+    w.close();
+  }
+});
+test("Las direcciones de portadas y galería no pueden introducir atributos HTML", async () => {
+  const w = await view("/");
+  try {
+    const value = '/x" onerror="alert(1)';
+    const work = { ...works[0], cover: value, gallery: [value] };
+    const area = w.document.createElement("div");
+    area.innerHTML = w.cards([work]) + w.gallery(work);
+    assert(!area.querySelector("[onerror]"));
+    assert.equal(area.querySelector("img").getAttribute("src"), value);
+  } finally {
+    w.close();
+  }
+});
+test("Saltar al contenido mueve el foco sin cambiar la ruta", async () => {
+  const w = await view("/");
+  try {
+    w.HTMLElement.prototype.scrollIntoView = function () {};
+    const url = w.location.href;
+    w.document.querySelector(".skipLink").click();
+    assert.equal(w.document.activeElement.id, "contenido");
+    assert.equal(w.location.href, url);
+  } finally {
+    w.close();
+  }
+});
+test("Un cambio de ruta enfoca el título y anuncia la sección", async () => {
+  const w = await view("/");
+  try {
+    w.history.replaceState(null, "", "/editorial");
+    await w.render();
+    const heading = w.document.querySelector("main h1");
+    assert.equal(w.document.activeElement, heading);
+    assert.equal(heading.getAttribute("tabindex"), "-1");
+    assert.equal(
+      w.document.querySelector("#routeAnnouncement").textContent,
+      "La editorial",
+    );
+    const button = w.document.createElement("button");
+    w.document.body.append(button);
+    button.focus();
+    await w.render();
+    assert.equal(w.document.activeElement, button);
+  } finally {
+    w.close();
+  }
+});
+test("Los campos públicos con placeholder tienen nombre accesible", async () => {
+  for (const path of ["/revista", "/obra/demo6"]) {
+    const w = await view(path);
+    try {
+      for (const field of w.document.querySelectorAll(
+        "main input[placeholder],main textarea[placeholder]",
+      )) {
+        assert(
+          field.hasAttribute("aria-label") ||
+            field.closest("label") ||
+            (field.id &&
+              w.document.querySelector('label[for="' + field.id + '"]')),
+        );
+      }
+    } finally {
+      w.close();
+    }
+  }
+});
+test("Las estrellas describen la escala y anuncian el botón seleccionado", async () => {
+  const w = await view("/obra/demo6");
+  try {
+    w.HTMLDialogElement.prototype.showModal = function () {};
+    const group = w.document.querySelector(".stars");
+    assert.equal(group.getAttribute("role"), "group");
+    assert(
+      w.document
+        .getElementById(group.getAttribute("aria-describedby"))
+        .textContent.includes("1 a 5"),
+    );
+    assert.equal(group.querySelectorAll('[aria-pressed="false"]').length, 5);
+    await w.vote("demo6", 4);
+    const selected = w.document.querySelector('.stars [aria-pressed="true"]');
+    assert.equal(selected.getAttribute("aria-label"), "4 estrellas");
+  } finally {
+    w.close();
+  }
+});
+test("Las imágenes de autor y galería tienen alternativas descriptivas y distintas", async () => {
+  const w = await view("/");
+  try {
+    const el = w.document.createElement("div");
+    el.innerHTML =
+      w.author({ id: "ana", name: "Ana", photo: "/0.webp" }) +
+      w.gallery({ title: "Mar", gallery: ["/0.webp", "/1.webp"] }) +
+      w.coverFigure({ cover: "/0.webp", coverAlt: "Una barca sobre el mar" });
+    assert.equal(el.querySelector(".portrait").alt, "Retrato de Ana");
+    const labels = [...el.querySelectorAll(".photos img")].map((i) => i.alt);
+    assert.equal(new Set(labels).size, 2);
+    assert.equal(el.querySelector(".leadPhoto").alt, "Una barca sobre el mar");
+  } finally {
+    w.close();
+  }
+});
+test("El subtítulo del logo tiene al menos 12 píxeles", async () => {
+  const w = await view("/");
+  try {
+    assert(
+      parseFloat(
+        w.getComputedStyle(w.document.querySelector(".logo small")).fontSize,
+      ) >= 12,
+    );
+  } finally {
+    w.close();
+  }
+});
+test("Cerrar un diálogo devuelve el foco al control original incluso tras reemplazar su contenido", async () => {
+  const w = await view("/");
+  try {
+    w.HTMLDialogElement.prototype.showModal = function () {
+      this.open = true;
+    };
+    w.HTMLDialogElement.prototype.close = function () {
+      this.open = false;
+      this.dispatchEvent(new w.Event("close"));
+    };
+    const button = w.document.createElement("button");
+    button.textContent = "Abrir";
+    w.document.body.append(button);
+    button.focus();
+    w.popup('<h2>Primero</h2><button id="inner">Otro paso</button>');
+    w.document.querySelector("#inner").focus();
+    w.popup('<h2>Segundo</h2><button id="final">Cerrar</button>');
+    w.document.querySelector("#final").focus();
+    w.document.querySelector("dialog").close();
+    assert.equal(w.document.activeElement, button);
   } finally {
     w.close();
   }

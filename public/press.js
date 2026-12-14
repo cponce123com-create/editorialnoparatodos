@@ -52,7 +52,7 @@ function pressField(key, label, v = "", max = 120, required = true) {
   return `<label>${label}${max > 180 ? `<textarea ${attrs} rows="${max > 5000 ? 14 : 3}">${esc(v)}</textarea>` : `<input ${attrs} value="${esc(v)}">`}</label>`;
 }
 function bookText(value = "") {
-  return `<label>Desde Escribiendo · EPUB, Word o TXT<input type="file" accept=".epub,.docx,.txt" onchange="pressImport(this)"></label><small>El EPUB conserva títulos y orden de capítulos. Solo se extrae texto. Máximo 5 MB y 80 000 caracteres.</small><div class="importReview" aria-live="polite"></div>${pressField("manuscript", "Original privado · inicia cada capítulo con ## y un espacio", value, 80000)}`;
+  return `<label>Desde Escribiendo · EPUB, Word o TXT<input type="file" accept=".epub,.docx,.txt" data-change-action="a6b40ab398829"></label><small>El EPUB conserva títulos y orden de capítulos. Solo se extrae texto. Máximo 5 MB y 80 000 caracteres.</small><div class="importReview" aria-live="polite"></div>${pressField("manuscript", "Original privado · inicia cada capítulo con ## y un espacio", value, 80000)}`;
 }
 function pressImport(el) {
   const file = el.files[0],
@@ -102,7 +102,7 @@ function pressImport(el) {
         li.textContent = part.split("\n")[0].slice(3);
         review.querySelector("ol").append(li);
       }
-      review.querySelector("button").onclick = () => {
+      bindUIEvent(review.querySelector("button"), "click", () => {
         if (area.value !== prior)
           return alert("El texto cambió. Selecciona el archivo de nuevo.");
         if (prior && !confirm("¿Reemplazar el texto del formulario?")) return;
@@ -113,7 +113,7 @@ function pressImport(el) {
         area.dispatchEvent(new Event("input", { bubbles: true }));
         review.textContent =
           "Texto incorporado. Revisa el original antes de guardarlo.";
-      };
+      });
       return;
     }
     if (!prior || confirm("¿Reemplazar el texto del formulario?")) {
@@ -149,9 +149,9 @@ async function pressPage(id) {
   if (!id)
     return (
       nav +
-      `<div class="pressHero"><div class="label">No Para Todos · Producción</div><h1>Mesa editorial</h1><p>Del primer manuscrito a la edición digital.</p>${user.role !== "READER" ? '<button class="btn" onclick="newEdition()">+ Nuevo original</button>' : ""}</div>
- <div class="row between"><h2>Expedientes · ${list.length}</h2><select aria-label="Filtrar por etapa" onchange="document.querySelectorAll('.pressRow').forEach(row=>row.hidden=!!this.value&&row.dataset.stage!==this.value)"><option value="">Todas las etapas</option>${options(pressStages)}</select></div>
- ${list.map((e) => `<a class="pressRow" data-stage="${e.stage}" href="#mesa/${e.workId}"><img loading="lazy" src="/api/edition-file/${e.workId}/cover?v=${e.revision}" alt=""><div><small>${esc(e.authorName)} · ${localDate(e.updated)}</small><h3>${esc(e.work.title)}</h3></div><span class="pill">${pressStages[e.stage]} →</span></a>`).join("") || "<p>Los originales y las asignaciones aparecerán aquí.</p>"}`
+      `<div class="pressHero"><div class="label">No Para Todos · Producción</div><h1>Mesa editorial</h1><p>Del primer manuscrito a la edición digital.</p>${user.role !== "READER" ? '<button class="btn" data-action="a9f4c0392695a">+ Nuevo original</button>' : ""}</div>
+ <div class="row between"><h2>Expedientes · ${list.length}</h2><select aria-label="Filtrar por etapa" data-change-action="a5545e0538d49"><option value="">Todas las etapas</option>${options(pressStages)}</select></div>
+ ${list.map((e) => `<a class="pressRow" data-stage="${e.stage}" href="#mesa/${e.workId}"><img loading="lazy" src="/api/edition-file/${e.workId}/cover?v=${e.revision}" alt="${esc("Portada de " + e.work.title)}"><div><small>${esc(e.authorName)} · ${localDate(e.updated)}</small><h3>${esc(e.work.title)}</h3></div><span class="pill">${pressStages[e.stage]} →</span></a>`).join("") || "<p>Los originales y las asignaciones aparecerán aquí.</p>"}`
     );
   const e = await api("editions/" + id),
     w = e.work,
@@ -237,7 +237,7 @@ async function pressPage(id) {
          .reverse()
          .map(
            (x) =>
-             `<details><summary>Versión ${x.revision}</summary><div class="manuscript">${esc(x.manuscript)}</div>${e.edit || e.copy ? '<button type="button" onclick="recoverText(this)">Recuperar texto en el formulario</button>' : ""}</details>`,
+             `<details><summary>Versión ${x.revision}</summary><div class="manuscript">${esc(x.manuscript)}</div>${e.edit || e.copy ? '<button type="button" data-action="a5ee3729a9365">Recuperar texto en el formulario</button>' : ""}</details>`,
          )
          .join("")}</details>`
      : ""
@@ -299,14 +299,14 @@ function enterCall(id) {
 async function callsPage() {
   const rows = await api("calls"),
     root = user?.role === "SUPERADMIN";
-  return `<div class="pressHero"><div class="label">Participa · No Para Todos</div><h1>Convocatorias</h1><p>Manuscritos, concursos literarios y antologías colectivas.</p>${root ? '<button class="btn" onclick="createCall()">Abrir convocatoria</button>' : ""}</div>${
+  return `<div class="pressHero"><div class="label">Participa · No Para Todos</div><h1>Convocatorias</h1><p>Manuscritos, concursos literarios y antologías colectivas.</p>${root ? '<button class="btn" data-action="ac9642287c0ff">Abrir convocatoria</button>' : ""}</div>${
     rows
       .map((c) => {
         const open = !c.closed && new Date(c.deadline) > new Date();
         return `<section class="callPaper"><div class="label">${callKinds[c.kind]} · ${open ? "Cierra" : "Cerrada"} · ${localDate(c.deadline)}</div><h2>${esc(c.title)}</h2><p>${esc(c.rules)}</p>
  ${c.result ? "<strong>Resultado · " + esc(c.result) + "</strong>" : ""}
- ${!root && c.entries.length ? "<p>Propuesta recibida ✓</p>" : open && !root ? `<button class="btn" onclick="enterCall('${c.id}')">Participar</button>` : ""}
- ${root && !c.closed ? pressForm("decision", "<h3>Propuestas privadas · " + c.entries.length + "</h3>" + c.entries.map((x) => `<div class="row"><label><input type="checkbox" name="ids" value="${x.id}">${esc(x.title)} · ${esc(x.byline)}</label><button type="button" onclick="viewEntry('${x.id}')">Leer ↗</button></div>`).join("") + "<small>Selecciona una obra o varias para una antología. Si no marcas ninguna, se cerrará sin selección.</small>", "Cerrar y anunciar resultado", c.id) : ""}</section>`;
+ ${!root && c.entries.length ? "<p>Propuesta recibida ✓</p>" : open && !root ? `<button class="btn" data-action="ad153188f2b5e" data-click-args="${esc(JSON.stringify([c.id]))}">Participar</button>` : ""}
+ ${root && !c.closed ? pressForm("decision", "<h3>Propuestas privadas · " + c.entries.length + "</h3>" + c.entries.map((x) => `<div class="row"><label><input type="checkbox" name="ids" value="${x.id}">${esc(x.title)} · ${esc(x.byline)}</label><button type="button" data-action="a3bd886172f90" data-click-args="${esc(JSON.stringify([x.id]))}">Leer ↗</button></div>`).join("") + "<small>Selecciona una obra o varias para una antología. Si no marcas ninguna, se cerrará sin selección.</small>", "Cerrar y anunciar resultado", c.id) : ""}</section>`;
       })
       .join("") || "<p>Aún no hay convocatorias. Vuelve pronto.</p>"
   }`;

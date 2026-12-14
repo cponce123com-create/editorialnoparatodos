@@ -24,7 +24,7 @@ function deskTasks(data) {
     ["settlements", "Por liquidar", "#ventas/Pendiente"],
   ];
   const prefs = JSON.parse(localStorage.getItem("desk:" + user.id) || "[]");
-  return `<section class="commandDesk"><div class="row between"><div class="label">Dirección editorial · ${data.live} publicaciones</div><div class="row"><a class="pill" href="#lanzamiento">Lanzamiento</a><a class="pill" href="#portada">Editar portada</a><a class="btn" href="#ventas">Ventas y regalías</a></div></div><div class="taskTiles">${actions.map(([k, name, link]) => `<a data-task="${k}" ${prefs.includes(k) ? "hidden" : ""} ${link ? `href="${link}"` : `href="#panel" onclick="jumpDesk('${k}');return false"`}><b>${data[k]}</b>${name} →</a>`).join("")}</div><details><summary>Configurar accesos en este dispositivo</summary><div class="row">${actions.map(([k, name]) => `<label><input type="checkbox" data-show="${k}" onchange="setTile(this)" ${prefs.includes(k) ? "" : "checked"}>${name}</label>`).join("")}</div></details></section>`;
+  return `<section class="commandDesk"><div class="row between"><div class="label">Dirección editorial · ${data.live} publicaciones</div><div class="row"><a class="pill" href="#lanzamiento">Lanzamiento</a><a class="pill" href="#portada">Editar portada</a><a class="btn" href="#ventas">Ventas y regalías</a></div></div><div class="taskTiles">${actions.map(([k, name, link]) => `<a data-task="${k}" ${prefs.includes(k) ? "hidden" : ""} ${link ? `href="${link}"` : `href="#panel" data-action="acf9a65b1da13" data-click-args="${esc(JSON.stringify([k]))}"`}><b>${data[k]}</b>${name} →</a>`).join("")}</div><details><summary>Configurar accesos en este dispositivo</summary><div class="row">${actions.map(([k, name]) => `<label><input type="checkbox" data-show="${k}" data-change-action="a6e4d9849119c" ${prefs.includes(k) ? "" : "checked"}>${name}</label>`).join("")}</div></details></section>`;
 }
 function setTile(x) {
   const group = x.closest(".commandDesk");
@@ -72,7 +72,7 @@ const pickOptions = (values, selected) =>
     .join("");
 async function frontView() {
   frontLog = await api("front");
-  return `<a href="#panel">← Mi panel</a><h1>Portada</h1><p>La versión pública cambia al pulsar Publicar portada. Puedes recuperar una versión anterior y revisarla antes de publicar.</p><div class="frontLayout"><aside><label>Versiones<select onchange="frontEditor(this.value)">${frontLog.map((x, i) => `<option value="${i}">v${x.revision} · ${localDate(x.created)}</option>`).join("")}<option value="-1">Diseño original</option></select></label><div id="frontFields">${frontFields(0)}</div></aside><div><div class="label">Vista previa</div><div class="previewScroll" tabindex="0" aria-label="Vista previa de la portada"><div id="frontPreview" inert></div></div></div></div>`;
+  return `<a href="#panel">← Mi panel</a><h1>Portada</h1><p>La versión pública cambia al pulsar Publicar portada. Puedes recuperar una versión anterior y revisarla antes de publicar.</p><div class="frontLayout"><aside><label>Versiones<select data-change-action="a94b2408503a1">${frontLog.map((x, i) => `<option value="${i}">v${x.revision} · ${localDate(x.created)}</option>`).join("")}<option value="-1">Diseño original</option></select></label><div id="frontFields">${frontFields(0)}</div></aside><div><div class="label">Vista previa</div><div class="previewScroll" tabindex="0" aria-label="Vista previa de la portada"><div id="frontPreview" inert></div></div></div></div>`;
 }
 function frontEditor(index) {
   $("#frontFields").innerHTML = frontFields(index);
@@ -80,7 +80,7 @@ function frontEditor(index) {
 }
 function frontFields(index) {
   const x = frontLog[index]?.settings || initialFront;
-  return `<form data-management="front" oninput="frontPreview()"><label>Obra destacada<select name="hero">${pickOptions([["", "Destacado automático"], ...works.map((w) => [w.id, w.title + " · " + w.author.name])], x.hero)}</select></label><label>Paleta<select name="palette">${pickOptions(
+  return `<form data-management="front" data-input-action="a65776db3067b"><label>Obra destacada<select name="hero">${pickOptions([["", "Destacado automático"], ...works.map((w) => [w.id, w.title + " · " + w.author.name])], x.hero)}</select></label><label>Paleta<select name="palette">${pickOptions(
     [
       ["arena", "Arena"],
       ["bosque", "Bosque"],
@@ -133,7 +133,7 @@ async function salesView(id) {
 function agreementBox() {
   const paid = works.filter((w) => w.cents);
   if (!paid.length) return "";
-  return `<details class="workbox"><summary>Acuerdos de regalías</summary><p>Se aplica a pedidos nuevos. La regalía se calcula sobre el precio de venta y se redondea a céntimos. El pago al autor se realiza por fuera de la web.</p><form data-management="rate"><label>Obra<select name="work" onchange="refreshRate(this.form)">${pickOptions(paid.map((w) => [w.id, w.title + " · " + w.author.name]))}</select></label><label>Porcentaje acordado<input type="number" min="0" step="0.01" max="100" name="rate" required placeholder="Sin acuerdo"></label><button class="pill">Guardar acuerdo</button><output></output></form></details>`;
+  return `<details class="workbox"><summary>Acuerdos de regalías</summary><p>Se aplica a pedidos nuevos. La regalía se calcula sobre el precio de venta y se redondea a céntimos. El pago al autor se realiza por fuera de la web.</p><form data-management="rate"><label>Obra<select name="work" data-change-action="adb50738001a1">${pickOptions(paid.map((w) => [w.id, w.title + " · " + w.author.name]))}</select></label><label>Porcentaje acordado<input type="number" min="0" step="0.01" max="100" name="rate" required placeholder="Sin acuerdo"></label><button class="pill">Guardar acuerdo</button><output></output></form></details>`;
 }
 function refreshRate(f) {
   if (!f) return;
@@ -150,7 +150,7 @@ async function ledgerContent() {
   );
   ledgerRows = rows;
   const page = ledgerQuery.page;
-  return `<div class="stats"><div>Pedidos<b>${total}</b></div><div>Cobrado<b>${amountPEN(paid.cents || 0)}</b></div><div>Regalías abonadas<b>${amountPEN(paid.royalty || 0)}</b></div></div>${rows.map((o, i) => `<article class="ledgerRow"><div><small>${localDate(o.created)} · ${o.preorder ? "Preventa · " : ""}${o.status}</small><h3>${esc(o.titleSnapshot || o.work.title)}</h3>${esc(o.authorSnapshot || o.work.edition?.authorName || o.work.author.name)} · ${amountPEN(o.cents)}<br><small>${o.id}</small></div><div>${o.rateBps == null ? "Sin acuerdo registrado" : "Pactado · " + o.rateBps / 100 + " % · " + amountPEN(royaltyFor(o))}${o.settled ? "<p>Liquidado · " + amountPEN(o.royalty) + " · " + localDate(o.settled) + "</p>" : ""}${o.paymentRef ? "<p>Pago · " + esc(o.paymentRef) + "</p>" : ""}${o.settlementRef ? "<p>Liquidación · " + esc(o.settlementRef) + "</p>" : ""}</div><div class="row">${["Pagado", "Entregado"].includes(o.status) ? `<a class="pill" href="/api/receipt/${o.id}" download>Constancia PDF</a>` : ""}${chief() ? (o.status === "Iniciado" ? ["Pagado", "Cancelado"] : o.status === "Pagado" ? ["Entregado"] : o.status === "Entregado" && !o.settled ? ["Liquidar"] : []).map((a) => `<button class="pill" onclick="orderDialog(${i},'${a}')">${a}</button>`).join("") : ""}</div></article>`).join("") || "<p>Sin pedidos en esta selección.</p>"}<div class="row"><button ${page <= 1 ? "disabled" : ""} onclick="ledgerPage(-1)">← Anterior</button> Página ${page} <button ${page * 25 >= total ? "disabled" : ""} onclick="ledgerPage(1)">Siguiente →</button></div>`;
+  return `<div class="stats"><div>Pedidos<b>${total}</b></div><div>Cobrado<b>${amountPEN(paid.cents || 0)}</b></div><div>Regalías abonadas<b>${amountPEN(paid.royalty || 0)}</b></div></div>${rows.map((o, i) => `<article class="ledgerRow"><div><small>${localDate(o.created)} · ${o.preorder ? "Preventa · " : ""}${o.status}</small><h3>${esc(o.titleSnapshot || o.work.title)}</h3>${esc(o.authorSnapshot || o.work.edition?.authorName || o.work.author.name)} · ${amountPEN(o.cents)}<br><small>${o.id}</small></div><div>${o.rateBps == null ? "Sin acuerdo registrado" : "Pactado · " + o.rateBps / 100 + " % · " + amountPEN(royaltyFor(o))}${o.settled ? "<p>Liquidado · " + amountPEN(o.royalty) + " · " + localDate(o.settled) + "</p>" : ""}${o.paymentRef ? "<p>Pago · " + esc(o.paymentRef) + "</p>" : ""}${o.settlementRef ? "<p>Liquidación · " + esc(o.settlementRef) + "</p>" : ""}</div><div class="row">${["Pagado", "Entregado"].includes(o.status) ? `<a class="pill" href="/api/receipt/${o.id}" download>Constancia PDF</a>` : ""}${chief() ? (o.status === "Iniciado" ? ["Pagado", "Cancelado"] : o.status === "Pagado" ? ["Entregado"] : o.status === "Entregado" && !o.settled ? ["Liquidar"] : []).map((a) => `<button class="pill" data-action="aefd0147ea332" data-click-args="${esc(JSON.stringify([i, a]))}">${a}</button>`).join("") : ""}</div></article>`).join("") || "<p>Sin pedidos en esta selección.</p>"}<div class="row"><button ${page <= 1 ? "disabled" : ""} data-action="a996159a76ab9">← Anterior</button> Página ${page} <button ${page * 25 >= total ? "disabled" : ""} data-action="a76e7632f745b">Siguiente →</button></div>`;
 }
 async function ledgerPage(delta = 0) {
   ledgerQuery.page += delta;
@@ -239,7 +239,7 @@ async function launchView() {
     .map(([k, v]) => `<li>${k} · ${v ? "Configurado" : "Pendiente"}</li>`)
     .join(
       "",
-    )}</ul>${d.mail ? '<button class="pill" onclick="testLaunchMail()">Solicitar correo de prueba a mi cuenta</button>' : ""}<div class="row"><a class="pill" href="#portada">Identidad y portada</a><a class="pill" href="#mesa">Preparar catálogo</a><a class="pill" href="/readyz">Estado del servicio</a></div><p>Los datos reales del catálogo, la verificación del remitente y el dominio deben completarse antes del anuncio público.</p>`;
+    )}</ul>${d.mail ? '<button class="pill" data-action="a8e7a3cf2e399">Solicitar correo de prueba a mi cuenta</button>' : ""}<div class="row"><a class="pill" href="#portada">Identidad y portada</a><a class="pill" href="#mesa">Preparar catálogo</a><a class="pill" href="/readyz">Estado del servicio</a></div><p>Los datos reales del catálogo, la verificación del remitente y el dominio deben completarse antes del anuncio público.</p>`;
 }
 
 function testLaunchMail() {
