@@ -1,3 +1,4 @@
+import { legalRoutes } from "./legal.js";
 import { publicText, readingFields, validateSample } from "./samples.js";
 import { launchRoutes, mailReady } from "./operations.js";
 import { management, currentFront } from "./management.js";
@@ -1168,6 +1169,7 @@ app.post("/api/order/:id", admin, async (r, s) => {
 const template = readFileSync("template.html", "utf8");
 const escape = (x) =>
   x.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
+legalRoutes({ app, template, base, escape });
 app.get("/feed.xml", async (_, s) => {
   const works = await db.work.findMany({
     where: publicWork,

@@ -2298,3 +2298,40 @@ footer {
 .commandDesk .taskTiles a {
   font-size: 14px;
 }
+.legal {
+  max-width: 1000px;
+  margin: auto;
+}
+.legal p {
+  max-width: 75ch;
+}
+.legal h2 {
+  font-size: 32px;
+}
+.legalDraft {
+  padding: 16px;
+  background: #fff0ce;
+  border-left: 4px solid #ac2d1d;
+}
+.cookieNotice {
+  margin: 0;
+  padding: 16px 6%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  background: #eee7d9;
+  border-top: 1px solid #796c56;
+}
+.cookieNotice p {
+  font-size: 14px;
+  margin: 0;
+  max-width: 75ch;
+}
+.cookieNotice button {
+  border: 1px solid #42382a;
+  border-radius: 20px;
+  padding: 10px 16px;
+  background: transparent;
+  cursor: pointer;
+}

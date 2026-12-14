@@ -1372,6 +1372,29 @@ test("editorial con PostgreSQL desechable", async (t) => {
       assert.equal((await guest.get("/api/read/" + w.id)).body.content, "");
     },
   );
+
+  await t.test(
+    "Los borradores legales son rutas SSR y conservan enlaces de navegación",
+    async () => {
+      for (const path of ["/privacidad", "/terminos", "/cookies"]) {
+        const { text } = await guest
+          .get(path)
+          .expect(200)
+          .expect("content-type", /html/);
+        assert.match(text, /Borrador · revisar con abogado/);
+        assert(text.includes('href="' + path + '"'));
+        assert(!text.includes('src="/app.js"'));
+        assert(!text.includes('src="/boot.js"'));
+        assert.match(text, /<main><article/);
+      }
+      assert((await guest.get("/privacidad")).text.includes("29733"));
+      assert(
+        (await guest.get("/terminos")).text.includes("Libro de Reclamaciones"),
+      );
+      assert((await guest.get("/cookies")).text.includes("visitor"));
+      assert((await guest.get("/")).text.includes('src="/cookie-notice.js"'));
+    },
+  );
   await t.test("Cierre y revocación de sesiones", async () => {
     const author = await db.user.findUnique({ where: { email: user.email } });
     await post(root, "reset/" + author.id, {}).expect(200);

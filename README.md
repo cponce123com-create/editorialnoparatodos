@@ -194,3 +194,13 @@ La migración 202612140010_management se aplica con npm start y no requiere nuev
 ## Auditoría · Punto 1
 
 Los libros de pago usan Work.sampleText para su muestra pública, con un máximo de 1.500 palabras. Work.content y articleHtml no se entregan como original comercial por la lectura pública. La migración 202612140011_paid_samples deja vacías las muestras de los libros existentes. Deben confirmarse desde la revisión editorial o publicarse de nuevo desde la mesa. Se conserva el material anterior. Las publicaciones gratuitas mantienen la lectura íntegra y la descarga. El lector señala las muestras pendientes de confirmación.
+
+## Auditoría · Puntos 2 y 3
+
+El punto 2 se omite por decisión del propietario. No se programa respaldo diario ni se añade almacenamiento externo. Se conserva scripts/backup.mjs para copias manuales.
+
+Las rutas /privacidad, /terminos y /cookies contienen borradores marcados para revisar con abogado. Deben completarse la identidad legal, el contacto, los plazos, las condiciones comerciales y el Libro de Reclamaciones. El aviso de visitor es informativo. Entendido cierra el aviso y no expresa consentimiento para otros usos.
+
+Fuentes para la revisión del borrador
+- https://www.gob.pe/institucion/anpd/normas-legales/6554453-n-016-2024-jus
+- https://consumidor.gob.pe/libro-de-reclamaciones/
