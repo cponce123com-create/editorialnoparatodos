@@ -190,3 +190,31 @@ El porcentaje por obra, expresado con dos decimales, se fija al crear el pedido.
 En /#portada, elige obra, paleta, aviso, título y cantidad de novedades, cinta y revista. La vista previa no cambia el sitio. Publicar crea una versión. Puedes abrir una de las diez últimas versiones o el diseño original y volver a publicarlo. Los cambios simultáneos se rechazan cuando la versión ya cambió.
 
 La migración 202612140010_management se aplica con npm start y no requiere nuevas variables. Consulta AUDITORIA-G.md para el alcance de la revisión y las pruebas.
+
+## Auditoría · Punto 1
+
+Los libros de pago usan Work.sampleText para su muestra pública, con un máximo de 1.500 palabras. Work.content y articleHtml no se entregan como original comercial por la lectura pública. La migración 202612140011_paid_samples deja vacías las muestras de los libros existentes. Deben confirmarse desde la revisión editorial o publicarse de nuevo desde la mesa. Se conserva el material anterior. Las publicaciones gratuitas mantienen la lectura íntegra y la descarga. El lector señala las muestras pendientes de confirmación.
+
+## Auditoría · Puntos 2 y 3
+
+El punto 2 se omite por decisión del propietario. No se programa respaldo diario ni se añade almacenamiento externo. Se conserva scripts/backup.mjs para copias manuales.
+
+Las rutas /privacidad, /terminos y /cookies contienen borradores marcados para revisar con abogado. Deben completarse la identidad legal, el contacto, los plazos, las condiciones comerciales y el Libro de Reclamaciones. El aviso de visitor es informativo. Entendido cierra el aviso y no expresa consentimiento para otros usos.
+
+Fuentes para la revisión del borrador
+- https://www.gob.pe/institucion/anpd/normas-legales/6554453-n-016-2024-jus
+- https://consumidor.gob.pe/libro-de-reclamaciones/
+
+## Auditoría · Punto 10
+
+VISITOR_SECRET firma las cookies visitor y debe mantenerse privado y estable entre despliegues. Genera al menos 32 bytes aleatorios y configúralo en Render antes de desplegar. El blueprint puede generar su valor. Las cookies anteriores se renuevan en el catálogo. Cada IP y obra admite cinco navegadores distintos por día de Lima. Los navegadores admitidos pueden cambiar su voto. VoteOrigin conserva una firma diaria de IP, nunca la IP en claro. Las conexiones compartidas comparten el límite. Una cookie firmada no impide que alguien solicite otras cookies legítimas, por lo que se aplica también el límite diario.
+
+## Auditoría · Punto 11
+
+Los clics de compra de un mismo navegador y obra reutilizan el pedido durante la misma hora. Un bloqueo transaccional evita crear duplicados simultáneos. El pedido conserva precio, autor, campaña y regalía originales. Las métricas cuentan el pedido almacenado, no cada clic. Los pedidos previos a la migración 202612140013_order_requests no se agrupan retrospectivamente porque no incluyen un identificador de visitante.
+
+## Auditoría · Punto 12
+
+TOTP es obligatorio para SUPERADMIN y opcional para las demás cuentas. Al siguiente acceso, las cuentas de dirección deben configurar o verificar su autenticador antes de usar las rutas de gestión. Usa seis dígitos y períodos de 30 segundos. Cada código aceptado se consume para impedir su reutilización.
+
+TOTP_ENCRYPTION_KEY debe ser una clave hexadecimal aleatoria de 64 caracteres, guardada de forma estable en Render. Los secretos del autenticador se cifran con AES-256-GCM y los ocho códigos de respaldo se guardan como hashes. Esos códigos solo se muestran al configurar el autenticador. Para recuperar el segundo factor, inicia sesión con contraseña o Google y usa un código de respaldo. Se cerrarán las otras sesiones y se invalidarán los códigos anteriores. Debes configurar un nuevo autenticador antes de entrar al panel de dirección. El código de recuperación de contraseña no desactiva TOTP.

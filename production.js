@@ -1,3 +1,4 @@
+import { validateSample, publicText } from "./samples.js";
 import { collections, chapters, sample, pdf, epub, jacket } from "./books.js";
 import { onPublication, alertUsers } from "./readers.js";
 import sharp from "sharp";
@@ -299,7 +300,9 @@ export function production({
           400,
           "Revisa la muestra antes de publicar",
         );
+        if (e.work.cents) validateSample(text);
         Object.assign(work, {
+          sampleText: e.work.cents ? text : "",
           state: "PUBLISHED",
           created: new Date(),
           content: text,
@@ -377,7 +380,10 @@ export function production({
         .attachment(id + ".epub")
         .type("application/epub+zip")
         .send(await epub(e, link));
-    if (format === "sample") e.work.content = e.excerpt || sample(e.manuscript);
+    if (format === "sample")
+      e.work.content = e.work.cents
+        ? publicText(e.work).content
+        : e.excerpt || sample(e.manuscript);
     const file = await pdf(e, link, format);
     if (!r.query.inline) s.attachment(id + "-" + format + ".pdf");
     s.type("pdf").send(file);

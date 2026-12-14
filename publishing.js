@@ -6,6 +6,7 @@ function snapshot(w) {
     genre,
     summary,
     content,
+    sampleText,
     articleHtml,
     cover,
     coverAlt,
@@ -24,6 +25,7 @@ function snapshot(w) {
     genre,
     summary,
     content,
+    sampleText,
     articleHtml,
     cover,
     coverAlt,
@@ -122,6 +124,7 @@ export function publishing({
         },
         data: {
           ...row.snapshot,
+          sampleText: row.snapshot.sampleText || "",
           updated: new Date(Math.max(Date.now(), +w.updated + 1)),
         },
       });

@@ -1,3 +1,4 @@
+import { totpCode } from "./totp.js";
 import { unzipSync, strFromU8 } from "fflate";
 import { releaseDue } from "./publishing.js";
 import test from "node:test";
@@ -17,6 +18,8 @@ test("editorial con PostgreSQL desechable", async (t) => {
   env.SUPERADMIN_EMAIL = "editor@example.test";
   env.SUPERADMIN_PASSWORD = randomUUID();
   env.SEED_DEMO = "true";
+  env.TOTP_ENCRYPTION_KEY = "a".repeat(64);
+  env.VISITOR_SECRET = "secreto-exclusivo-de-pruebas-1234567890";
   env.WHATSAPP_NUMBER = "51999999999";
   await init();
   await init();
@@ -91,6 +94,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
         assert(schema.url.endsWith(route));
         assert(!text.includes("Cargando la editorial"));
         assert(text.includes('name="twitter:card"'));
+        assert(text.includes('name="twitter:description"'));
         if (type === "Book") assert.equal(schema.offers.priceCurrency, "PEN");
         else assert(text.includes(work.title));
       }
@@ -134,6 +138,14 @@ test("editorial con PostgreSQL desechable", async (t) => {
       email: env.SUPERADMIN_EMAIL,
       password: env.SUPERADMIN_PASSWORD,
     }).expect(200);
+    await root.get("/api/panel").expect(403);
+    const { body: setup } = await post(root, "mfa-start", {
+      current: env.SUPERADMIN_PASSWORD,
+    }).expect(200);
+    const configured = await post(root, "mfa-confirm", {
+      code: totpCode(setup.secret),
+    }).expect(200);
+    assert.equal(configured.body.codes.length, 8);
     await post(root, "users", user)
       .set("Origin", "https://example.invalid")
       .expect(403);
@@ -1312,6 +1324,327 @@ test("editorial con PostgreSQL desechable", async (t) => {
         code: "vencido",
         password: "NuevaClaveDePrueba2026",
       }).expect(400);
+    },
+  );
+
+  await t.test(
+    "Los originales de pago no salen por lectura, SSR, offline ni descargas",
+    async () => {
+      const u = await db.user.findUnique({ where: { email: user.email } });
+      const w = await db.work.create({
+        data: {
+          authorId: u.id,
+          title: "Privado protegido",
+          summary: "Sinopsis",
+          kind: "Libro",
+          genre: "Novela",
+          cents: 1500,
+          cover: "/0.webp",
+          state: "REVIEW",
+          content: "ORIGINAL INACCESIBLE",
+          articleHtml: "<p>ORIGINAL INACCESIBLE</p>",
+        },
+      });
+      const review = (sampleText) =>
+        post(root, "review/" + w.id, {
+          updated: w.updated,
+          state: "PUBLISHED",
+          score: null,
+          sampleText,
+        });
+      await review("").expect(400);
+      await review("palabra ".repeat(1501)).expect(400);
+      await review("Muestra autorizada").expect(200);
+      let read = (await guest.get("/api/read/" + w.id).expect(200)).body;
+      assert.equal(read.content, "Muestra autorizada");
+      assert.equal(read.articleHtml, null);
+      for (const key of [
+        "score",
+        "state",
+        "scheduled",
+        "featured",
+        "sampleText",
+      ])
+        assert(!(key in read));
+      assert(!JSON.stringify(read).includes("ORIGINAL INACCESIBLE"));
+      assert(
+        !(await guest.get("/obra/" + w.id).expect(200)).text.includes(
+          "ORIGINAL INACCESIBLE",
+        ),
+      );
+      assert(
+        !(await guest.get("/api/catalog")).text.includes(
+          "ORIGINAL INACCESIBLE",
+        ),
+      );
+      await guest.get("/api/offline/" + w.id).expect(404);
+      await guest.get("/api/pdf/" + w.id).expect(403);
+      await guest.get("/api/epub/" + w.id).expect(403);
+      await db.work.update({ where: { id: w.id }, data: { sampleText: "" } });
+      assert.equal((await guest.get("/api/read/" + w.id)).body.content, "");
+    },
+  );
+
+  await t.test(
+    "Los borradores legales son rutas SSR y conservan enlaces de navegación",
+    async () => {
+      for (const path of ["/privacidad", "/terminos", "/cookies"]) {
+        const { text } = await guest
+          .get(path)
+          .expect(200)
+          .expect("content-type", /html/);
+        assert.match(text, /Borrador · revisar con abogado/);
+        assert(text.includes('href="' + path + '"'));
+        assert(!text.includes('src="/app.js"'));
+        assert(!text.includes('src="/boot.js"'));
+        assert.match(text, /<main><article/);
+      }
+      assert((await guest.get("/privacidad")).text.includes("29733"));
+      assert(
+        (await guest.get("/terminos")).text.includes("Libro de Reclamaciones"),
+      );
+      assert((await guest.get("/cookies")).text.includes("visitor"));
+      assert((await guest.get("/")).text.includes('src="/cookie-notice.js"'));
+    },
+  );
+
+  await t.test(
+    "Las secciones públicas tienen ruta, contenido SSR y canonical",
+    async () => {
+      for (const route of [
+        "editorial",
+        "publicar",
+        "herramientas",
+        "autores",
+        "convocatorias",
+      ]) {
+        const { text } = await guest.get("/" + route).expect(200);
+        assert(
+          text.includes(
+            'rel="canonical" href="http://localhost:3000/' + route + '"',
+          ),
+        );
+        assert.match(text, /<h1>/);
+        assert(!text.includes("Cargando la editorial"));
+        assert(
+          (await guest.get("/sitemap.xml")).text.includes(
+            "/" + route + "</loc>",
+          ),
+        );
+      }
+      assert((await guest.get("/autores")).text.includes("/autor/"));
+      assert((await guest.get("/herramientas")).text.includes("Escribiendo"));
+    },
+  );
+
+  await t.test(
+    "Las rutas inexistentes usan HTML o JSON según su área",
+    async () => {
+      for (const path of [
+        "/no-existe",
+        "/obra/no-existe",
+        "/autor/no-existe",
+      ]) {
+        const { text } = await guest
+          .get(path)
+          .expect(404)
+          .expect("content-type", /html/);
+        assert(text.includes("Página no encontrada"));
+        assert(text.includes('href="/catalogo"'));
+        assert(!text.includes('src="/app.js"'));
+      }
+      for (const path of ["/api/no-existe", "/api/read/no-existe"]) {
+        const { body } = await guest
+          .get(path)
+          .expect(404)
+          .expect("content-type", /json/);
+        assert(body.error);
+      }
+    },
+  );
+
+  await t.test(
+    "Las listas SSR paginan con enlaces reales y muestran portada y sinopsis",
+    async () => {
+      const u = await db.user.findUnique({ where: { email: user.email } });
+      await db.work.createMany({
+        data: Array.from({ length: 14 }, (_, i) => ({
+          authorId: u.id,
+          title: "Página " + i,
+          summary: "Resumen paginado " + i,
+          cover: "/0.webp",
+          kind: "Opinión",
+          genre: "Opinión",
+          content: "Texto",
+          cents: 0,
+          state: "PUBLISHED",
+        })),
+      });
+      for (const route of ["/catalogo", "/revista"]) {
+        const first = (await guest.get(route).expect(200)).text;
+        const second = (await guest.get(route + "?pagina=2").expect(200)).text;
+        assert(first.includes('rel="next" href="' + route + '?pagina=2"'));
+        assert(second.includes('rel="prev" href="' + route + '?pagina=1"'));
+        assert(
+          second.includes(
+            'rel="canonical" href="http://localhost:3000' +
+              route +
+              '?pagina=2"',
+          ),
+        );
+        assert(first.includes('src="/0.webp"'));
+        assert(first.includes("Resumen paginado"));
+        await guest.get(route + "?pagina=100000").expect(404);
+        await guest.get(route + "?pagina=-1").expect(400);
+      }
+    },
+  );
+
+  await t.test(
+    "La cookie manipulada se rechaza y solo entran cinco navegadores por IP y obra",
+    async () => {
+      const u = await db.user.findUnique({ where: { email: user.email } });
+      const w = await db.work.create({
+        data: {
+          authorId: u.id,
+          title: "Votación",
+          summary: "Prueba",
+          cover: "/0.webp",
+          kind: "Opinión",
+          genre: "Opinión",
+          cents: 0,
+          state: "PUBLISHED",
+          content: "Lectura",
+        },
+      });
+      for (const endpoint of ["vote", "applause", "activity"]) {
+        await request(app)
+          .post("/api/" + endpoint + "/" + w.id)
+          .set("X-Editorial", "1")
+          .set("Cookie", "visitor=identidad-inventada")
+          .send({
+            stars: 5,
+            on: true,
+            session: "a".repeat(32),
+            reading: true,
+            progress: 10,
+            seconds: 5,
+          })
+          .expect(400);
+      }
+      const agents = Array.from({ length: 6 }, () => request.agent(app));
+      for (const a of agents) await a.get("/api/catalog").expect(200);
+      const responses = await Promise.all(
+        agents.map((a) => post(a, "vote/" + w.id, { stars: 4 })),
+      );
+      assert.deepEqual(
+        responses.map((r) => r.status).sort(),
+        [200, 200, 200, 200, 200, 429],
+      );
+      const allowed = agents[responses.findIndex((r) => r.status === 200)];
+      await post(allowed, "vote/" + w.id, { stars: 5 }).expect(200);
+      assert.equal(await db.rating.count({ where: { workId: w.id } }), 5);
+    },
+  );
+
+  await t.test(
+    "Los clics repetidos crean un solo pedido por navegador, obra y hora",
+    async () => {
+      const u = await db.user.findUnique({ where: { email: user.email } });
+      const work = await db.work.create({
+        data: {
+          authorId: u.id,
+          title: "Compra única",
+          summary: "Prueba",
+          kind: "Libro",
+          genre: "Novela",
+          cents: 2200,
+          cover: "/0.webp",
+          state: "PUBLISHED",
+          content: "Original privado",
+        },
+      });
+      const { body: campaign } = await post(root, "campaign/" + work.id, {
+        label: "Lanzamiento",
+      }).expect(200);
+      const one = request.agent(app),
+        two = request.agent(app);
+      await one.get("/api/catalog");
+      await two.get("/api/catalog");
+      const results = await Promise.all(
+        [1, 2, 3].map(() =>
+          post(one, "buy/" + work.id, { campaign: campaign.id }),
+        ),
+      );
+      assert(
+        results.every((r) => r.status === 200),
+        JSON.stringify(results.map((r) => [r.status, r.body])),
+      );
+      assert.equal(new Set(results.map((r) => r.body.url)).size, 1);
+      assert.equal(await db.order.count({ where: { workId: work.id } }), 1);
+      await post(two, "buy/" + work.id, { campaign: campaign.id }).expect(200);
+      assert.equal(await db.order.count({ where: { workId: work.id } }), 2);
+      const stats = (await root.get("/api/insights?work=" + work.id)).body;
+      assert.equal(stats.campaigns[0].clicks, 2);
+      const order = await db.order.findFirst({ where: { workId: work.id } });
+      await db.work.update({ where: { id: work.id }, data: { cents: 3300 } });
+      const again = (await post(one, "buy/" + work.id, {})).body;
+      assert(again.url.includes("22.00"));
+      assert.equal(
+        (await db.order.findUnique({ where: { id: order.id } })).cents,
+        2200,
+      );
+    },
+  );
+
+  await t.test(
+    "Segundo factor opcional, códigos no reutilizables y cierre de otras sesiones",
+    async () => {
+      const u = await db.user.findUnique({ where: { email: user.email } });
+      // La recuperación de contraseña de una prueba anterior revocó la sesión del escritor.
+      const secure = request.agent(app),
+        otherSession = request.agent(app);
+      const creds = { email: user.email, password: "NuevaClaveDePrueba2026" };
+      await post(secure, "login", creds)
+        .set("X-Forwarded-For", "198.51.100.12")
+        .expect(200);
+      await post(otherSession, "login", creds)
+        .set("X-Forwarded-For", "198.51.100.12")
+        .expect(200);
+      const { body: setup } = await post(secure, "mfa-start", {
+        current: creds.password,
+      }).expect(200);
+      await post(secure, "mfa-confirm", { code: "abc" }).expect(400);
+      const firstCode = totpCode(setup.secret);
+      const { body: enabled } = await post(secure, "mfa-confirm", {
+        code: firstCode,
+      }).expect(200);
+      await otherSession.get("/api/panel").expect(401);
+      assert(
+        !JSON.stringify((await secure.get("/api/catalog")).body.user).includes(
+          setup.secret,
+        ),
+      );
+      assert(
+        !(
+          await db.user.findUnique({ where: { id: u.id } })
+        ).totpSecret.includes(setup.secret),
+      );
+      await post(otherSession, "login", creds)
+        .set("X-Forwarded-For", "198.51.100.12")
+        .expect(200);
+      await otherSession.get("/api/panel").expect(403);
+      await post(otherSession, "mfa-verify", {
+        code: firstCode,
+      }).expect(409);
+      await post(otherSession, "mfa-recover", {
+        code: enabled.codes[0],
+      }).expect(200);
+      await post(otherSession, "mfa-recover", {
+        code: enabled.codes[0],
+      }).expect(400);
+      await secure.get("/api/panel").expect(401);
+      assert.equal(await db.mfaCode.count({ where: { userId: u.id } }), 0);
     },
   );
   await t.test("Cierre y revocación de sesiones", async () => {

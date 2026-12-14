@@ -1,3 +1,16 @@
+import { mfaRoutes } from "./mfa.js";
+import { totpKey } from "./totp.js";
+import {
+  visitorSecret,
+  issueVisitor,
+  validVisitor,
+  voteIP,
+} from "./visitors.js";
+import { descriptionText } from "./meta.js";
+import { sitemapEntries, sitemapXML } from "./sitemap.js";
+import { publicPages } from "./public-pages.js";
+import { legalRoutes, staticPage } from "./legal.js";
+import { publicText, readingFields, validateSample } from "./samples.js";
 import { launchRoutes, mailReady } from "./operations.js";
 import { management, currentFront } from "./management.js";
 import { folios } from "./folios.js";
@@ -15,7 +28,7 @@ import { rateLimit } from "express-rate-limit";
 import { PrismaClient } from "@prisma/client";
 import { randomBytes, createHash, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import multer from "multer";
 import sharp from "sharp";
 import { v2 as cloud } from "cloudinary";
@@ -54,6 +67,8 @@ function pass(s) {
   return s;
 }
 export async function init() {
+  visitorSecret();
+  totpKey();
   if (!(await db.user.count({ where: { role: "SUPERADMIN" } }))) {
     await db.user.create({
       data: {
@@ -180,34 +195,60 @@ app.use("/api", async (r, s, next) => {
         (!r.get("origin") || r.get("origin") === base),
       403,
     );
+  if (!validVisitor(r.cookies.visitor)) delete r.cookies.visitor;
   if (r.cookies.sid) {
-    const account = (
-      await db.session.findFirst({
-        where: { hash: digest(r.cookies.sid), expires: { gt: new Date() } },
-        select: {
-          user: {
-            select: {
-              ...safeUser,
-              role: true,
-              craft: true,
-              googleSub: true,
-              password: true,
-            },
+    const session = await db.session.findFirst({
+      where: { hash: digest(r.cookies.sid), expires: { gt: new Date() } },
+      select: {
+        mfa: true,
+        user: {
+          select: {
+            ...safeUser,
+            role: true,
+            craft: true,
+            googleSub: true,
+            password: true,
+            totpEnabled: true,
           },
         },
-      })
-    )?.user;
+      },
+    });
+    const account = session?.user;
+    r.sessionHash = digest(r.cookies.sid);
     if (account) {
       const { password, googleSub, ...rest } = account;
       r.user = {
         ...rest,
+        requiresMfa:
+          (account.totpEnabled || account.role === "SUPERADMIN") &&
+          !session.mfa,
         googleLinked: !!googleSub,
         googleOnly: password === "google-only",
       };
     }
   }
+  if (
+    r.user?.requiresMfa &&
+    ![
+      "/catalog",
+      "/login",
+      "/logout",
+      "/mfa-start",
+      "/mfa-confirm",
+      "/mfa-verify",
+      "/mfa-recover",
+    ].includes(r.path)
+  ) {
+    return s
+      .status(403)
+      .json({
+        error: "Completa la autenticación de dos factores",
+        requiresMfa: true,
+      });
+  }
   next();
 });
+mfaRoutes({ app, db, signed, limit, check, hash, digest });
 launchRoutes({
   app,
   db,
@@ -477,6 +518,8 @@ app.post("/api/works", editorial, limit(240), workFiles, async (r, s) => {
     ),
     state: b.action === "review" ? "REVIEW" : "DRAFT",
   };
+  if (b.sampleText !== undefined) data.sampleText = String(b.sampleText).trim();
+  if (data.cents && data.sampleText) validateSample(data.sampleText);
   data.minutes = Math.max(1, Math.ceil(data.content.split(/\s+/).length / 210));
   const where = b.id
     ? {
@@ -582,6 +625,10 @@ app.post("/api/review/:id", admin, async (r, s) => {
         400,
         "Completa el borrador antes de publicarlo",
       );
+    const confirmedSample =
+      previous.cents && state === "PUBLISHED"
+        ? validateSample(r.body.sampleText ?? previous.sampleText)
+        : undefined;
     const scheduled =
       state === "PUBLISHED" && r.body.scheduled
         ? new Date(r.body.scheduled)
@@ -607,6 +654,7 @@ app.post("/api/review/:id", admin, async (r, s) => {
           data: {
             state,
             scheduled,
+            sampleText: confirmedSample,
             score,
             featured: !!featured && state === "PUBLISHED",
           },
@@ -727,7 +775,7 @@ app.get("/api/catalog", async (r, s) => {
   let [works, ratings, front] = await Promise.all([
     db.work.findMany({
       where: publicWork,
-      omit: { content: true, articleHtml: true },
+      omit: { content: true, articleHtml: true, sampleText: true },
       include: {
         edition: editionInfo,
         series: { select: { title: true } },
@@ -747,7 +795,7 @@ app.get("/api/catalog", async (r, s) => {
   ]);
   const map = new Map(ratings.map((x) => [x.workId, x]));
   if (!r.cookies.visitor)
-    s.cookie("visitor", token(), { ...cookie, maxAge: 31536000000 });
+    s.cookie("visitor", issueVisitor(), { ...cookie, maxAge: 31536000000 });
   s.json({
     front: front
       ? {
@@ -781,7 +829,7 @@ async function published(id) {
     include: { edition: editionInfo, author: { select: safeUser } },
   });
   check(w, 404, "Publicación no disponible");
-  return byline(w);
+  return byline({ ...w, ...publicText(w) });
 }
 for (const [name, path] of Object.entries({
   "zip.mjs": "fflate/esm/browser.js",
@@ -924,33 +972,25 @@ app.post("/api/reset/:id", admin, limit(12), async (r, s) => {
   ]);
   s.json({ temporary });
 });
+const fixedModified = statSync("template.html").mtime.toISOString();
 app.get("/sitemap.xml", async (r, s) => {
   const list = await db.work.findMany({
     where: publicWork,
     select: { id: true, authorId: true, updated: true },
+    orderBy: [{ updated: "desc" }, { id: "asc" }],
+    take: 50000,
   });
-  const dates = new Map(
-    list.map((w) => ["/obra/" + w.id, w.updated.toISOString()]),
-  );
+  const fixed = [
+    "/",
+    "/catalogo",
+    "/revista",
+    ...Object.keys(publicPages),
+    "/privacidad",
+    "/terminos",
+    "/cookies",
+  ];
   s.type("application/xml").send(
-    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
-      [
-        "/",
-        "/revista",
-        "/catalogo",
-        ...new Set(list.map((w) => "/autor/" + w.authorId)),
-        ...list.map((x) => "/obra/" + x.id),
-      ]
-        .map(
-          (x) =>
-            "<url><loc>" +
-            escape(base + x) +
-            "</loc>" +
-            (dates.has(x) ? "<lastmod>" + dates.get(x) + "</lastmod>" : "") +
-            "</url>",
-        )
-        .join("") +
-      "</urlset>",
+    sitemapXML(sitemapEntries(list, fixed, fixedModified), base, escape),
   );
 });
 app.get("/robots.txt", (r, s) =>
@@ -996,7 +1036,7 @@ app.get("/api/read/:id", async (r, s) => {
     },
   }));
   s.json({
-    ...w,
+    ...readingFields(w),
     responses: responses.flatMap(({ children, ...row }) => [row, ...children]),
     applauded,
   });
@@ -1079,10 +1119,26 @@ app.post("/api/vote/:id", limit(35), async (r, s) => {
     r.cookies.visitor && Number.isInteger(stars) && stars >= 1 && stars <= 5,
   );
   await published(workId);
-  await db.rating.upsert({
-    where: { workId_visitor: { workId, visitor } },
-    create: { workId, visitor, stars },
-    update: { stars },
+  const day = new Date(Date.now() - 18000000).toISOString().slice(0, 10);
+  const ipHash = voteIP(r.ip, day);
+  await db.$transaction(async (tx) => {
+    // Serializa la admisión de navegadores por IP, obra y día.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${day + ipHash + workId})::bigint)`;
+    const where = { day, ipHash, workId };
+    const current = await tx.voteOrigin.count({ where: { ...where, visitor } });
+    if (!current) {
+      check(
+        (await tx.voteOrigin.count({ where })) < 5,
+        429,
+        "Esta conexión alcanzó el límite diario de cinco navegadores para esta obra.",
+      );
+      await tx.voteOrigin.create({ data: { ...where, visitor } });
+    }
+    await tx.rating.upsert({
+      where: { workId_visitor: { workId, visitor } },
+      create: { workId, visitor, stars },
+      update: { stars },
+    });
   });
   s.json({ ok: true });
 });
@@ -1097,16 +1153,29 @@ app.post("/api/buy/:id", limit(15), async (r, s) => {
   const campaign = await campaignFor(db, w.id, r.body?.campaign);
   const reserved = preorder(w);
   const deal = await db.agreement.findUnique({ where: { workId: w.id } });
-  let o = await db.order.create({
-    data: {
-      workId: w.id,
-      cents: w.cents,
-      campaign,
-      preorder: reserved,
-      titleSnapshot: w.title,
-      authorSnapshot: w.author.name,
-      rateBps: deal?.rateBps,
-    },
+  if (!r.cookies.visitor) {
+    r.cookies.visitor = issueVisitor();
+    s.cookie("visitor", r.cookies.visitor, { ...cookie, maxAge: 31536000000 });
+  }
+  const requestKey = digest(
+    r.cookies.visitor + "|" + w.id + "|" + Math.floor(Date.now() / 3600000),
+  );
+  let o = await db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${requestKey})::bigint)`;
+    const previous = await tx.order.findUnique({ where: { requestKey } });
+    if (previous) return previous;
+    return tx.order.create({
+      data: {
+        requestKey,
+        workId: w.id,
+        cents: w.cents,
+        campaign,
+        preorder: reserved,
+        titleSnapshot: w.title,
+        authorSnapshot: w.author.name,
+        rateBps: deal?.rateBps,
+      },
+    });
   });
   s.json({
     url:
@@ -1117,11 +1186,11 @@ app.post("/api/buy/:id", limit(15), async (r, s) => {
         (reserved
           ? "Hola, quiero reservar en preventa «"
           : "Hola, quiero comprar «") +
-          w.title +
+          o.titleSnapshot +
           "» de " +
-          w.author.name +
+          o.authorSnapshot +
           " en PDF y EPUB por S/ " +
-          (w.cents / 100).toFixed(2) +
+          (o.cents / 100).toFixed(2) +
           ". Pedido " +
           o.id +
           ". ¿Cómo realizo el pago?",
@@ -1160,6 +1229,7 @@ app.post("/api/order/:id", admin, async (r, s) => {
 const template = readFileSync("template.html", "utf8");
 const escape = (x) =>
   x.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
+legalRoutes({ app, template, base, escape });
 app.get("/feed.xml", async (_, s) => {
   const works = await db.work.findMany({
     where: publicWork,
@@ -1183,10 +1253,26 @@ app.get("/feed.xml", async (_, s) => {
   );
 });
 app.get(
-  ["/", "/catalogo", "/revista", "/autor/:author", "/obra/:id"],
+  [
+    "/",
+    "/catalogo",
+    "/revista",
+    ...Object.keys(publicPages),
+    "/autor/:author",
+    "/obra/:id",
+  ],
   async (r, s) => {
     if (r.path !== "/" && r.path.endsWith("/"))
       return s.redirect(301, base + r.path.replace(/\/+$/, ""));
+    const paginated = ["/catalogo", "/revista"].includes(r.path);
+    const page = paginated ? Number(r.query.pagina || 1) : 1;
+    check(
+      Number.isSafeInteger(page) && page > 0 && page <= 100000,
+      400,
+      "Página no válida",
+    );
+    const canonicalPath =
+      r.path + (paginated && page > 1 ? "?pagina=" + page : "");
     let w = r.params.id ? await published(r.params.id) : null;
     const meta = w
       ? {
@@ -1204,16 +1290,31 @@ app.get(
         })
       : null;
     if (r.params.author) check(author, 404, "Autor no disponible");
-    const pageTitle = author
-      ? author.name + " · No Para Todos"
-      : w
-        ? w.title + " · No Para Todos"
-        : r.path === "/catalogo"
-          ? "Catálogo de libros y lecturas · No Para Todos"
-          : r.path === "/revista"
-            ? "Revista abierta · No Para Todos"
-            : "No Para Todos — Editorial independiente";
+    const fixed = publicPages[r.path];
+    if (author) {
+      const shown = await db.work.findFirst({
+        where: { ...publicWork, authorId: author.id },
+        orderBy: [{ created: "desc" }, { id: "asc" }],
+        select: { edition: { select: { authorName: true, biography: true } } },
+      });
+      if (shown?.edition) {
+        author.name = shown.edition.authorName;
+        author.bio = shown.edition.biography;
+      }
+    }
+    const pageTitle = fixed
+      ? fixed.title + " · No Para Todos"
+      : author
+        ? author.name + " · No Para Todos"
+        : w
+          ? w.title + " · No Para Todos"
+          : r.path === "/catalogo"
+            ? "Catálogo de libros y lecturas · No Para Todos"
+            : r.path === "/revista"
+              ? "Revista abierta · No Para Todos"
+              : "No Para Todos — Editorial independiente";
     const description =
+      fixed?.description ||
       author?.bio ||
       (w
         ? w.summary
@@ -1223,7 +1324,7 @@ app.get(
         title: pageTitle,
         description,
         type: "website",
-        url: base + r.path,
+        url: base + canonicalPath,
         image: new URL(author?.banner || author?.photo || "/revista0.jpg", base)
           .href,
       });
@@ -1238,22 +1339,102 @@ app.get(
                 ? { kind: { not: "Libro" } }
                 : {}),
           },
-          take: r.path === "/" ? 12 : 60,
-          orderBy: { created: "desc" },
+          take: paginated ? 13 : r.path === "/" ? 12 : 60,
+          skip: paginated ? (page - 1) * 12 : 0,
+          orderBy: [{ created: "desc" }, { id: "asc" }],
           select: {
             id: true,
             title: true,
+            cover: true,
+            coverAlt: true,
+            summary: true,
             authorId: true,
             author: { select: { name: true } },
             edition: { select: { authorName: true } },
           },
         });
-    const fallback = `<section class="wrap"><a href="/">Inicio</a> · <a href="/catalogo">Catálogo</a> · <a href="/revista">Revista</a>
+    if (paginated && page > 1)
+      check(entries.length, 404, "Página no encontrada");
+    const next = paginated && entries.length > 12;
+    if (next) entries.pop();
+    const pagination = paginated
+      ? '<nav aria-label="Páginas">' +
+        (page > 1
+          ? '<a rel="prev" href="' +
+            r.path +
+            "?pagina=" +
+            (page - 1) +
+            '">← Anterior</a>'
+          : "") +
+        " <span>Página " +
+        page +
+        "</span> " +
+        (next
+          ? '<a rel="next" href="' +
+            r.path +
+            "?pagina=" +
+            (page + 1) +
+            '">Siguiente →</a>'
+          : "") +
+        "</nav>"
+      : "";
+    let fallback = `<section class="wrap"><a href="/">Inicio</a> · <a href="/catalogo">Catálogo</a> · <a href="/revista">Revista</a>
  <h1>${escape(w?.title || author?.name || pageTitle)}</h1>
  ${w ? `<a href="/autor/${w.authorId}">${escape(w.author.name)}</a>` : ""}
  <p>${escape(description)}</p>
- ${w ? (w.cents ? "" : `<article style="white-space:pre-wrap">${escape(w.content)}</article>`) : `<ul>${entries.map((x) => `<li><a href="/obra/${x.id}">${escape(x.title)}</a> · <a href="/autor/${x.authorId}">${escape(x.edition?.authorName || x.author.name)}</a></li>`).join("")}</ul>`}
- </section>`;
+ ${w ? (w.cents ? "" : `<article style="white-space:pre-wrap">${escape(w.content)}</article>`) : `<ul>${entries.map((x) => `<li><article><a href="/obra/${x.id}"><img loading="lazy" width="120" src="${escape(x.cover)}" alt="${escape(x.coverAlt || x.title)}"><h2>${escape(x.title)}</h2></a><a href="/autor/${x.authorId}">${escape(x.edition?.authorName || x.author.name)}</a><p>${escape(x.summary)}</p></article></li>`).join("")}</ul>`}
+ ${pagination}</section>`;
+
+    if (fixed) {
+      let body = fixed.body;
+      if (r.path === "/autores") {
+        const rows = await db.work.findMany({
+          where: publicWork,
+          select: {
+            authorId: true,
+            author: { select: { name: true } },
+            edition: { select: { authorName: true } },
+          },
+          orderBy: { created: "desc" },
+        });
+        const names = new Map(
+          rows.map((x) => [x.authorId, x.edition?.authorName || x.author.name]),
+        );
+        body +=
+          "<ul>" +
+          [...names]
+            .map(
+              ([id, name]) =>
+                '<li><a href="/autor/' + id + '">' + escape(name) + "</a></li>",
+            )
+            .join("") +
+          "</ul>";
+      }
+      if (r.path === "/convocatorias") {
+        const calls = await db.openCall.findMany({
+          where: { closed: false },
+          select: { id: true, title: true, rules: true, deadline: true },
+          orderBy: { deadline: "asc" },
+        });
+        body +=
+          calls
+            .map(
+              (c) =>
+                "<article><h2>" +
+                escape(c.title) +
+                "</h2><p>" +
+                escape(c.rules) +
+                '</p><a href="/convocatorias">Consultar y participar</a></article>',
+            )
+            .join("") || "<p>No hay convocatorias abiertas.</p>";
+      }
+      fallback =
+        '<section class="wrap"><h1>' +
+        escape(fixed.title) +
+        "</h1>" +
+        body +
+        "</section>";
+    }
     const publisher = {
       "@type": "Organization",
       name: "Editorial No Para Todos",
@@ -1317,15 +1498,17 @@ app.get(
     }).replaceAll("<", "\\u003c");
     meta.locale = "es_PE";
     meta.site_name = "Editorial No Para Todos";
+    const shortDescription = descriptionText(description);
+    meta.description = shortDescription;
     const head =
-      `<link rel="alternate" type="application/rss+xml" title="Novedades" href="${escape(base)}/feed.xml"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${escape(meta.image)}"><meta name="twitter:title" content="${escape(pageTitle)}">` +
+      `<link rel="alternate" type="application/rss+xml" title="Novedades" href="${escape(base)}/feed.xml"><meta name="twitter:description" content="${escape(shortDescription)}"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${escape(meta.image)}"><meta name="twitter:title" content="${escape(pageTitle)}">` +
       (schema
         ? '<script type="application/ld+json">' + schema + "</script>"
         : "") +
       '<link rel="canonical" href="' +
-      escape(base + r.path) +
+      escape(base + canonicalPath) +
       '"><meta name="description" content="' +
-      escape(description.slice(0, 170)) +
+      escape(shortDescription) +
       '">';
     s.send(
       template
@@ -1347,7 +1530,27 @@ app.get(
     );
   },
 );
+function notFound(r, s) {
+  if (r.path === "/api" || r.path.startsWith("/api/"))
+    return s.status(404).json({ error: "Ruta no encontrada" });
+  return staticPage(
+    template,
+    {
+      title: "Página no encontrada",
+      body: '<p>La dirección no existe o la publicación ya no está disponible.</p><nav aria-label="Volver a la editorial"><a href="/">Inicio</a><a href="/catalogo">Catálogo</a><a href="/revista">Revista</a><a href="/autores">Autores</a></nav>',
+      path: r.path,
+      base,
+      escape,
+      status: 404,
+    },
+    s,
+  );
+}
+app.use((r, s) => notFound(r, s));
 app.use((err, r, s, next) => {
+  if (err.codeHttp === 404 && !r.path.startsWith("/api/"))
+    return notFound(r, s);
+
   if (s.headersSent) return next(err);
   if (err.code === "P2002" && String(err.meta?.target).includes("paymentRef"))
     return s

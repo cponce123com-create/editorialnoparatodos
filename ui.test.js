@@ -317,3 +317,33 @@ test("La portada escapa anuncios y respeta los bloques configurados", async () =
     w.close();
   }
 });
+test("El aviso visitor se cierra y no reaparece al confirmar", () => {
+  const dom = new JSDOM("<html><body></body></html>", {
+    url: "https://example.test",
+    runScripts: "outside-only",
+  });
+  const w = dom.window;
+  try {
+    w.eval(readFileSync("public/cookie-notice.js", "utf8"));
+    w.document.dispatchEvent(new w.Event("DOMContentLoaded"));
+    const notice = w.document.querySelector(".cookieNotice");
+    assert.equal(notice.querySelector("a").pathname, "/cookies");
+    notice.querySelector("button").click();
+    assert(!w.document.querySelector(".cookieNotice"));
+    w.document.dispatchEvent(new w.Event("DOMContentLoaded"));
+    assert(!w.document.querySelector(".cookieNotice"));
+  } finally {
+    w.close();
+  }
+});
+test("Los enlaces antiguos migran a rutas públicas reales", async () => {
+  const w = await view("/#herramientas");
+  try {
+    assert.equal(w.location.pathname, "/herramientas");
+    assert.equal(w.location.hash, "");
+    assert(w.document.querySelector('nav a[href="/autores"]'));
+    assert.match(w.document.querySelector("main").textContent, /Escribiendo/);
+  } finally {
+    w.close();
+  }
+});
