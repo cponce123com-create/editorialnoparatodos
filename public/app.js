@@ -1429,6 +1429,7 @@ async function render() {
   monitorWork(w, r);
   tickLaunch();
   setup();
+  window.finishInitialLoading?.();
   if (
     r === "catalogo" &&
     id &&
@@ -1501,7 +1502,8 @@ load()
       popup(messages[location.hash]);
       history.replaceState(null, "", "/");
     }
-  });
+  })
+  .catch(() => window.finishInitialLoading?.(true));
 
 function hydrate(root) {
   for (const block of root.querySelectorAll(

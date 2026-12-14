@@ -60,6 +60,7 @@ jobs:
           cp checks/reading.mjs "$RUNNER_TEMP/browser/reading.mjs"
           cp checks/launch.mjs "$RUNNER_TEMP/browser/launch.mjs"
           export AXE_PATH="$RUNNER_TEMP/browser/node_modules/axe-core/axe.min.js"
+          cp checks/loading.mjs "$RUNNER_TEMP/browser/loading.mjs"
           cp checks/management.mjs "$RUNNER_TEMP/browser/management.mjs"
           npx prisma migrate deploy
           export SUPERADMIN_PASSWORD="$(openssl rand -hex 24)"
@@ -68,6 +69,7 @@ jobs:
           export BROWSER_SERVER_PID="$server"
           trap 'kill "$server" || true' EXIT
           curl --fail --retry 15 --retry-delay 1 --retry-connrefused http://localhost:3000/healthz
+          node "$RUNNER_TEMP/browser/loading.mjs"
           node "$RUNNER_TEMP/browser/management.mjs"
           node "$RUNNER_TEMP/browser/launch.mjs"
           node "$RUNNER_TEMP/browser/reading.mjs"
@@ -82,7 +84,7 @@ jobs:
             sleep 10
           done
           cmp public/management.js /tmp/management.js
-          for file in app.js extra.css folios.js sw.js offline.html manifest.webmanifest; do
+          for file in boot.js app.js extra.css folios.js sw.js offline.html manifest.webmanifest; do
             curl -fsS --retry 3 "$site/$file?rev=$GITHUB_SHA" -o "/tmp/$file"
             cmp "public/$file" "/tmp/$file"
           done
