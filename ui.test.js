@@ -396,3 +396,24 @@ test("Saltar al contenido mueve el foco sin cambiar la ruta", async () => {
     w.close();
   }
 });
+test("Un cambio de ruta enfoca el título y anuncia la sección", async () => {
+  const w = await view("/");
+  try {
+    w.history.replaceState(null, "", "/editorial");
+    await w.render();
+    const heading = w.document.querySelector("main h1");
+    assert.equal(w.document.activeElement, heading);
+    assert.equal(heading.getAttribute("tabindex"), "-1");
+    assert.equal(
+      w.document.querySelector("#routeAnnouncement").textContent,
+      "La editorial",
+    );
+    const button = w.document.createElement("button");
+    w.document.body.append(button);
+    button.focus();
+    await w.render();
+    assert.equal(w.document.activeElement, button);
+  } finally {
+    w.close();
+  }
+});

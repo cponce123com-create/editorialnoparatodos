@@ -1214,11 +1214,23 @@ const realSections = [
   "autores",
   "convocatorias",
 ];
+let announcedRoute = null;
+function announceRoute() {
+  const route = location.pathname + location.search + location.hash;
+  if (route === announcedRoute) return;
+  const heading = main.querySelector("h1") || main;
+  heading.setAttribute("tabindex", "-1");
+  heading.focus({ preventScroll: true });
+  const region = document.getElementById("routeAnnouncement");
+  if (region) region.textContent = heading.textContent.trim() || document.title;
+  announcedRoute = route;
+}
 async function render() {
   if (user?.requiresMfa) {
     main.innerHTML =
       '<section class="wrap"><h1>Verifica tu acceso</h1><p>Completa la autenticación de dos factores para continuar.</p><button class="btn" data-action="a4baa4430e324">Continuar</button><button data-action="ab079fbffe9c9">Cerrar sesión</button></section>';
     window.finishInitialLoading?.();
+    announceRoute();
     mfaAccess();
     return;
   }
@@ -1312,7 +1324,7 @@ async function render() {
       inner = writerPage(id);
       break;
     case "editorial":
-      full = about();
+      full = '<section class="wrap"><h1>La editorial</h1></section>' + about();
       break;
     case "mesa":
       if (!user) {
@@ -1482,7 +1494,7 @@ async function render() {
         el.append(link);
       }
     });
-  if (r === "buscar") $("#q").focus();
+  announceRoute();
 }
 bindUIEvent(window, "hashchange", () => {
   dlg.close();
