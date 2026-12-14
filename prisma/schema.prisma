@@ -83,6 +83,7 @@ model Work {
   summary      String
   cover        String
   content      String
+  sampleText   String     @default("")
   cents        Int
   state        State      @default(DRAFT)
   score        Float?

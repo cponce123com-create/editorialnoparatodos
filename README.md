@@ -190,3 +190,7 @@ El porcentaje por obra, expresado con dos decimales, se fija al crear el pedido.
 En /#portada, elige obra, paleta, aviso, título y cantidad de novedades, cinta y revista. La vista previa no cambia el sitio. Publicar crea una versión. Puedes abrir una de las diez últimas versiones o el diseño original y volver a publicarlo. Los cambios simultáneos se rechazan cuando la versión ya cambió.
 
 La migración 202612140010_management se aplica con npm start y no requiere nuevas variables. Consulta AUDITORIA-G.md para el alcance de la revisión y las pruebas.
+
+## Auditoría · Punto 1
+
+Los libros de pago usan Work.sampleText para su muestra pública, con un máximo de 1.500 palabras. Work.content y articleHtml no se entregan como original comercial por la lectura pública. La migración 202612140011_paid_samples deja vacías las muestras de los libros existentes. Deben confirmarse desde la revisión editorial o publicarse de nuevo desde la mesa. Se conserva el material anterior. Las publicaciones gratuitas mantienen la lectura íntegra y la descarga. El lector señala las muestras pendientes de confirmación.

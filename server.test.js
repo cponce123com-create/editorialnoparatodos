@@ -1314,6 +1314,64 @@ test("editorial con PostgreSQL desechable", async (t) => {
       }).expect(400);
     },
   );
+
+  await t.test(
+    "Los originales de pago no salen por lectura, SSR, offline ni descargas",
+    async () => {
+      const u = await db.user.findUnique({ where: { email: user.email } });
+      const w = await db.work.create({
+        data: {
+          authorId: u.id,
+          title: "Privado protegido",
+          summary: "Sinopsis",
+          kind: "Libro",
+          genre: "Novela",
+          cents: 1500,
+          cover: "/0.webp",
+          state: "REVIEW",
+          content: "ORIGINAL INACCESIBLE",
+          articleHtml: "<p>ORIGINAL INACCESIBLE</p>",
+        },
+      });
+      const review = (sampleText) =>
+        post(root, "review/" + w.id, {
+          updated: w.updated,
+          state: "PUBLISHED",
+          score: null,
+          sampleText,
+        });
+      await review("").expect(400);
+      await review("palabra ".repeat(1501)).expect(400);
+      await review("Muestra autorizada").expect(200);
+      let read = (await guest.get("/api/read/" + w.id).expect(200)).body;
+      assert.equal(read.content, "Muestra autorizada");
+      assert.equal(read.articleHtml, null);
+      for (const key of [
+        "score",
+        "state",
+        "scheduled",
+        "featured",
+        "sampleText",
+      ])
+        assert(!(key in read));
+      assert(!JSON.stringify(read).includes("ORIGINAL INACCESIBLE"));
+      assert(
+        !(await guest.get("/obra/" + w.id).expect(200)).text.includes(
+          "ORIGINAL INACCESIBLE",
+        ),
+      );
+      assert(
+        !(await guest.get("/api/catalog")).text.includes(
+          "ORIGINAL INACCESIBLE",
+        ),
+      );
+      await guest.get("/api/offline/" + w.id).expect(404);
+      await guest.get("/api/pdf/" + w.id).expect(403);
+      await guest.get("/api/epub/" + w.id).expect(403);
+      await db.work.update({ where: { id: w.id }, data: { sampleText: "" } });
+      assert.equal((await guest.get("/api/read/" + w.id)).body.content, "");
+    },
+  );
   await t.test("Cierre y revocación de sesiones", async () => {
     const author = await db.user.findUnique({ where: { email: user.email } });
     await post(root, "reset/" + author.id, {}).expect(200);

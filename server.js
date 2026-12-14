@@ -1,3 +1,4 @@
+import { publicText, readingFields, validateSample } from "./samples.js";
 import { launchRoutes, mailReady } from "./operations.js";
 import { management, currentFront } from "./management.js";
 import { folios } from "./folios.js";
@@ -477,6 +478,8 @@ app.post("/api/works", editorial, limit(240), workFiles, async (r, s) => {
     ),
     state: b.action === "review" ? "REVIEW" : "DRAFT",
   };
+  if (b.sampleText !== undefined) data.sampleText = String(b.sampleText).trim();
+  if (data.cents && data.sampleText) validateSample(data.sampleText);
   data.minutes = Math.max(1, Math.ceil(data.content.split(/\s+/).length / 210));
   const where = b.id
     ? {
@@ -582,6 +585,10 @@ app.post("/api/review/:id", admin, async (r, s) => {
         400,
         "Completa el borrador antes de publicarlo",
       );
+    const confirmedSample =
+      previous.cents && state === "PUBLISHED"
+        ? validateSample(r.body.sampleText ?? previous.sampleText)
+        : undefined;
     const scheduled =
       state === "PUBLISHED" && r.body.scheduled
         ? new Date(r.body.scheduled)
@@ -607,6 +614,7 @@ app.post("/api/review/:id", admin, async (r, s) => {
           data: {
             state,
             scheduled,
+            sampleText: confirmedSample,
             score,
             featured: !!featured && state === "PUBLISHED",
           },
@@ -727,7 +735,7 @@ app.get("/api/catalog", async (r, s) => {
   let [works, ratings, front] = await Promise.all([
     db.work.findMany({
       where: publicWork,
-      omit: { content: true, articleHtml: true },
+      omit: { content: true, articleHtml: true, sampleText: true },
       include: {
         edition: editionInfo,
         series: { select: { title: true } },
@@ -781,7 +789,7 @@ async function published(id) {
     include: { edition: editionInfo, author: { select: safeUser } },
   });
   check(w, 404, "Publicación no disponible");
-  return byline(w);
+  return byline({ ...w, ...publicText(w) });
 }
 for (const [name, path] of Object.entries({
   "zip.mjs": "fflate/esm/browser.js",
@@ -996,7 +1004,7 @@ app.get("/api/read/:id", async (r, s) => {
     },
   }));
   s.json({
-    ...w,
+    ...readingFields(w),
     responses: responses.flatMap(({ children, ...row }) => [row, ...children]),
     applauded,
   });

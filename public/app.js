@@ -647,7 +647,7 @@ async function read(w) {
         (x.authorId === w.authorId || x.genre === w.genre || x.kind === w.kind),
     )
     .slice(0, 3);
-  return `<section class="${theme}"><progress id="readingProgress" max="100" value="0"></progress><article class="read essay"><div class="row between"><a href="${w.kind === "Libro" ? url(w) : "/revista"}">← Volver</a>${readingControls(w)}</div><br><span class="label">${esc(w.kind)} · ${esc(w.genre)}</span><h1>${esc(w.title)}</h1><p class="dek">${esc(w.summary)}</p><div class="row">${byline(w)}${followButton(w.authorId)}<small>${short(w)}</small></div>${countdown(w)}${community(w, d)}${episodeNav(w)}${w.kind === "Libro" ? "" : coverFigure(w)}<p>${w.cents ? "Muestra · Fragmento " + (step + 1) + " de " + parts.length : "Lectura íntegra"}</p><div data-parts="${w.cents ? parts.length : 1}" class="prose ${d.articleHtml ? "articleBody" : ""}" style="font:${size}px/1.75 Georgia">${d.articleHtml || formatText(w.cents ? parts[step] : parts.join("\n\n"))}</div><button id="markSelection" class="btn" data-id="${w.id}" hidden>Subrayar y anotar</button><div id="annotations" data-id="${w.id}"></div>${gallery(w)}<div class="row interactions">${w.cents && step ? '<button onclick="step--;render();scrollTo(0,0)">← Anterior</button>' : ""}${w.cents && step + 1 < parts.length ? '<button class="pill" onclick="step++;render();scrollTo(0,0)">Siguiente fragmento →</button>' : ""}${buy(w)}<button onclick="highlight('${w.id}')">Guardar cita</button></div>${notes(w.id)}${episodeNav(w)}${shelving(w)}${share(w)}${rating(w)}<div class="item">${author(w.author)}<p>${esc(w.author.bio)}</p></div>${thread(w, d)}${related.length ? "<h3>Para seguir leyendo</h3>" + related.map(storyCard).join("") : ""}</article></section>`;
+  return `<section class="${theme}"><progress id="readingProgress" max="100" value="0"></progress><article class="read essay"><div class="row between"><a href="${w.kind === "Libro" ? url(w) : "/revista"}">← Volver</a>${readingControls(w)}</div><br><span class="label">${esc(w.kind)} · ${esc(w.genre)}</span><h1>${esc(w.title)}</h1><p class="dek">${esc(w.summary)}</p><div class="row">${byline(w)}${followButton(w.authorId)}<small>${short(w)}</small></div>${countdown(w)}${community(w, d)}${episodeNav(w)}${w.kind === "Libro" ? "" : coverFigure(w)}<p>${w.cents && !d.content ? "Muestra pendiente de confirmación editorial" : w.cents ? "Muestra · Fragmento " + (step + 1) + " de " + parts.length : "Lectura íntegra"}</p><div data-parts="${w.cents ? parts.length : 1}" class="prose ${d.articleHtml ? "articleBody" : ""}" style="font:${size}px/1.75 Georgia">${d.articleHtml || formatText(w.cents ? parts[step] : parts.join("\n\n"))}</div><button id="markSelection" class="btn" data-id="${w.id}" hidden>Subrayar y anotar</button><div id="annotations" data-id="${w.id}"></div>${gallery(w)}<div class="row interactions">${w.cents && step ? '<button onclick="step--;render();scrollTo(0,0)">← Anterior</button>' : ""}${w.cents && step + 1 < parts.length ? '<button class="pill" onclick="step++;render();scrollTo(0,0)">Siguiente fragmento →</button>' : ""}${buy(w)}<button onclick="highlight('${w.id}')">Guardar cita</button></div>${notes(w.id)}${episodeNav(w)}${shelving(w)}${share(w)}${rating(w)}<div class="item">${author(w.author)}<p>${esc(w.author.bio)}</p></div>${thread(w, d)}${related.length ? "<h3>Para seguir leyendo</h3>" + related.map(storyCard).join("") : ""}</article></section>`;
 }
 window.addEventListener(
   "scroll",
@@ -785,6 +785,7 @@ function protectDraft(f, status) {
       "summary",
       "price",
       "content",
+      "sampleText",
       "coverAlt",
       "coverCaption",
       "coverCredit",
@@ -946,6 +947,8 @@ function activateEditor() {
     restore.onclick = () => {
       for (let k of ["title", "content", "summary", "price", "genre", "kind"])
         f.elements[k].value = data[k];
+      if (f.elements.sampleText)
+        f.elements.sampleText.value = data.sampleText || "";
       for (const k of ["seriesId", "season", "episode"])
         if (data[k]) f.elements[k].value = data[k];
       f.dataset.imported = data.imported || "";
@@ -1034,7 +1037,7 @@ function column(w = {}) {
 }
 function editor(w = {}) {
   if (w.kind && w.kind !== "Libro") return column(w);
-  return `<a href="#panel">← Mi panel</a><h1>Editar publicación</h1><form class="studio" data-path="works"><input type="hidden" name="id" value="${w.id || ""}"><input type="hidden" name="updated" value="${w.updated || ""}">${drafts(w)}${input("title", "Título", w.title)}<label>Formato<select name="kind">${["Libro"].map((x) => "<option " + (w.kind === x ? "selected" : "") + ">" + x + "</option>").join("")}</select></label>${input("genre", "Género o tema", w.genre)}${input("price", "Precio en soles · 0 para acceso libre. Solo se venden libros.", (w.cents || 0) / 100)}${imageField}<label>Sinopsis<textarea name="summary" required maxlength="1500">${esc(w.summary)}</textarea></label>${studio()}<label>Texto público · En libros de pago pega SOLO fragmentos autorizados. Sepáralos con una línea que contenga --- . En obras gratuitas pega el texto completo.<textarea name="content" required maxlength="80000">${esc(w.content)}</textarea></label><button class="pill" value="draft">Guardar borrador</button><button class="btn" value="review">Enviar a revisión</button></form>`;
+  return `<a href="#panel">← Mi panel</a><h1>Editar publicación</h1><form class="studio" data-path="works"><input type="hidden" name="id" value="${w.id || ""}"><input type="hidden" name="updated" value="${w.updated || ""}">${drafts(w)}${input("title", "Título", w.title)}<label>Formato<select name="kind">${["Libro"].map((x) => "<option " + (w.kind === x ? "selected" : "") + ">" + x + "</option>").join("")}</select></label>${input("genre", "Género o tema", w.genre)}${input("price", "Precio en soles · 0 para acceso libre. Solo se venden libros.", (w.cents || 0) / 100)}${imageField}<label>Sinopsis<textarea name="summary" required maxlength="1500">${esc(w.summary)}</textarea></label>${studio()}<label>Texto completo o material de trabajo. Solo se publica íntegro si el precio es cero.<textarea name="content" required maxlength="80000">${esc(w.content)}</textarea></label><label>Muestra pública del libro de pago · máximo 1.500 palabras. Confirma aquí los fragmentos autorizados y sepáralos con --- .<textarea name="sampleText" maxlength="80000">${esc(w.sampleText)}</textarea></label><button class="pill" value="draft">Guardar borrador</button><button class="btn" value="review">Enviar a revisión</button></form>`;
 }
 async function panel() {
   panelData = await api("panel");
@@ -1045,7 +1048,7 @@ async function panel() {
 function review(j) {
   const w = panelData.works[j];
   popup(
-    `<h2>${esc(w.title)}</h2>${money(w)} · ${esc(w.kind)}${coverFigure(w)}<p>${esc(w.summary)}</p><div class="articleBody">${w.articleHtml || formatText(w.content)}</div>${gallery(w)}<button class="pill" onmousedown="event.preventDefault()" onclick="editorialNotes('${w.id}',window.getSelection().toString()).catch(notify)">Anotar selección · Notas privadas</button><form data-path="review/${w.id}">${w.state === "REVIEW" ? '<label>Programar publicación · hora local (opcional)<input type="datetime-local" name="scheduled"></label><small>Deja la fecha vacía para publicar ahora. La programación se activa al pulsar Publicar.</small>' : ""}<input type="hidden" name="updated" value="${w.updated}"><label>Puntuación editorial<input name="score" type="number" step="0.1" min="1" max="5" value="${w.score ?? ""}"></label><label>Destacar en inicio<input type="checkbox" name="featured" ${w.featured ? "checked" : ""}></label><button class="btn" value="PUBLISHED">Publicar</button><button class="pill" value="DRAFT">Devolver a borrador</button><button value="HIDDEN">Ocultar</button></form>`,
+    `<h2>${esc(w.title)}</h2>${money(w)} · ${esc(w.kind)}${coverFigure(w)}<p>${esc(w.summary)}</p><div class="articleBody">${w.articleHtml || formatText(w.content)}</div>${gallery(w)}<button class="pill" onmousedown="event.preventDefault()" onclick="editorialNotes('${w.id}',window.getSelection().toString()).catch(notify)">Anotar selección · Notas privadas</button><form data-path="review/${w.id}">${w.state === "REVIEW" ? '<label>Programar publicación · hora local (opcional)<input type="datetime-local" name="scheduled"></label><small>Deja la fecha vacía para publicar ahora. La programación se activa al pulsar Publicar.</small>' : ""}<input type="hidden" name="updated" value="${w.updated}">${w.cents ? '<label>Muestra autorizada · máximo 1.500 palabras<textarea name="sampleText" required>' + esc(w.sampleText) + "</textarea></label>" : ""}<label>Puntuación editorial<input name="score" type="number" step="0.1" min="1" max="5" value="${w.score ?? ""}"></label><label>Destacar en inicio<input type="checkbox" name="featured" ${w.featured ? "checked" : ""}></label><button class="btn" value="PUBLISHED">Publicar</button><button class="pill" value="DRAFT">Devolver a borrador</button><button value="HIDDEN">Ocultar</button></form>`,
   );
 }
 function passwordForm() {
@@ -1114,6 +1117,7 @@ document.onsubmit = async (e) => {
   if (path.startsWith("review/"))
     body = {
       updated: body.updated,
+      sampleText: body.sampleText,
       score: body.score ? Number(body.score) : null,
       featured: !!body.featured,
       scheduled: body.scheduled ? new Date(body.scheduled).toISOString() : null,
@@ -1129,7 +1133,7 @@ document.onsubmit = async (e) => {
     if (
       Number(d.get("price")) > 0 &&
       !confirm(
-        "¿Confirmas que el texto solo contiene fragmentos públicos autorizados?",
+        "¿Confirmas que el campo Muestra pública contiene únicamente fragmentos autorizados?",
       )
     )
       return;
