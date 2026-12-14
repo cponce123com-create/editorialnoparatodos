@@ -1,3 +1,4 @@
+import { launchRoutes, mailReady } from "./operations.js";
 import { management, currentFront } from "./management.js";
 import { folios } from "./folios.js";
 import { reach, campaignFor, preorder } from "./reach.js";
@@ -206,6 +207,19 @@ app.use("/api", async (r, s, next) => {
     }
   }
   next();
+});
+launchRoutes({
+  app,
+  db,
+  admin,
+  signed,
+  limit,
+  check,
+  email,
+  field,
+  token,
+  digest,
+  base,
 });
 management({ app, db, check, field, admin, editorial, limit });
 folios({ app, db, check, field, signed, admin, limit, digest });
@@ -743,6 +757,7 @@ app.get("/api/catalog", async (r, s) => {
             : "",
         }
       : null,
+    emailRecovery: mailReady(),
     google: googleReady(),
     tools: [env.ESCRIBIENDO_URL, env.LEE_URL].map((link) =>
       link && URL.canParse(link) && new URL(link).protocol === "https:"

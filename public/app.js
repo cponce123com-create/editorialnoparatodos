@@ -53,9 +53,17 @@ function openNavigation() {
       '<a href="#guardados">Guardados</a></div>',
   );
 }
-function about() {
-  return '<section class="section split"><h2>No todos los libros son para todos. <i class="red">Algunos son para ti.</i></h2><div><p>Somos una editorial independiente peruana. Acompañamos a nuevas voces a publicar sin costo y encontrar a sus primeros lectores.</p><a class="btn" href="#publicar">Publica con nosotros ↗</a></div></section>';
+function about(settings = coverSettings) {
+  return (
+    '<section class="section split"><h2>No todos los libros son para todos. <i class="red">Algunos son para ti.</i></h2><div><p>' +
+    esc(
+      settings.statement ||
+        "Somos una editorial independiente peruana. Acompañamos a nuevas voces a publicar sin costo y encontrar a sus primeros lectores.",
+    ) +
+    '</p><a class="btn" href="#publicar">Publica con nosotros ↗</a></div></section>'
+  );
 }
+let emailRecovery = false;
 let googleEnabled = false,
   toolLinks = [],
   contact,
@@ -103,6 +111,7 @@ async function api(path, data) {
 }
 async function load() {
   const data = await api("catalog");
+  emailRecovery = !!data.emailRecovery;
   googleEnabled = !!data.google;
   works = data.works;
   coverSettings = data.front || initialFront;
@@ -110,6 +119,8 @@ async function load() {
     0,
     works.findIndex((w) => w.id === coverSettings.hero),
   );
+  document.querySelector(".logo small").textContent =
+    coverSettings.tagline || "EDITORIAL INDEPENDIENTE";
   user = data.user;
   contact = data.contact;
   toolLinks = data.tools || [];
@@ -214,6 +225,9 @@ async function recover() {
       "<small>Usa tu código de respaldo de un solo uso.</small>" +
       '<form data-path="recover">' +
       input("email", "Correo", "", "email") +
+      (emailRecovery
+        ? '<button type="button" onclick="requestMail(this.form)">Enviar código a mi correo</button>'
+        : "") +
       input("code", "Código de recuperación") +
       input(
         "password",
@@ -293,7 +307,7 @@ function libraryView() {
  <h3>Continuar leyendo</h3>${reading.map((w) => `<a class="row item between" href="${url(w)}#continuar">${esc(w.title)} <small>${item("progress", w.id).split(":")[1]} % →</small></a>`).join("") || "<p>Tu avance aparecerá al leer.</p>"}
  <h3>Guardados · ${saved.length}</h3>${saved.length ? cards(saved) : '<a href="/revista">Explorar la revista →</a>'}
  ${annotationShelf()}<h3>Mis citas</h3>${citations.map((w) => '<a href="' + url(w) + '">' + esc(w.title) + "</a>" + notes(w.id)).join("") || "<p>Selecciona un fragmento al leer y pulsa Guardar cita.</p>"}</section>
- <aside><h3>Avisos · ${unread}</h3><button class="follow" onclick="alerts({notify:${!shelf.notify}})">${shelf.notify ? "Pausar avisos" : "Activar avisos"}</button> ${unread ? '<button class="mark" onclick="alerts({})">Marcar como leídos</button>' : ""}
+ <aside><h3>Avisos · ${unread}</h3>${emailRecovery ? '<button onclick="sendMyAlerts()">Recibir avisos pendientes por correo</button>' : ""}<button class="follow" onclick="alerts({notify:${!shelf.notify}})">${shelf.notify ? "Pausar avisos" : "Activar avisos"}</button> ${unread ? '<button class="mark" onclick="alerts({})">Marcar como leídos</button>' : ""}
  ${shelf.alerts.map((x) => `<a class="notice" href="${works.some((w) => w.id === x.workId) ? "/obra/" + x.workId : "#mesa"}">${x.seen ? "" : "● "}${esc(x.message)}<small>${dateLabel(x)}</small></a>`).join("") || "<p>Aquí verás nuevas publicaciones de los autores que sigues y respuestas aprobadas.</p>"}
  <h3>Siguiendo</h3>${follows.map((w) => '<div class="row voices">' + byline(w) + followButton(w.authorId) + "</div>").join("") || '<a href="#autores">Descubrir autores →</a>'}
  <h3>Cuenta</h3><div class="accountTools">${user.googleLinked ? "Google vinculado ✓" : googleEnabled ? '<button onclick="linkGoogle()">Vincular Google</button>' : ""}${user.googleOnly ? "<small>Gestiona tu acceso desde Google.</small>" : '<button onclick="passwordForm()">Cambiar contraseña</button><button onclick="newBackup()">Nuevo código de respaldo</button>'}<button onclick="importGuest()">Importar lecturas de este navegador</button></div></aside></div></div>`;
@@ -411,7 +425,7 @@ function home(settings = coverSettings, index = featured) {
     .map((g) => `<a href="#catalogo/${encodeURIComponent(g)}">${esc(g)}</a>`)
     .join(
       "",
-    )}</div>${cards(list.slice(0, settings.count))}</section>${settings.magazine && m.length ? '<section class="dark"><div class="row between"><h2>Revista abierta</h2><a href="/revista">Ver revista →</a></div><div class="stories">' + m.slice(0, 4).map(tile).join("") + "</div></section>" : ""}${folioLinks()}${about()}`;
+    )}</div>${cards(list.slice(0, settings.count))}</section>${settings.magazine && m.length ? '<section class="dark"><div class="row between"><h2>Revista abierta</h2><a href="/revista">Ver revista →</a></div><div class="stories">' + m.slice(0, 4).map(tile).join("") + "</div></section>" : ""}${folioLinks()}${about(settings)}`;
 }
 function slide(d) {
   featured = (featured + d + works.length) % works.length;
@@ -1331,13 +1345,23 @@ async function render() {
         access();
       }
       break;
+    case "lanzamiento":
     case "portada":
     case "ventas":
       if (!user) {
         access();
         inner = "Acceso reservado";
-      } else if (r === "portada" ? chief() : user.role !== "READER")
-        inner = r === "portada" ? await frontView() : await salesView(id);
+      } else if (
+        ["portada", "lanzamiento"].includes(r)
+          ? chief()
+          : user.role !== "READER"
+      )
+        inner =
+          r === "lanzamiento"
+            ? await launchView()
+            : r === "portada"
+              ? await frontView()
+              : await salesView(id);
       else inner = "Acceso reservado";
       break;
     case "panel":

@@ -1270,6 +1270,50 @@ test("editorial con PostgreSQL desechable", async (t) => {
       await root.get("/api/ledger?month=2026-13").expect(400);
     },
   );
+
+  await t.test(
+    "Preparación de lanzamiento privada y recuperación por código temporal",
+    async () => {
+      await guest.get("/api/launch").expect(403);
+      await writer.get("/api/launch").expect(403);
+      const status = (await root.get("/api/launch").expect(200)).body;
+      assert.equal(typeof status.demo, "number");
+      assert(!("key" in status));
+      await guest.get("/readyz").expect(200).expect({ ok: true });
+      await post(guest, "email-request", {
+        email: "ausente@example.test",
+      }).expect(503);
+      const u = await db.user.findUnique({ where: { email: user.email } });
+      const { createHash } = await import("node:crypto");
+      const digest = (x) => createHash("sha256").update(x).digest("hex");
+      await db.user.update({
+        where: { id: u.id },
+        data: {
+          resetDigest: digest("temporal"),
+          resetUntil: new Date(Date.now() + 60000),
+        },
+      });
+      await post(guest, "recover", {
+        email: user.email,
+        code: "temporal",
+        password: "NuevaClaveDePrueba2026",
+      }).expect(200);
+      await post(guest, "recover", {
+        email: user.email,
+        code: "temporal",
+        password: "NuevaClaveDePrueba2026",
+      }).expect(400);
+      await db.user.update({
+        where: { id: u.id },
+        data: { resetDigest: digest("vencido"), resetUntil: new Date(0) },
+      });
+      await post(guest, "recover", {
+        email: user.email,
+        code: "vencido",
+        password: "NuevaClaveDePrueba2026",
+      }).expect(400);
+    },
+  );
   await t.test("Cierre y revocación de sesiones", async () => {
     const author = await db.user.findUnique({ where: { email: user.email } });
     await post(root, "reset/" + author.id, {}).expect(200);
