@@ -31,7 +31,10 @@ self.addEventListener("fetch", (e) => {
     /^\/(?:$|revista$|catalogo$|obra\/|autor\/)/.test(u.pathname)
   ) {
     e.respondWith(
-      fetch(r).catch(() =>
+      fetch(r, { cache: "no-store" }).then((response) => {
+        if (response.status >= 500) throw Error("Servicio no disponible");
+        return response;
+      }).catch(() =>
         caches.open(version).then((c) => c.match("/offline.html")),
       ),
     );

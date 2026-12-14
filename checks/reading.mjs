@@ -51,8 +51,13 @@ try {
   await click("Guardar sin conexión");
   await click("Ver mis copias");
   await page.locator("#offlineList section a").first().waitFor();
+  assert(await page.evaluate(() => !!navigator.serviceWorker.controller));
+  assert(await page.evaluate(() => caches.match("/offline.html").then(Boolean)));
+  assert.match(await page.locator("#offlineList section a").first().getAttribute("href"), /demo6$/);
+  process.kill(Number(process.env.BROWSER_SERVER_PID), "SIGTERM");
   await context.setOffline(true);
   await open("/obra/demo6");
+  console.log("Documento sin red", await page.title(), await page.locator("body").innerText().then(s=>s.slice(0,180)));
   assert.match(await page.textContent("#offlineList article"), /municipalidad/);
   assert.deepEqual(errors,[]);
   console.log("Subrayado privado persistente y lectura sin red verificados");

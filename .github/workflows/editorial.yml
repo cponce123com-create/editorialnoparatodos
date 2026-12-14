@@ -47,6 +47,26 @@ jobs:
           export SUPERADMIN_PASSWORD="$(openssl rand -hex 24)"
           node server.js &
           server=$!
+          export BROWSER_SERVER_PID="$server"
           trap 'kill "$server" || true' EXIT
           curl --fail --retry 15 --retry-delay 1 --retry-connrefused http://localhost:3000/healthz
           node "$RUNNER_TEMP/browser/reading.mjs"
+      - name: Comprobar la versión pública en Render
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          site=https://editorialnoparatodos.onrender.com
+          for attempt in {1..18}; do
+            if curl -fsS --max-time 20 "$site/folios.js?rev=$GITHUB_SHA-$attempt" -o /tmp/folios.js && cmp -s public/folios.js /tmp/folios.js; then
+              break
+            fi
+            sleep 10
+          done
+          cmp public/folios.js /tmp/folios.js
+          for file in sw.js offline.html manifest.webmanifest; do
+            curl -fsS --retry 3 "$site/$file?rev=$GITHUB_SHA" -o "/tmp/$file"
+            cmp "public/$file" "/tmp/$file"
+          done
+          curl -fsS --retry 3 "$site/healthz" | jq -e '.ok == true'
+          curl -fsS --retry 3 "$site/api/folios" | jq -e 'type == "array"'
+          curl -fsS --retry 3 "$site/revista" -o /tmp/revista.html
+          grep -q '/folios.js' /tmp/revista.html
