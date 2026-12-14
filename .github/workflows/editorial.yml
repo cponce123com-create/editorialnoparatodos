@@ -1,5 +1,8 @@
 name: Validar editorial
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
 permissions:
   contents: read
 jobs:
@@ -30,3 +33,20 @@ jobs:
       - run: npx prisma migrate deploy
       - run: npm test
       - run: npm audit --omit=dev --audit-level=high
+      - name: Lectura y revisión editorial en Chrome
+        env:
+          DATABASE_URL: postgresql://postgres:temporal@localhost:5432/postgres?schema=browser
+          DIRECT_URL: postgresql://postgres:temporal@localhost:5432/postgres?schema=browser
+          SUPERADMIN_EMAIL: editorial@example.test
+          WHATSAPP_NUMBER: "51999999999"
+          SEED_DEMO: "true"
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts --no-audit playwright-core@1.55.0
+          cp checks/reading.mjs "$RUNNER_TEMP/browser/reading.mjs"
+          npx prisma migrate deploy
+          export SUPERADMIN_PASSWORD="$(openssl rand -hex 24)"
+          node server.js &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          curl --fail --retry 15 --retry-delay 1 --retry-connrefused http://localhost:3000/healthz
+          node "$RUNNER_TEMP/browser/reading.mjs"

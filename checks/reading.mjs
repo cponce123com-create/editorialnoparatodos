@@ -1,0 +1,61 @@
+// Executed only against an isolated database by the CI job.
+import assert from "node:assert/strict";
+import { chromium } from "playwright-core";
+
+const browser = await chromium.launch({channel:"chrome", headless:true});
+try {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", err => errors.push(err.message));
+  page.setDefaultTimeout(15000);
+  const open = path => page.goto("http://localhost:3000" + path);
+  const click = name => page.getByText(name, {exact:true}).first().click();
+  await open("/revista");
+  await page.locator(".entry").first().waitFor();
+  await page.click(".actions button.pill");
+  await page.fill("[name=email]",process.env.SUPERADMIN_EMAIL);
+  await page.fill("[name=password]",process.env.SUPERADMIN_PASSWORD);
+  await page.click("dialog form button");
+  await page.click('a[href="#columna"]');
+  await page.fill(".headline","Crónica de la costa");
+  await page.fill('[name=genre]',"Ciudad");
+  await page.fill(".subtitle","Los caminos de vuelta");
+  await page.fill(".tiptap","El regreso al puerto.");
+  await click("Edición, historial y publicación por entregas");
+  await click("Notas editoriales");
+  await page.fill("#excerpt","regreso al puerto");
+  await page.fill("#noteText","Nota para revisar");
+  await click("Añadir observación");
+  await click("Resolver");
+  await page.locator(".annotation").getByText(/Resuelta/).waitFor();
+  console.log("Observación editorial resuelta");
+  await page.keyboard.press("Escape");
+  await open("/obra/demo6");
+  await page.locator(".essay .prose").waitFor();
+  await page.evaluate(() => {
+    const range = document.createRange();
+    const node = document.createTreeWalker(document.querySelector(".prose"),4).nextNode();
+    range.setStart(node,0);
+    range.setEnd(node,Math.min(23,node.length));
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+  });
+  await click("Subrayar y anotar");
+  await page.fill('dialog [name=note]',"Mi propia nota");
+  await click("Guardar subrayado");
+  await page.locator(".privateMark").first().waitFor();
+  await page.reload();
+  await page.locator(".privateMark").first().waitFor();
+  assert.equal(await page.locator(".privateMark").first().getAttribute("title"),"Mi propia nota");
+  await click("Guardar sin conexión");
+  await click("Ver mis copias");
+  await page.locator("#offlineList section a").first().waitFor();
+  await context.setOffline(true);
+  await open("/obra/demo6");
+  assert.match(await page.textContent("#offlineList article"), /municipalidad/);
+  assert.deepEqual(errors,[]);
+  console.log("Subrayado privado persistente y lectura sin red verificados");
+} finally {
+  await browser.close();
+}
