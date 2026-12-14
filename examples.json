@@ -1,0 +1,112 @@
+[
+  {
+    "name": "Elena Ríos",
+    "bio": "Nació en la sierra de Áncash. Escribe sobre pueblos, memoria y migración.",
+    "title": "Donde acaba el río",
+    "cover": "/0.webp",
+    "kind": "Libro",
+    "genre": "Novela",
+    "cents": 1990,
+    "summary": "Tras veinte años, Emilia vuelve al pueblo que el río está a punto de borrar. En la casa de su madre la espera una carta sin abrir.",
+    "content": "Mi madre marcaba la altura del río en la pared de la cocina. Al lado de cada raya ponía una fecha y el nombre de algo que habíamos perdido.\n---\nBajé del último bus con una maleta azul. El chofer me preguntó si estaba segura. Desde la curva solo se veía la punta del campanario.\n---\nLa carta olía a humo. Reconocí mi letra antes de reconocer mi nombre."
+  },
+  {
+    "name": "Clara Paz",
+    "bio": "Poeta y botánica de Lima. Combina diarios de campo y verso libre.",
+    "title": "Herbario nocturno",
+    "cover": "/1.webp",
+    "kind": "Libro",
+    "genre": "Poesía",
+    "cents": 0,
+    "summary": "Un jardín que despierta de noche. Poemas sobre las cosas que crecen cuando nadie las mira.",
+    "content": "En el patio del hospital mi abuela me enseñó a reconocer las plantas por el envés.\n---\nLa noche abre sus hojas una a una. Una polilla ensaya la caligrafía del verano.\n---\nBajo la lengua guardo una semilla. Si vuelves, la llamaremos casa."
+  },
+  {
+    "name": "Inés Vega",
+    "bio": "Narradora de Arequipa. Explora lo extraño en la vida doméstica.",
+    "title": "La otra casa",
+    "cover": "/2.webp",
+    "kind": "Libro",
+    "genre": "Cuentos",
+    "cents": 1200,
+    "summary": "Seis relatos sobre familias que comparten una pared y secretos que la atraviesan.",
+    "content": "Toda casa tiene una hermana idéntica en algún lugar del mundo.\n---\nMi vecina empezó a tocar el piano el mismo martes que enterramos el nuestro.\n---\nDetrás del espejo había otra cocina, y en ella hervía el agua."
+  },
+  {
+    "name": "Daniel Soto",
+    "bio": "Cronista de Tarapoto y autor de relatos de misterio.",
+    "title": "Bosque adentro",
+    "cover": "/3.webp",
+    "kind": "Libro",
+    "genre": "Suspenso",
+    "cents": 1600,
+    "summary": "Un guardabosques sigue unas huellas que aparecen cada madrugada frente a su puerta.",
+    "content": "Durante los primeros meses aprendí a distinguir el ruido de las ramas del de los huesos.\n---\nLa radio se encendió sola a las cinco. Una voz infantil leía mis coordenadas.\n---\nPuse el pie junto a la marca del barro. Coincidían hasta en el clavo que faltaba."
+  },
+  {
+    "name": "Alma Ruiz",
+    "bio": "Poeta y traductora de Cusco. Investiga el vínculo entre lenguaje y cuerpo.",
+    "title": "La forma del aire",
+    "cover": "/4.webp",
+    "kind": "Libro",
+    "genre": "Poesía",
+    "cents": 0,
+    "summary": "Una colección de poemas sobre el cuerpo, la distancia y la memoria de los objetos.",
+    "content": "Una camisa blanca tendida en el balcón fue mi primera lección de anatomía.\n---\nEl viento se prueba tu ropa. Por un instante tiene hombros.\n---\nDoblo el verano en cuatro y lo guardo en el cajón de los cubiertos."
+  },
+  {
+    "name": "Bruno León",
+    "bio": "Creció en Paita. Sus novelas recorren el litoral peruano.",
+    "title": "Sal de mar",
+    "cover": "/5.webp",
+    "kind": "Libro",
+    "genre": "Novela",
+    "cents": 1400,
+    "summary": "Dos hermanos, un bote amarillo y una promesa que los lleva de vuelta a la costa norte.",
+    "content": "El mar nos devolvía todo. Hasta las cosas que habíamos perdido en tierra.\n---\nMi hermano llegó al muelle con los remos al hombro y una sandía entre las manos.\n---\nAl caer la tarde, vimos el primer pelícano en tres semanas."
+  },
+  {
+    "name": "Rosa Medina",
+    "bio": "Colaborador de Revista abierta",
+    "title": "Una banca también es una biblioteca",
+    "kind": "Opinión",
+    "genre": "Opinión",
+    "cover": "/revista0.jpg",
+    "summary": "La municipalidad pintó las bancas de mi barrio un lunes. El martes, cuando se secaron, se sentó un señor con el diario y apareció la primera sala de lectura del distrito.",
+    "content": "La municipalidad pintó las bancas de mi barrio un lunes. El martes, cuando se secaron, se sentó un señor con el diario y apareció la primera sala de lectura del distrito.\n\nLo digo porque en la última reunión vecinal llevamos una lista de requisitos para abrir una biblioteca. Un local, estantes, computadoras, vigilancia. Todo necesario. Pero al salir, bajo el único ficus que queda en la plaza, dos niñas leían juntas una historieta. Una sostenía las hojas mientras la otra hacía las voces.\n\nA veces medimos el acceso a la lectura contando ejemplares y olvidamos contar los lugares donde uno puede quedarse media hora sin que le pidan comprar algo. En verano esos lugares se cuentan también por metros de sombra.\n\nQuiero la biblioteca con sus estantes y su personal pagado. Mientras llega, propongo una tarea para el próximo domingo. Salgamos con un libro a las tres de la tarde y tratemos de leer diez páginas en la plaza. Anotemos dónde lo conseguimos.\n\nEse mapa de sombra, asientos y silencios debería acompañar el presupuesto del próximo año.",
+    "cents": 0
+  },
+  {
+    "name": "Mateo Solís",
+    "bio": "Colaborador de Revista abierta",
+    "title": "Que circule la palabra",
+    "kind": "Panfleto",
+    "genre": "Panfleto",
+    "cover": "/revista1.jpg",
+    "summary": "Imprime esta hoja. Dóblala por la mitad. En el espacio que queda al dorso escribe el nombre de un libro que te hubiera gustado encontrar antes.",
+    "content": "Imprime esta hoja. Dóblala por la mitad. En el espacio que queda al dorso escribe el nombre de un libro que te hubiera gustado encontrar antes.\n\nLleva el libro a la próxima reunión de tu barrio. Pide una mesa prestada. Pon un cartel que diga «Puedes llevarte uno aunque no hayas traído ninguno».\n\nNo apuntes documentos de identidad. Apunta las historias que te cuenten. Si alguien pregunta cuándo toca devolverlo, dile que lo pase a otra persona cuando termine.\n\nDeja una silla junto a la mesa para quien todavía no sabe leer. Siéntate en la otra. Empieza en voz alta.\n\nUna mesa, dos sillas, un sábado. Ahí empieza nuestra feria.",
+    "cents": 0
+  },
+  {
+    "name": "Rosa Medina",
+    "bio": "Colaborador de Revista abierta",
+    "title": "El último asiento de la ventana",
+    "kind": "Opinión",
+    "genre": "Opinión",
+    "cover": "/revista2.jpg",
+    "summary": "En la ruta que bordeaba la costa, los pasajeros de la derecha tenían mar y los de la izquierda, pared. Al salir de casa calculaba en qué paradero se bajaría alguien para poder cambiarme.",
+    "content": "En la ruta que bordeaba la costa, los pasajeros de la derecha tenían mar y los de la izquierda, pared. Al salir de casa calculaba en qué paradero se bajaría alguien para poder cambiarme.\n\nAhora que el bus va por el túnel llego once minutos antes. Lo sé porque la empresa lo anuncia en letras enormes junto al chofer. Once minutos por viaje, veintidós por día. Me pregunto dónde se cobran.\n\nAntes veía a las chicas entrenar remo. Aprendí qué mes trae la neblina más baja y a qué altura de la curva se detenían los pelícanos. Conocía esa franja de ciudad sin haber puesto un pie en ella.\n\nHay días en que agradezco los once minutos. Otros, cuando el bus entra al túnel, todos los que vamos a la derecha vemos nuestro propio reflejo en el vidrio.\n\nMe gustaría que al discutir las rutas de la ciudad alguien llevara también una foto tomada desde la ventana.",
+    "cents": 0
+  },
+  {
+    "name": "Mateo Solís",
+    "bio": "Colaborador de Revista abierta",
+    "title": "Abramos los estantes",
+    "kind": "Panfleto",
+    "genre": "Panfleto",
+    "cover": "/revista3.jpg",
+    "summary": "A quienes tienen la llave del armario de libros del colegio les pedimos una cosa sencilla. Abran el armario.",
+    "content": "A quienes tienen la llave del armario de libros del colegio les pedimos una cosa sencilla. Abran el armario.\n\nQue cada aula elija una semana para cuidar la colección. Que las manos pequeñas alcancen los álbumes. Que las páginas rotas se reparen en una mesa a la vista de todos.\n\nPregunten a los estudiantes qué falta. Peguen sus respuestas en la puerta y reserven para ellas la próxima compra.\n\nAl terminar el año, junto al inventario de los libros perdidos, publiquen el de los libros que nadie pudo tocar.\n\nUn libro gastado puede ser la mejor noticia de la escuela.",
+    "cents": 0
+  }
+]

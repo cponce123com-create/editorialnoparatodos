@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: editorialnoparatodos
+    runtime: node
+    plan: free
+    branch: main
+    buildCommand: npm ci --omit=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: SUPERADMIN_EMAIL
+        sync: false
+      - key: SUPERADMIN_PASSWORD
+        sync: false
+      - key: CLOUDINARY_URL
+        sync: false
+      - key: WHATSAPP_NUMBER
+        sync: false
+      - key: SEED_DEMO
+        value: "false"

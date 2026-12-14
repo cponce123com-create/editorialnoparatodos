@@ -1,0 +1,60 @@
+import { JSDOM } from "jsdom";
+import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+import test from "node:test";
+const example = JSON.parse(readFileSync("examples.json"));
+const works = example.map((x, i) => ({
+  ...x,
+  id: "demo" + i,
+  author: { name: x.name, id: "u" + i, bio: x.bio },
+  authorId: "u" + i,
+  count: 0,
+}));
+async function view(path) {
+  const { window: w } = new JSDOM(readFileSync("template.html", "utf8"), {
+    url: "https://example.test" + path,
+    runScripts: "outside-only",
+  });
+  w.HTMLCanvasElement.prototype.getContext = () => ({});
+  w.fetch = async (url) => ({
+    ok: true,
+    json: async () =>
+      url.includes("/read/")
+        ? works.find((x) => x.id === url.split("/").pop())
+        : { works },
+  });
+  await w.eval(readFileSync("public/app.js", "utf8"));
+  return w;
+}
+test("Inicio, giro lateral y contraportada", async () => {
+  let w = await view("/");
+  assert.equal(w.document.querySelectorAll(".card").length, 6);
+  assert.equal(w.document.querySelectorAll(".story").length, 4);
+  for (let n of [90, 180]) {
+    w.rotate(n);
+    assert.match(
+      w.document.querySelector(".book").style.transform,
+      new RegExp(n + "deg"),
+    );
+  }
+  w.close();
+});
+test("Columna gratuita con enlaces propios", async () => {
+  let w = await view("/obra/demo6");
+  assert(
+    w.document.querySelector(".prose").textContent.includes(works[6].content),
+  );
+  assert(w.document.querySelector("a[download]"));
+  assert.equal(w.document.querySelectorAll(".share a").length, 2);
+  w.close();
+});
+test("La muestra comercial no tiene descarga", async () => {
+  let w = await view("/obra/demo0#leer");
+  assert(!w.document.querySelector("a[download]"));
+  assert(
+    w.document
+      .querySelector(".prose")
+      .textContent.includes(works[0].content.split("\n")[0]),
+  );
+  w.close();
+});

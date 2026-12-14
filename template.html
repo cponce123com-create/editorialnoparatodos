@@ -1,0 +1,526 @@
+<!doctype html>
+<html lang="es">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  /><title>No Para Todos — Editorial independiente</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: #201e1b;
+      background: #fbf9f3;
+      font:
+        15px Arial,
+        sans-serif;
+      --r: #b62b20;
+    }
+    button,
+    a,
+    input,
+    select {
+      font: inherit;
+      color: inherit;
+    }
+    button,
+    a {
+      cursor: pointer;
+      text-decoration: none;
+      background: none;
+      border: 0;
+      padding: 0;
+    }
+    button:hover,
+    a:hover,
+    .red,
+    nav .on {
+      color: var(--r);
+    }
+    header,
+    nav,
+    .row,
+    footer,
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+    }
+    header,
+    footer {
+      padding: 21px 6%;
+      justify-content: space-between;
+    }
+    header {
+      border-bottom: 1px solid #24221c24;
+      font-size: 14px;
+    }
+    nav {
+      gap: 2.4vw;
+    }
+    nav .on {
+      border-bottom: 2px solid;
+      padding: 10px 0;
+    }
+    .logo {
+      font: bold 25px/0.95 Georgia;
+      letter-spacing: -1.6px;
+    }
+    .logo small {
+      display: block;
+      font: 9px Arial;
+      letter-spacing: 2.3px;
+      margin-top: 6px;
+    }
+    .btn,
+    .pill,
+    input,
+    select {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 14px 21px;
+      border: 1px solid #28251e;
+      border-radius: 40px;
+      font: bold 14px Arial;
+    }
+    .btn {
+      background: var(--r);
+      border-color: transparent;
+      color: white;
+    }
+    .btn:hover {
+      background: #8d2118;
+      color: white;
+    }
+    .pill:hover {
+      border-color: var(--r);
+    }
+    header .pill {
+      padding: 10px 18px;
+    }
+    svg {
+      width: 21px;
+      height: 21px;
+      vertical-align: middle;
+    }
+    .hero {
+      background: #eee6d7;
+      position: relative;
+      isolation: isolate;
+      overflow: hidden;
+      display: grid;
+      grid-template-columns: 51% 49%;
+      align-items: center;
+      padding: 0 7%;
+      min-height: clamp(510px, 41vw, 650px);
+    }
+    canvas {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      inset: 0;
+      z-index: -1;
+    }
+    .copy {
+      padding: 54px 0;
+    }
+    .label {
+      font: bold 11px Arial;
+      letter-spacing: 2px;
+      color: var(--r);
+      text-transform: uppercase;
+    }
+    .label:before {
+      content: "";
+      display: inline-block;
+      width: 35px;
+      border-top: 2px solid;
+      vertical-align: middle;
+      margin-right: 12px;
+    }
+    h1,
+    h2,
+    h3 {
+      font: normal 58px/1 Georgia;
+      margin: 20px 0;
+      letter-spacing: -0.045em;
+    }
+    .hero h1 {
+      font-size: clamp(64px, 6.3vw, 106px);
+      max-width: 7em;
+    }
+    .author {
+      font: italic 23px Georgia;
+    }
+    p {
+      color: #59554d;
+      line-height: 1.6;
+      max-width: 460px;
+      font-size: 16px;
+      margin: 19px 0 26px;
+    }
+    .row {
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+    .circle {
+      width: 39px;
+      height: 39px;
+      border: 1px solid #928f85;
+      border-radius: 50%;
+      font-size: 21px;
+    }
+    .controls {
+      margin-top: 40px;
+      gap: 14px;
+      font-size: 13px;
+    }
+    .line {
+      width: 94px;
+      height: 2px;
+      background: #cec6b9;
+    }
+    .line div {
+      background: var(--r);
+      height: 100%;
+    }
+    .stage {
+      display: grid;
+      justify-items: center;
+      perspective: 1500px;
+      gap: 30px;
+      padding: 44px 0 28px;
+      touch-action: pan-y;
+    }
+    .book {
+      position: relative;
+      width: clamp(218px, 19vw, 310px);
+      aspect-ratio: 2/3;
+      transform-style: preserve-3d;
+      transform: rotateY(-24deg) rotateX(3deg) rotateZ(3deg);
+      transition: transform 0.45s;
+      cursor: grab;
+      user-select: none;
+    }
+    .book > * {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    .book img {
+      box-shadow: 12px 19px 23px #22190f55;
+      pointer-events: none;
+    }
+    .spine {
+      width: 34px;
+      background: linear-gradient(90deg, #151411, #413c35, #191816);
+      color: white;
+      transform-origin: left;
+      transform: rotateY(-90deg);
+      writing-mode: vertical-rl;
+      display: grid;
+      place-items: center;
+      font: 18px Georgia;
+      letter-spacing: 1px;
+    }
+    .edge {
+      background: linear-gradient(
+        90deg,
+        #0004,
+        transparent 3%,
+        #0002 4%,
+        #fff2 5%,
+        transparent 7%
+      );
+    }
+    .rotate {
+      background: #fffaf0ef;
+      border-radius: 30px;
+      padding: 9px 15px;
+      font-size: 13px;
+    }
+    .wrap {
+      padding: 46px 7% 65px;
+      min-height: 52vh;
+    }
+    .between {
+      justify-content: space-between;
+    }
+    h2 {
+      font-size: clamp(34px, 3.4vw, 56px);
+      margin: 0;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 30px 2.6vw;
+      margin-top: 32px;
+    }
+    .card img {
+      width: 100%;
+      aspect-ratio: 2/3;
+      box-shadow: 3px 7px 10px #23190729;
+      transition: 0.25s;
+    }
+    .card:hover img {
+      transform: translateY(-7px);
+    }
+    h3 {
+      font-size: 23px;
+      margin: 16px 0 7px;
+      letter-spacing: -0.03em;
+    }
+    .muted,
+    small {
+      color: #706c63;
+    }
+    .section {
+      padding: 45px 7%;
+      background: #eee8dc;
+    }
+    .split {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5vw;
+      align-items: center;
+    }
+    footer {
+      background: #201f1b;
+      color: white;
+      flex-wrap: wrap;
+      padding-block: 40px;
+    }
+    input,
+    select {
+      background: transparent;
+      max-width: 100%;
+    }
+    .item {
+      padding: 22px 0;
+      border-bottom: 1px solid #ccc4b7;
+    }
+    .item img {
+      width: 55px;
+    }
+    .item strong {
+      flex: 1;
+    }
+    .stars button {
+      font-size: 27px;
+      color: var(--r);
+    }
+    dialog {
+      background: #fbf9f3;
+      color: inherit;
+      border: 0;
+      border-radius: 12px;
+      width: min(530px, 94vw);
+      padding: 33px;
+    }
+    dialog::backdrop {
+      background: #15141399;
+    }
+    .read {
+      max-width: 760px;
+      margin: auto;
+      padding: 6vw 6%;
+    }
+    .read p {
+      font: inherit;
+      line-height: 1.8;
+      color: inherit;
+      max-width: none;
+    }
+    .read p:first-letter {
+      font-size: 2em;
+    }
+    .night {
+      background: #282621;
+      color: #f5ecda;
+    }
+    .sepia {
+      background: #f1e2c6;
+    }
+    .mobile {
+      display: none;
+    }
+    .portrait {
+      border-radius: 50%;
+      width: 82px !important;
+    }
+    .stats {
+      display: flex;
+      gap: 20px;
+      flex-wrap: wrap;
+      margin: 30px 0;
+    }
+    .stats div {
+      background: #efe8dc;
+      padding: 24px;
+      flex: 1;
+      min-width: 130px;
+    }
+    .stats b {
+      display: block;
+      font: 36px Georgia;
+      margin-top: 10px;
+    }
+    @media (max-width: 950px) {
+      nav {
+        display: none;
+      }
+      .mobile {
+        display: block;
+      }
+      .grid {
+        grid-template-columns: repeat(3, 1fr);
+      }
+      .hero {
+        padding: 0 5%;
+      }
+      .actions {
+        gap: 13px;
+      }
+      .hero h1 {
+        font-size: 60px;
+      }
+    }
+    @media (max-width: 680px) {
+      .hero,
+      .split {
+        grid-template-columns: 1fr;
+      }
+      .hero {
+        padding: 0 6%;
+      }
+      .hero h1 {
+        font-size: 53px;
+        margin: 14px 0;
+      }
+      .copy {
+        padding: 32px 0 0;
+      }
+      .hero p {
+        font-size: 15px;
+        margin: 12px 0 17px;
+      }
+      .controls {
+        position: absolute;
+        bottom: 20px;
+        left: 6%;
+        margin: 0;
+      }
+      .hero .stage {
+        padding: 28px 0 75px;
+        gap: 19px;
+      }
+      .book {
+        width: 155px;
+      }
+      .spine {
+        width: 22px;
+        font-size: 14px;
+      }
+      canvas {
+        height: 55%;
+        top: auto;
+      }
+      .grid {
+        grid-template-columns: 1fr 1fr;
+        column-gap: 22px;
+      }
+      .logo {
+        font-size: 20px;
+      }
+      .logo small {
+        font-size: 7px;
+      }
+      .actions .pill {
+        font-size: 12px;
+        padding: 8px 10px;
+      }
+      .actions a:nth-child(2) {
+        display: none;
+      }
+      .btn,
+      .pill {
+        padding: 13px;
+        font-size: 13px;
+      }
+      .wrap {
+        padding: 30px 6%;
+      }
+      h1 {
+        font-size: 43px;
+      }
+      .row {
+        gap: 10px;
+      }
+      .item {
+        font-size: 14px;
+      }
+      .controls {
+        background: #faf6ebed;
+        padding: 4px 10px;
+        border-radius: 40px;
+      }
+      .section {
+        padding: 32px 6%;
+      }
+      .stage {
+        padding: 20px 0;
+      }
+      .author {
+        font-size: 20px;
+      }
+    }</style
+  ><link rel="stylesheet" href="/extra.css" />
+  <header>
+    <a class="logo" href="#inicio"
+      >NO PARA TODOS<span class="red">.</span
+      ><small>EDITORIAL INDEPENDIENTE</small></a
+    >
+    <nav></nav>
+    <div class="actions">
+      <a href="#buscar" aria-label="Buscar"
+        ><svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+        >
+          <circle cx="10" cy="10" r="7.5" />
+          <path d="M16 16L22 22" /></svg></a
+      ><a href="#guardados" aria-label="Guardados"
+        ><svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+        >
+          <path d="M5 3H19V22L12 17L5 22Z" /></svg></a
+      ><button class="pill" onclick="access()">Acceder ↗</button
+      ><button
+        class="mobile"
+        onclick="popup(nav.innerHTML + '<br><a href=#guardados>Guardados</a>')"
+        aria-label="Menú"
+      >
+        ☰
+      </button>
+    </div>
+  </header>
+  <main><section class="wrap">Cargando la editorial…</section></main>
+  <footer>
+    <a href="#inicio" class="logo">NO PARA TODOS<span class="red">.</span></a
+    ><a href="#editorial">La editorial</a
+    ><a href="#publicar">Publica con nosotros</a
+    ><a href="#herramientas">Escribiendo · Lee.pe</a
+    ><button onclick="access()">Panel editorial ↗</button>
+  </footer>
+  <dialog></dialog>
+  <script src="/app.js"></script>
+</html>

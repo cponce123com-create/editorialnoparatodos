@@ -1,0 +1,81 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  SUPERADMIN
+  ADMIN
+}
+
+enum State {
+  DRAFT
+  REVIEW
+  PUBLISHED
+  HIDDEN
+}
+
+model User {
+  id       String    @id @default(cuid())
+  email    String    @unique
+  password String
+  name     String
+  bio      String    @default("")
+  photo    String    @default("")
+  role     Role      @default(ADMIN)
+  sessions Session[]
+  works    Work[]
+}
+
+model Session {
+  hash    String   @id
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId  String
+  expires DateTime
+}
+
+model Work {
+  id       String   @id @default(cuid())
+  title    String
+  kind     String
+  genre    String
+  summary  String
+  cover    String
+  content  String
+  cents    Int
+  state    State    @default(DRAFT)
+  score    Float?
+  featured Boolean  @default(false)
+  author   User     @relation(fields: [authorId], references: [id])
+  authorId String
+  created  DateTime @default(now())
+  updated  DateTime @updatedAt
+  ratings  Rating[]
+  orders   Order[]
+
+  @@index([state, created])
+  @@index([authorId])
+}
+
+model Rating {
+  work    Work   @relation(fields: [workId], references: [id])
+  workId  String
+  visitor String
+  stars   Int
+
+  @@id([workId, visitor])
+}
+
+model Order {
+  id      String   @id @default(cuid())
+  work    Work     @relation(fields: [workId], references: [id])
+  workId  String
+  cents   Int
+  status  String   @default("Iniciado")
+  created DateTime @default(now())
+}

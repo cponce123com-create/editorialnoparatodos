@@ -1,0 +1,374 @@
+html {
+  scroll-behavior: smooth;
+}
+.book {
+  transform-origin: 50% 50% -15px;
+  touch-action: pan-y;
+  --d: 30px;
+}
+.book img {
+  box-shadow: none;
+  backface-visibility: hidden;
+}
+.spine,
+.pages {
+  width: var(--d);
+  transform: rotateY(90deg);
+  transform-origin: left;
+  backface-visibility: hidden;
+}
+.pages {
+  left: 100%;
+  background: repeating-linear-gradient(90deg, #fff6dd 0 1px, #d7cbb2 1px 2px);
+  backface-visibility: visible;
+}
+.back {
+  transform: translateZ(-30px) rotateY(180deg);
+  background: #2b2822;
+  color: #f6ebd5;
+  padding: 13% 9%;
+  font: italic clamp(13px, 1.25vw, 21px)/1.4 Georgia;
+  backface-visibility: hidden;
+  border: 1px solid #111;
+}
+.back b {
+  display: block;
+  font: 10px Arial;
+  margin-top: 18px;
+}
+.edge {
+  backface-visibility: hidden;
+}
+.stage {
+  position: relative;
+  perspective: 1200px;
+}
+.stage:before {
+  content: "";
+  position: absolute;
+  bottom: 93px;
+  width: 52%;
+  height: 17px;
+  border-radius: 50%;
+  background: #20140480;
+  filter: blur(10px);
+}
+.rotate {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.rotate button {
+  font-size: 17px;
+}
+.rotate input {
+  width: 104px;
+  accent-color: var(--r);
+  padding: 0;
+}
+.hero {
+  background: radial-gradient(ellipse at 75% 35%, #fffbeb, #eee6d7 60%);
+}
+.hero canvas {
+  mix-blend-mode: multiply;
+}
+.hero h1 {
+  letter-spacing: -0.06em;
+}
+.copy,
+.stage,
+.wrap,
+.read,
+.section {
+  animation: appear 0.55s ease both;
+}
+.stage {
+  animation-name: stagein;
+}
+.btn,
+.pill,
+.circle,
+.story img,
+.card img {
+  transition: all 0.35s;
+}
+.btn:hover,
+.pill:hover,
+.circle:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 6px 15px #33221725;
+}
+.card:hover img {
+  transform: translateY(-10px) rotate(-3deg);
+}
+.story:hover img {
+  transform: scale(1.06);
+}
+.story figure {
+  margin: 0 0 20px;
+  overflow: hidden;
+}
+.story img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1.55;
+  object-fit: cover;
+}
+.stories {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 25px;
+  margin-top: 32px;
+}
+.stories h3 {
+  font-size: 30px;
+}
+.dark {
+  background: #22241f;
+  color: #fff8e9;
+  padding: 60px 7%;
+}
+.dark .label,
+.dark .red {
+  color: #ff9c76;
+}
+.dark .muted {
+  color: #d6cabb;
+}
+.dark a:hover {
+  color: #ffae90;
+}
+.rail {
+  background: #aa281e;
+  color: white;
+  overflow: hidden;
+  display: flex;
+  padding: 15px 0;
+  font: italic 20px Georgia;
+}
+.rail span {
+  white-space: nowrap;
+  animation: run 36s linear infinite;
+}
+.rail:hover span {
+  animation-play-state: paused;
+}
+.rail a:hover {
+  color: #ffe0be;
+}
+.article {
+  max-width: 870px;
+  padding: 50px 6%;
+  margin: auto;
+}
+.article img {
+  width: 100%;
+  max-height: 395px;
+  object-fit: cover;
+}
+.article p {
+  max-width: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1.7;
+}
+.article h1 {
+  font-size: clamp(44px, 5vw, 78px);
+}
+.article .row {
+  font: 15px Arial;
+  margin: 20px 0;
+}
+.share {
+  margin-top: 22px;
+}
+.share .pill {
+  font-size: 13px;
+  padding: 10px 15px;
+  border-color: currentColor;
+}
+.reveal {
+  animation: appear 0.7s both;
+  animation-timeline: view();
+  animation-range: entry 0% entry 23%;
+}
+.article .body p:first-child:first-letter {
+  font-size: 3.6em;
+  float: left;
+  margin: 0 0.1em 0 0;
+  line-height: 1;
+  color: var(--r);
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(17px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes stagein {
+  from {
+    opacity: 0;
+    transform: translateX(30px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes run {
+  to {
+    transform: translateX(-100%);
+  }
+}
+@media (max-width: 1120px) {
+  nav {
+    display: none;
+  }
+  .mobile {
+    display: block;
+  }
+  .stories {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 680px) {
+  .stage:before {
+    bottom: 130px;
+  }
+  .stories {
+    grid-template-columns: 1fr;
+  }
+  .hero .stage {
+    padding-bottom: 88px;
+  }
+  .spine {
+    width: 30px;
+  }
+  .dark {
+    padding: 40px 6%;
+  }
+  .article {
+    padding: 29px 6%;
+  }
+  .hero .copy {
+    padding-bottom: 6px;
+  }
+  .rotate {
+    padding: 6px 12px;
+  }
+  .share {
+    gap: 8px;
+  }
+  .hero .controls {
+    bottom: 15px;
+  }
+  .back {
+    font-size: 13px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+.spine {
+  transform: translateZ(-30px) rotateY(-90deg);
+}
+.pages {
+  backface-visibility: hidden;
+}
+.book {
+  transform-style: preserve-3d;
+}
+.rotate {
+  box-shadow: 0 3px 12px #24160018;
+}
+.hero .stage:before {
+  width: 39%;
+}
+form {
+  display: grid;
+  gap: 15px;
+  max-width: 750px;
+  margin: 25px 0;
+}
+label {
+  display: grid;
+  gap: 6px;
+}
+textarea,
+form input,
+form select {
+  width: 100%;
+  font: 16px Arial;
+  padding: 12px;
+  border: 1px solid #999;
+  border-radius: 6px;
+  background: white;
+}
+textarea {
+  min-height: 130px;
+}
+form button {
+  justify-self: start;
+}
+.read {
+  overflow-wrap: anywhere;
+}
+.read .prose {
+  white-space: pre-wrap;
+  line-height: 1.7;
+}
+.portrait {
+  height: 82px;
+  object-fit: cover;
+}
+.card img,
+.story img {
+  object-fit: cover;
+}
+.wrap,
+.section {
+  overflow-wrap: anywhere;
+}
+.card,
+.story,
+.split > * {
+  min-width: 0;
+}
+.book img {
+  object-fit: fill;
+  background: #eee;
+}
+.back {
+  overflow: hidden;
+}
+.item strong {
+  min-width: 110px;
+}
+.night .pill {
+  border-color: white;
+}
+.read .row {
+  font: 15px Arial;
+}
+.hero .copy {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.hero h1 {
+  font-size: clamp(48px, 5.8vw, 95px);
+}
+dialog {
+  overflow: auto;
+}
+.item a:hover {
+  color: var(--r);
+}
