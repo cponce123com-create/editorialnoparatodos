@@ -417,3 +417,22 @@ test("Un cambio de ruta enfoca el título y anuncia la sección", async () => {
     w.close();
   }
 });
+test("Los campos públicos con placeholder tienen nombre accesible", async () => {
+  for (const path of ["/revista", "/obra/demo6"]) {
+    const w = await view(path);
+    try {
+      for (const field of w.document.querySelectorAll(
+        "main input[placeholder],main textarea[placeholder]",
+      )) {
+        assert(
+          field.hasAttribute("aria-label") ||
+            field.closest("label") ||
+            (field.id &&
+              w.document.querySelector('label[for="' + field.id + '"]')),
+        );
+      }
+    } finally {
+      w.close();
+    }
+  }
+});

@@ -360,7 +360,7 @@ function thread(w, d) {
             .join("")}`
         : ""
     }</article>`;
-  return `<section id="discussion"><h2>Reseñas y respuestas</h2><form data-path="comments/${w.id}"><input type="hidden" name="parentId"><small id="replyLabel"></small>${user ? '<label><input type="checkbox" name="review"> Publicar como reseña</label>' : '<input name="name" required maxlength="60" placeholder="Nombre público">'}<textarea required name="body" maxlength="1200" placeholder="Comparte tu opinión sobre el texto"></textarea><label><input type="checkbox" name="spoiler"> Ocultar por spoiler</label><small>La editorial revisará tu respuesta antes de publicarla.</small><button class="btn">Enviar respuesta</button></form>${rows
+  return `<section id="discussion"><h2>Reseñas y respuestas</h2><form data-path="comments/${w.id}"><input type="hidden" name="parentId"><small id="replyLabel"></small>${user ? '<label><input type="checkbox" name="review"> Publicar como reseña</label>' : '<input name="name" required maxlength="60" aria-label="Nombre público" placeholder="Nombre público">'}<textarea required name="body" maxlength="1200" aria-label="Tu respuesta sobre el texto" placeholder="Comparte tu opinión sobre el texto"></textarea><label><input type="checkbox" name="spoiler"> Ocultar por spoiler</label><small>La editorial revisará tu respuesta antes de publicarla.</small><button class="btn">Enviar respuesta</button></form>${rows
     .filter((x) => !x.parentId)
     .map(message)
     .join("")}</section>`;
