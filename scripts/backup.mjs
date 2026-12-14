@@ -39,7 +39,7 @@ function command(exe, args, input) {
   });
 }
 if (mode === "save") {
-  const dump = await command("pg_dump", [
+  const dump = await command("pg_dump", ["--dbname",url,
     "--format=custom",
     "--no-owner",
     "--no-acl",
