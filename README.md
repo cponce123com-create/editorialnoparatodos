@@ -45,7 +45,7 @@ No incluyas comillas ni el nombre de la variable dentro del valor. En Blueprint 
 - SEED_DEMO=true inserta seis libros y cuatro textos de muestra con autores ficticios. Usa una base de pruebas separada. Desactivarlo evita nuevas inserciones y conserva las publicaciones que ya existen.
 - Perfil permite actualizar nombre público, biografía y foto. Cloudinary recibe fotos y portadas públicas, hasta 5 MB. Evita subir originales comerciales.
 - Un escritor puede guardar borradores propios y enviarlos a revisión. El superadmin revisa y puede publicar, destacar, calificar, ocultar o devolver a borrador. Devolver una publicación la retira del catálogo hasta que vuelva a aprobarse.
-- Precio 0 habilita lectura completa y PDF generado desde texto. En un libro de pago coloca SOLO el prólogo y fragmentos autorizados. Separa las páginas de muestra con una línea de tres guiones. Todo el contenido introducido queda accesible cuando se publica. No existe extracción automática de páginas ni almacenamiento de archivos de pago.
+- Precio 0 habilita lectura completa y PDF generado desde texto. En un libro de pago coloca SOLO el prólogo y fragmentos autorizados. Separa las páginas de muestra con una línea de tres guiones. Todo el contenido introducido queda accesible cuando se publica. Puedes importar muestras locales según la sección Revista. No hay almacenamiento de originales de pago.
 - La compra crea un pedido iniciado y abre WhatsApp con su código. Verifica el pago por separado, registra Pagado, envía manualmente el PDF y EPUB y marca Entregado. Un clic no acredita una venta.
 - El voto se actualiza por cookie del navegador. Las publicaciones tienen URLs públicas y metadatos para compartir. Las herramientas Escribiendo y Lee.pe se presentan como referencias, sin cuentas conectadas.
 
@@ -68,3 +68,13 @@ npm audit --omit=dev
 ```
 
 Antes del lanzamiento prueba las cargas reales de Cloudinary, el enlace de WhatsApp y la entrega. Revisa autorizaciones de publicación, condiciones de venta, privacidad y respaldo de Neon.
+
+## Revista y operación editorial
+
+- /revista ofrece lecturas recientes y populares, búsqueda, temas y seguimiento local de autores. El navegador conserva guardados y citas. El nombre de quien responde es público y no está verificado. Las respuestas esperan aprobación del superadmin. El aplauso es reversible y se cuenta una vez por cookie y publicación.
+- En el editor puedes escribir subtítulos con ##, citas con > y énfasis con asteriscos. El texto se respalda en la pestaña actual. Guarda el borrador en el servidor antes de salir. La galería admite hasta cuatro imágenes públicas y la primera sirve de contraportada.
+- El importador procesa PDF con texto y EPUB XHTML sin DRM en el navegador. Límites de 20 MB, 600 páginas PDF y 80 000 caracteres de texto final. No realiza OCR ni reproduce la maquetación original. Define el precio antes de importar. Con precio cero se importa el texto completo. Para libros de pago revisa la muestra automática, que depende de los encabezados y del presupuesto de palabras. El archivo de origen no se envía. La entrega comercial sigue siendo manual.
+- El panel registra aperturas por pestaña, solicitudes de PDF y ventas confirmadas. No son lectores únicos certificados. Las liquidaciones registran importes ya abonados al autor sobre pedidos entregados. No transfieren fondos. Confirma el acuerdo antes de registrar cada importe.
+- El superadmin puede restablecer el acceso de un escritor tras verificar su identidad. Entrega la clave por un canal privado. Si pierdes el acceso de superadmin, en una terminal privada del proyecto con DATABASE_URL y SUPERADMIN_EMAIL configurados define RECOVERY_PASSWORD temporalmente y ejecuta node recover.js. Quita esa variable después. Se cierran las sesiones del usuario. No ejecutes este comando en cada arranque.
+- Las variables opcionales ESCRIBIENDO_URL y LEE_URL habilitan enlaces HTTPS en Herramientas. No comparten datos de usuarios.
+- npm start aplica automáticamente la migración aditiva de la revista. Las lecturas históricas antes de la migración no se contabilizan. La restauración debe incluir Neon y los recursos de Cloudinary.

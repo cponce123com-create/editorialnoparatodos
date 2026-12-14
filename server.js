@@ -198,7 +198,7 @@ app.post("/api/users", admin, async (r, s) => {
 });
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 5000000, files: 1, fields: 12, fieldSize: 350000 },
+  limits: { fileSize: 5000000, files: 1, fields: 16, fieldSize: 350000 },
 }).single("image");
 async function image(file) {
   if (!file) return undefined;
@@ -229,7 +229,14 @@ app.post("/api/profile", signed, upload, async (r, s) => {
   });
   s.json({ ok: true });
 });
-app.post("/api/works", signed, upload, async (r, s) => {
+const workFiles = multer({
+  storage: multer.memoryStorage(),
+  limits: { files: 5, fileSize: 5000000, fields: 16, fieldSize: 350000 },
+}).fields([
+  { name: "image", maxCount: 1 },
+  { name: "gallery", maxCount: 4 },
+]);
+app.post("/api/works", signed, limit(30), workFiles, async (r, s) => {
   let b = r.body,
     kind = field(b.kind),
     cents = Math.round(Number(b.price) * 100);
@@ -251,33 +258,39 @@ app.post("/api/works", signed, upload, async (r, s) => {
     content: field(b.content, 80000),
     state: b.action === "review" ? "REVIEW" : "DRAFT",
   };
-  if (b.id) {
-    let where = {
-      id: b.id,
-      authorId: r.user.id,
-      state: "DRAFT",
-      updated: new Date(b.updated),
-    };
+  data.minutes = Math.max(1, Math.ceil(data.content.split(/\s+/).length / 210));
+  const where = b.id
+    ? {
+        id: field(b.id),
+        authorId: r.user.id,
+        state: "DRAFT",
+        updated: new Date(field(b.updated)),
+      }
+    : null;
+  if (where)
     check(
       await db.work.findFirst({ where }),
       409,
       "Borrador modificado o bloqueado",
     );
+  data.cover = await image(r.files?.image?.[0]);
+  if (r.files?.gallery || b.clearGallery) {
+    data.gallery = [];
+    for (const file of r.files?.gallery || [])
+      data.gallery.push(await image(file));
+  }
+  if (where)
     check(
-      (
-        await db.work.updateMany({
-          where,
-          data: { ...data, cover: await image(r.file) },
-        })
-      ).count,
+      (await db.work.updateMany({ where, data })).count,
       409,
+      "El borrador cambió en otra pestaña",
     );
-  } else
+  else
     await db.work.create({
       data: {
         ...data,
         authorId: r.user.id,
-        cover: (await image(r.file)) || "/hills.webp",
+        cover: data.cover || "/hills.webp",
       },
     });
   s.json({ ok: true });
@@ -321,13 +334,59 @@ app.get("/api/panel", signed, async (r, s) => {
     orderBy: { created: "desc" },
     take: 100,
   });
-  s.json({ works, orders });
+  const scope = root ? {} : { work: { authorId: r.user.id } };
+  const stats = await db.metric.groupBy({
+    by: ["workId"],
+    where: scope,
+    _sum: { reads: true, downloads: true },
+  });
+  const sales = await db.order.aggregate({
+    where: { ...scope, status: { in: ["Pagado", "Entregado"] } },
+    _sum: { cents: true, royalty: true },
+    _count: true,
+  });
+  const comments = root
+    ? await db.response.findMany({
+        orderBy: [{ approved: "asc" }, { created: "desc" }],
+        take: 100,
+        include: { work: { select: { title: true } } },
+      })
+    : [];
+  const writers = root
+    ? await db.user.findMany({
+        where: { role: "ADMIN", password: { not: "disabled" } },
+        select: { id: true, email: true, name: true },
+      })
+    : [];
+  const pending = await db.order.findMany({
+    where: { ...scope, status: "Entregado", settled: null },
+    include: {
+      work: { select: { title: true, author: { select: { name: true } } } },
+    },
+  });
+  const month = await db.metric.groupBy({
+    by: ["day"],
+    where: {
+      ...scope,
+      day: {
+        gte: new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10),
+      },
+    },
+    orderBy: { day: "desc" },
+    _sum: { reads: true, downloads: true },
+  });
+  s.json({ works, orders, stats, sales, comments, writers, pending, month });
 });
 app.get("/api/catalog", async (r, s) => {
   let works = await db.work.findMany({
     where: publicWork,
     omit: { content: true },
-    include: { author: { select: safeUser } },
+    include: {
+      author: { select: safeUser },
+      _count: {
+        select: { reactions: true, responses: { where: { approved: true } } },
+      },
+    },
     orderBy: [{ featured: "desc" }, { created: "desc" }],
   });
   let ratings = await db.rating.groupBy({
@@ -339,6 +398,11 @@ app.get("/api/catalog", async (r, s) => {
   if (!r.cookies.visitor)
     s.cookie("visitor", token(), { ...cookie, maxAge: 31536000000 });
   s.json({
+    tools: [env.ESCRIBIENDO_URL, env.LEE_URL].map((link) =>
+      link && URL.canParse(link) && new URL(link).protocol === "https:"
+        ? new URL(link).href
+        : null,
+    ),
     contact: /^\d{9,15}$/.test(env.WHATSAPP_NUMBER || "")
       ? env.WHATSAPP_NUMBER
       : null,
@@ -358,10 +422,136 @@ async function published(id) {
   check(w, 404, "Publicación no disponible");
   return w;
 }
-app.get("/api/read/:id", async (r, s) => s.json(await published(r.params.id)));
+for (const [name, path] of Object.entries({
+  "zip.mjs": "fflate/esm/browser.js",
+  "pdf.mjs": "pdfjs-dist/build/pdf.min.mjs",
+  "pdf.worker.mjs": "pdfjs-dist/build/pdf.worker.min.mjs",
+})) {
+  app.get("/vendor/" + name, (_, res) =>
+    res.type("application/javascript").sendFile(path, { root: "node_modules" }),
+  );
+}
+async function metric(workId, key) {
+  const day = new Date(Date.now() - 18000000).toISOString().slice(0, 10);
+  await db.metric.upsert({
+    where: { workId_day: { workId, day } },
+    create: { workId, day, [key]: 1 },
+    update: { [key]: { increment: 1 } },
+  });
+}
+app.post("/api/visit/:id", limit(60), async (r, s) => {
+  await published(r.params.id);
+  await metric(r.params.id, "reads");
+  s.json({ ok: true });
+});
+app.post("/api/applause/:id", limit(45), async (r, s) => {
+  const workId = r.params.id;
+  check(r.cookies.visitor && typeof r.body.on === "boolean");
+  await published(workId);
+  const visitor = digest(r.cookies.visitor);
+  if (r.body.on)
+    await db.reaction.upsert({
+      where: { workId_visitor: { workId, visitor } },
+      create: { workId, visitor },
+      update: {},
+    });
+  else await db.reaction.deleteMany({ where: { workId, visitor } });
+  s.json({
+    total: await db.reaction.count({ where: { workId } }),
+    on: r.body.on,
+  });
+});
+app.post("/api/comments/:id", limit(6), async (r, s) => {
+  const w = await published(r.params.id);
+  await db.response.create({
+    data: {
+      workId: w.id,
+      name: field(r.body.name, 60),
+      body: field(r.body.body, 1200),
+    },
+  });
+  s.json({ ok: true });
+});
+app.post("/api/moderate/:id", admin, async (r, s) => {
+  const where = { id: r.params.id };
+  check(["approve", "remove"].includes(r.body.action));
+  if (r.body.action === "approve")
+    await db.response.update({ where, data: { approved: true } });
+  else await db.response.delete({ where });
+  s.json({ ok: true });
+});
+app.post("/api/settle/:id", admin, async (r, s) => {
+  const royalty = r.body.cents;
+  check(Number.isSafeInteger(royalty) && royalty >= 0);
+  const done = await db.order.updateMany({
+    where: {
+      id: r.params.id,
+      status: "Entregado",
+      settled: null,
+      cents: { gte: royalty },
+    },
+    data: { royalty, settled: new Date() },
+  });
+  check(done.count, 409, "Verifica el importe y el estado del pedido");
+  s.json({ ok: true });
+});
+app.post("/api/reset/:id", admin, limit(12), async (r, s) => {
+  const id = r.params.id;
+  check(
+    await db.user.findFirst({
+      where: { id, role: "ADMIN", password: { not: "disabled" } },
+    }),
+    403,
+  );
+  const temporary = token().slice(0, 24);
+  await db.$transaction([
+    db.user.update({
+      where: { id },
+      data: { password: await hash(temporary) },
+    }),
+    db.session.deleteMany({ where: { userId: id } }),
+  ]);
+  s.json({ temporary });
+});
+app.get("/sitemap.xml", async (r, s) => {
+  const list = await db.work.findMany({
+    where: publicWork,
+    select: { id: true },
+  });
+  s.type("application/xml").send(
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+      ["/", "/revista", ...list.map((x) => "/obra/" + x.id)]
+        .map((x) => "<url><loc>" + base + x + "</loc></url>")
+        .join("") +
+      "</urlset>",
+  );
+});
+app.get("/robots.txt", (r, s) =>
+  s
+    .type("text")
+    .send("User-agent: *\nDisallow: /api/\nSitemap: " + base + "/sitemap.xml"),
+);
+app.get("/api/read/:id", async (r, s) => {
+  const w = await published(r.params.id);
+  const responses = await db.response.findMany({
+    where: { workId: w.id, approved: true },
+    orderBy: { created: "desc" },
+    take: 100,
+  });
+  const applauded = !!(await db.reaction.findUnique({
+    where: {
+      workId_visitor: {
+        workId: w.id,
+        visitor: digest(r.cookies.visitor || ""),
+      },
+    },
+  }));
+  s.json({ ...w, responses, applauded });
+});
 app.get("/api/pdf/:id", limit(40), async (r, s) => {
   let w = await published(r.params.id);
   check(!w.cents, 403);
+  await metric(w.id, "downloads");
   let doc = new PDF({ size: "A4", margin: 56 });
   s.attachment(w.id + ".pdf");
   doc.pipe(s);
@@ -378,7 +568,14 @@ app.get("/api/pdf/:id", limit(40), async (r, s) => {
     .text(w.author.name)
     .moveDown()
     .fontSize(14)
-    .text(w.content.replaceAll("\n---\n", "\n\n"), { lineGap: 5 });
+    .text(
+      w.content
+        .replaceAll("\n---\n", "\n\n")
+        .replace(/^## /gm, "")
+        .replace(/\*\*([^*\n]+)\*\*/g, "$1")
+        .replace(/\*([^*\n]+)\*/g, "$1"),
+      { lineGap: 5 },
+    );
   doc.end();
 });
 app.post("/api/vote/:id", limit(35), async (r, s) => {
@@ -443,7 +640,7 @@ app.post("/api/order/:id", admin, async (r, s) => {
 const template = readFileSync("template.html", "utf8");
 const escape = (x) =>
   x.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
-app.get(["/", "/obra/:id"], async (r, s) => {
+app.get(["/", "/revista", "/obra/:id"], async (r, s) => {
   let w = r.params.id ? await published(r.params.id) : null;
   const meta = w
     ? {
@@ -454,17 +651,75 @@ app.get(["/", "/obra/:id"], async (r, s) => {
         type: "article",
       }
     : {};
+  const pageTitle = w
+    ? w.title + " · No Para Todos"
+    : r.path === "/revista"
+      ? "Revista abierta · No Para Todos"
+      : "No Para Todos — Editorial independiente";
+  const description = w
+    ? w.summary
+    : "Libros, columnas de opinión y panfletos de autores independientes.";
+  if (!w)
+    Object.assign(meta, {
+      title: pageTitle,
+      description,
+      type: "website",
+      url: base + r.path,
+      image: base + "/revista0.jpg",
+    });
+  const fallback = w
+    ? "<article><h1>" +
+      escape(w.title) +
+      "</h1><p>" +
+      escape(w.author.name) +
+      "</p><p>" +
+      escape(w.summary) +
+      "</p>" +
+      (!w.cents
+        ? '<div style="white-space:pre-wrap">' + escape(w.content) + "</div>"
+        : "") +
+      "</article>"
+    : "";
+  const schema = w
+    ? JSON.stringify({
+        "@context": "https://schema.org",
+        "@type": w.kind === "Libro" ? "Book" : "Article",
+        name: w.title,
+        headline: w.title,
+        description: w.summary,
+        image: meta.image,
+        url: meta.url,
+        author: { "@type": "Person", name: w.author.name },
+        inLanguage: "es",
+        isAccessibleForFree: !w.cents,
+      }).replaceAll("<", "\\u003c")
+    : "";
+  const head =
+    (schema
+      ? '<script type="application/ld+json">' + schema + "</script>"
+      : "") +
+    '<link rel="canonical" href="' +
+    escape(base + r.path) +
+    '"><meta name="description" content="' +
+    escape(description.slice(0, 170)) +
+    '">';
   s.send(
-    template.replace(
-      "<title>",
-      () =>
-        Object.entries(meta)
-          .map(
-            ([k, v]) =>
-              '<meta property="og:' + k + '" content="' + escape(v) + '">',
-          )
-          .join("") + "<title>",
-    ),
+    template
+      .replace(
+        "<title>No Para Todos — Editorial independiente</title>",
+        () => head + "<title>" + escape(pageTitle) + "</title>",
+      )
+      .replace("<main>", () => "<main><noscript>" + fallback + "</noscript>")
+      .replace(
+        "<title>",
+        () =>
+          Object.entries(meta)
+            .map(
+              ([k, v]) =>
+                '<meta property="og:' + k + '" content="' + escape(v) + '">',
+            )
+            .join("") + "<title>",
+      ),
   );
 });
 app.use((err, r, s, next) => {

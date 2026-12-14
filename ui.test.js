@@ -58,3 +58,25 @@ test("La muestra comercial no tiene descarga", async () => {
   );
   w.close();
 });
+test("Revista, seguimiento y guardados por navegador", async () => {
+  const w = await view("/revista");
+  assert.equal(w.document.querySelectorAll(".entry").length, 4);
+  w.follow("u6");
+  w.changeStream("Siguiendo");
+  assert.equal(w.document.querySelectorAll(".entry").length, 1);
+  w.favorite("demo6");
+  w.changeStream("Guardados");
+  assert.equal(w.document.querySelectorAll(".entry").length, 1);
+  w.close();
+});
+test("Muestra comercial con límite global y prólogo", async () => {
+  const { sample } = await import("./public/import.mjs");
+  const parts = [
+    "Prólogo Breve inicio",
+    "Capítulo uno " + "palabra ".repeat(500),
+    "Capítulo dos " + "final ".repeat(500),
+  ];
+  const text = sample(parts);
+  assert(text.startsWith("Prólogo Breve inicio"));
+  assert(text.split(/\s+/).length < 160);
+});

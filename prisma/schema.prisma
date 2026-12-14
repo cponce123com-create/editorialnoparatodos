@@ -40,23 +40,28 @@ model Session {
 }
 
 model Work {
-  id       String   @id @default(cuid())
-  title    String
-  kind     String
-  genre    String
-  summary  String
-  cover    String
-  content  String
-  cents    Int
-  state    State    @default(DRAFT)
-  score    Float?
-  featured Boolean  @default(false)
-  author   User     @relation(fields: [authorId], references: [id])
-  authorId String
-  created  DateTime @default(now())
-  updated  DateTime @updatedAt
-  ratings  Rating[]
-  orders   Order[]
+  id        String     @id @default(cuid())
+  title     String
+  kind      String
+  genre     String
+  summary   String
+  cover     String
+  content   String
+  cents     Int
+  state     State      @default(DRAFT)
+  score     Float?
+  featured  Boolean    @default(false)
+  author    User       @relation(fields: [authorId], references: [id])
+  authorId  String
+  created   DateTime   @default(now())
+  updated   DateTime   @updatedAt
+  minutes   Int        @default(1)
+  gallery   String[]   @default([])
+  responses Response[]
+  reactions Reaction[]
+  stats     Metric[]
+  ratings   Rating[]
+  orders    Order[]
 
   @@index([state, created])
   @@index([authorId])
@@ -72,10 +77,42 @@ model Rating {
 }
 
 model Order {
-  id      String   @id @default(cuid())
-  work    Work     @relation(fields: [workId], references: [id])
+  royalty Int?
+  settled DateTime?
+  id      String    @id @default(cuid())
+  work    Work      @relation(fields: [workId], references: [id])
   workId  String
   cents   Int
-  status  String   @default("Iniciado")
-  created DateTime @default(now())
+  status  String    @default("Iniciado")
+  created DateTime  @default(now())
+}
+
+model Reaction {
+  work    Work   @relation(fields: [workId], references: [id], onDelete: Cascade)
+  workId  String
+  visitor String
+
+  @@id([workId, visitor])
+}
+
+model Response {
+  id       String   @id @default(cuid())
+  work     Work     @relation(fields: [workId], references: [id], onDelete: Cascade)
+  workId   String
+  name     String
+  body     String
+  approved Boolean  @default(false)
+  created  DateTime @default(now())
+
+  @@index([workId, approved])
+}
+
+model Metric {
+  work      Work   @relation(fields: [workId], references: [id], onDelete: Cascade)
+  workId    String
+  day       String
+  reads     Int    @default(0)
+  downloads Int    @default(0)
+
+  @@id([workId, day])
 }
