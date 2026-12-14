@@ -80,3 +80,14 @@ test("Muestra comercial con límite global y prólogo", async () => {
   assert(text.startsWith("Prólogo Breve inicio"));
   assert(text.split(/\s+/).length < 160);
 });
+test("Para ti prioriza autores seguidos sin alterar el catálogo", async () => {
+  const w = await view("/revista");
+  w.follow("u9");
+  w.changeStream("Para ti");
+  assert.equal(
+    w.document.querySelector(".entryLink").getAttribute("href"),
+    "/obra/demo9",
+  );
+  assert.equal(w.document.querySelectorAll(".entry").length, 4);
+  w.close();
+});

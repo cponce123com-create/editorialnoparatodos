@@ -78,3 +78,14 @@ Antes del lanzamiento prueba las cargas reales de Cloudinary, el enlace de Whats
 - El superadmin puede restablecer el acceso de un escritor tras verificar su identidad. Entrega la clave por un canal privado. Si pierdes el acceso de superadmin, en una terminal privada del proyecto con DATABASE_URL y SUPERADMIN_EMAIL configurados define RECOVERY_PASSWORD temporalmente y ejecuta node recover.js. Quita esa variable después. Se cierran las sesiones del usuario. No ejecutes este comando en cada arranque.
 - Las variables opcionales ESCRIBIENDO_URL y LEE_URL habilitan enlaces HTTPS en Herramientas. No comparten datos de usuarios.
 - npm start aplica automáticamente la migración aditiva de la revista. Las lecturas históricas antes de la migración no se contabilizan. La restauración debe incluir Neon y los recursos de Cloudinary.
+
+## Lectores y recuperación de acceso
+
+El registro es opcional. Acceder → Crear cuenta de lector abre una biblioteca privada. Los lectores no pueden acceder al panel editorial, subir archivos ni publicar obras. El registro no verifica la propiedad del correo. Usa una dirección propia y comprueba que esté bien escrita.
+
+- Visitantes sin cuenta conservan favoritos, citas y seguimientos en el navegador. La opción Importar lecturas copia esos datos a la cuenta de forma explícita y deja intactos los originales locales. Evita importar datos en un dispositivo compartido.
+- Las cuentas sincronizan guardados, autores seguidos, temas, citas y avance. El avance se registra al dejar de hacer scroll por un instante. Los cambios se recuperan al abrir la biblioteca, al volver a la pestaña y con Sincronizar. Para ti prioriza autores seguidos y temas elegidos, y puntúa afinidades con las obras guardadas, citadas y leídas.
+- Avisos internos por publicaciones y respuestas aprobadas. Los autores también ven devoluciones a borrador. Se muestran los 60 últimos. Puedes pausarlos o marcarlos como leídos. No son notificaciones push.
+- Guarda el código privado de un solo uso que aparece al registrarte, cambiar la clave o recuperarla. Puedes reemplazarlo en Biblioteca con tu contraseña actual. La recuperación revoca las sesiones anteriores y los códigos previos.
+- /#recuperar acepta correo, código y nueva clave. Para habilitar el envío por correo añade RESEND_API_KEY y MAIL_FROM en Render. Usa una clave de envío de Resend y una dirección de remitente autorizada en tu dominio. Reinicia el servicio. El código por correo dura 15 minutos. Sin esas variables se puede usar el código de respaldo. No guardes claves en GitHub.
+- El despliegue sigue usando npm start. La migración 202612140003_readers conserva los usuarios y las publicaciones existentes.

@@ -9,6 +9,7 @@ datasource db {
 }
 
 enum Role {
+  READER
   SUPERADMIN
   ADMIN
 }
@@ -21,15 +22,21 @@ enum State {
 }
 
 model User {
-  id       String    @id @default(cuid())
-  email    String    @unique
-  password String
-  name     String
-  bio      String    @default("")
-  photo    String    @default("")
-  role     Role      @default(ADMIN)
-  sessions Session[]
-  works    Work[]
+  items       ReaderItem[]
+  alerts      Alert[]
+  backup      String?
+  resetDigest String?
+  resetUntil  DateTime?
+  notify      Boolean      @default(true)
+  id          String       @id @default(cuid())
+  email       String       @unique
+  password    String
+  name        String
+  bio         String       @default("")
+  photo       String       @default("")
+  role        Role         @default(ADMIN)
+  sessions    Session[]
+  works       Work[]
 }
 
 model Session {
@@ -96,6 +103,7 @@ model Reaction {
 }
 
 model Response {
+  readerId String?
   id       String   @id @default(cuid())
   work     Work     @relation(fields: [workId], references: [id], onDelete: Cascade)
   workId   String
@@ -115,4 +123,29 @@ model Metric {
   downloads Int    @default(0)
 
   @@id([workId, day])
+}
+
+model ReaderItem {
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId  String
+  kind    String
+  target  String
+  key     String   @default("")
+  value   String   @default("")
+  updated DateTime @default(now()) @updatedAt
+
+  @@id([userId, kind, target, key])
+  @@index([kind, target])
+}
+
+model Alert {
+  id      String   @id @default(cuid())
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId  String
+  workId  String
+  message String
+  seen    Boolean  @default(false)
+  created DateTime @default(now())
+
+  @@index([userId, created])
 }

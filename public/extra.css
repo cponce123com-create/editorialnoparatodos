@@ -672,3 +672,99 @@ summary {
     overflow-wrap: anywhere;
   }
 }
+.shelf h1 {
+  margin-bottom: 40px;
+}
+.shelf h3 {
+  font-size: 30px;
+  margin: 36px 0 18px;
+}
+.shelf .grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.shelf .card h3 {
+  font-size: 21px;
+  margin: 14px 0 6px;
+}
+.interests {
+  gap: 8px;
+}
+.interests button {
+  padding: 10px 16px;
+}
+.interests [aria-pressed="true"] {
+  background: #262820;
+  color: #fff9ed;
+}
+.notice,
+.accountTools button {
+  display: block;
+  padding: 16px 0;
+  border-bottom: 1px solid #b9b49d66;
+  text-align: left;
+  line-height: 1.5;
+}
+.notice small {
+  display: block;
+}
+.backup {
+  background: #eee5d6;
+  padding: 18px;
+  word-break: break-all;
+  user-select: all;
+  font-size: 16px;
+}
+dialog form {
+  min-width: 0;
+}
+dialog h2 {
+  overflow-wrap: anywhere;
+}
+.shelf .columns > * {
+  min-width: 0;
+}
+.shelf .item {
+  overflow-wrap: anywhere;
+}
+.tabs {
+  scrollbar-width: thin;
+}
+.actions .pill {
+  white-space: nowrap;
+}
+@media (max-width: 680px) {
+  .shelf .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  header {
+    gap: 8px;
+    padding-inline: 4%;
+  }
+  .actions {
+    gap: 9px;
+  }
+  .shelf h1 {
+    font-size: 40px;
+  }
+  .shelf .row {
+    font-size: 14px;
+  }
+  dialog {
+    padding: 18px;
+  }
+  .tabs {
+    padding-bottom: 4px;
+  }
+}
+@media (max-width: 385px) {
+  .logo {
+    font-size: 16px;
+  }
+  .logo small {
+    letter-spacing: 1px;
+  }
+  .actions .pill {
+    padding: 8px;
+    font-size: 11px;
+  }
+}

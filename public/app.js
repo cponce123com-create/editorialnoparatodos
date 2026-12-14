@@ -120,6 +120,10 @@ async function api(path, data) {
       : {},
   );
   const body = await r.json();
+  if (r.status === 401 && user && path !== "login") {
+    location.replace("/");
+    throw Error("Sesión caducada");
+  }
   if (!r.ok) throw Error(body.error);
   return body;
 }
@@ -130,15 +134,241 @@ async function load() {
   contact = data.contact;
   toolLinks = data.tools || [];
   titles = works.map((w) => esc(w.title));
-  $(".actions button").textContent = user ? "Mi panel" : "Acceder";
+  await syncShelf();
 }
+let shelf = { items: [], alerts: [], notify: true },
+  syncId = 0;
+function item(kind, target) {
+  if (!user) return localStorage.getItem(kind + target);
+  const rows = shelf.items.filter(
+    (x) => x.kind === kind && x.target === target,
+  );
+  if (kind === "notes") return JSON.stringify(rows.map((x) => x.value));
+  return rows.length ? rows[0].value || "1" : null;
+}
+function accountLabel() {
+  const count = shelf.alerts.filter((x) => !x.seen).length;
+  $(".actions button").textContent = user
+    ? (user.role === "READER" ? "Biblioteca" : "Mi panel") +
+      (count ? " · " + count : "")
+    : "Acceder";
+}
+async function syncShelf() {
+  const current = ++syncId;
+  const next = user
+    ? await api("library")
+    : { items: [], alerts: [], notify: true };
+  if (current !== syncId) return;
+  if (user && next.userId !== user.id) return location.reload();
+  shelf = next;
+  accountLabel();
+}
+async function changeItem(kind, target, on, value = "", redraw = true) {
+  if (!user) {
+    if (!on) localStorage.removeItem(kind + target);
+    else if (kind === "notes")
+      localStorage.setItem(
+        kind + target,
+        JSON.stringify([
+          ...new Set([...JSON.parse(item(kind, target) || "[]"), value]),
+        ]),
+      );
+    else localStorage.setItem(kind + target, value || "1");
+  } else {
+    await api("library", { userId: user.id, kind, target, on, value });
+    await syncShelf();
+  }
+  if (redraw) render();
+}
+async function importGuest() {
+  if (
+    !confirm(
+      "¿Copiar a tu cuenta los guardados, autores seguidos y citas de este navegador? Las copias locales seguirán aquí.",
+    )
+  )
+    return;
+  const authors = new Set();
+  for (const w of works) {
+    authors.add(w.authorId);
+    if (localStorage.getItem("fav" + w.id))
+      await api("library", {
+        userId: user.id,
+        kind: "fav",
+        target: w.id,
+        on: true,
+      });
+    for (const v of JSON.parse(localStorage.getItem("notes" + w.id) || "[]"))
+      await api("library", {
+        userId: user.id,
+        kind: "notes",
+        target: w.id,
+        on: true,
+        value: v,
+      });
+  }
+  for (const target of authors)
+    if (localStorage.getItem("follow" + target))
+      await api("library", {
+        userId: user.id,
+        kind: "follow",
+        target,
+        on: true,
+      });
+  await syncShelf();
+  render();
+  popup("Biblioteca importada.");
+}
+function register() {
+  popup(
+    '<h2>Cuenta de lector</h2><p>Sincroniza tus lecturas entre dispositivos. También puedes seguir leyendo sin cuenta.</p><form data-path="register">' +
+      input("name", "Nombre o seudónimo") +
+      input("email", "Correo", "", "email") +
+      input("password", "Contraseña · 14 a 200 caracteres", "", "password") +
+      '<button class="btn">Crear cuenta</button></form><button onclick="access()">Ya tengo cuenta</button>',
+  );
+}
+async function recover() {
+  const state = await api("recovery");
+  popup(
+    "<h2>Recuperar acceso</h2>" +
+      (state.email
+        ? '<form data-path="forgot">' +
+          input("email", "Correo de la cuenta", "", "email") +
+          '<button class="pill">Enviar código por correo</button></form>'
+        : "<small>Utiliza el código de respaldo guardado al crear tu cuenta.</small>") +
+      '<form data-path="recover">' +
+      input("email", "Correo", "", "email") +
+      input("code", "Código de recuperación") +
+      input(
+        "password",
+        "Nueva contraseña · 14 a 200 caracteres",
+        "",
+        "password",
+      ) +
+      '<button class="btn">Restablecer contraseña</button></form>',
+  );
+}
+function showCode(code) {
+  popup(
+    '<h2>Guarda tu código</h2><p>Este código permite recuperar tu cuenta una sola vez. Guárdalo en privado. No volverá a mostrarse.</p><code class="backup">' +
+      esc(code) +
+      '</code><button class="pill" onclick="navigator.clipboard.writeText(this.previousElementSibling.textContent).then(()=>this.textContent=\'Copiado ✓\')">Copiar código</button><button class="btn" onclick="dlg.close();access()">' +
+      (user ? "Ir a mi biblioteca" : "Iniciar sesión") +
+      "</button>",
+  );
+}
+function newBackup() {
+  popup(
+    '<h2>Nuevo código</h2><p>El anterior dejará de funcionar.</p><form data-path="backup">' +
+      input("current", "Contraseña actual", "", "password") +
+      '<button class="btn">Generar código</button></form>',
+  );
+}
+function rank(list) {
+  const seeds = works.filter(
+    (w) =>
+      item("fav", w.id) ||
+      item("progress", w.id) ||
+      JSON.parse(item("notes", w.id) || "[]").length,
+  );
+  const score = (w) =>
+    Number(!!followed(w.authorId)) * 9 +
+    Number(!!item("topic", w.genre)) * 8 +
+    seeds.reduce(
+      (s, x) =>
+        s +
+        (x.genre === w.genre ? 4 : 0) +
+        (x.authorId === w.authorId ? 2 : 0) +
+        (x.kind === w.kind ? 1 : 0),
+      0,
+    ) +
+    (w.score || 0) / 6 +
+    Number(!!w.featured);
+  return list
+    .map((w) => ({ w, n: score(w) }))
+    .sort((a, b) => b.n - a.n)
+    .map((x) => x.w);
+}
+async function alerts(data) {
+  await api("alerts", data);
+  await syncShelf();
+  render();
+}
+function libraryView() {
+  const topics = [...new Set(works.map((w) => w.genre))];
+  const saved = works.filter((w) => item("fav", w.id));
+  const recs = rank(
+    works.filter((w) => !item("fav", w.id) && !item("progress", w.id)),
+  ).slice(0, 6);
+  const follows = [
+    ...new Map(
+      works.filter((w) => followed(w.authorId)).map((w) => [w.authorId, w]),
+    ).values(),
+  ];
+  const reading = shelf.items
+    .filter((x) => x.kind === "progress")
+    .map((x) => works.find((w) => w.id === x.target))
+    .filter(Boolean);
+  const citations = works.filter((w) => JSON.parse(item("notes", w.id)).length);
+  const unread = shelf.alerts.filter((x) => !x.seen).length;
+  return `<div class="shelf"><div class="row between"><div class="label">Mi biblioteca</div><div class="row"><button onclick="refreshLibrary()">↻ Sincronizar</button>${user.role !== "READER" ? '<a href="#panel">Panel editorial</a>' : ""}<button onclick="logout()">Cerrar sesión</button></div></div><h1>Hola, ${esc(user.name)}</h1>
+ <div class="columns"><section><h2>Para ti</h2><p>Elige tus temas. También usamos tus guardados, citas, lecturas y autores seguidos para ordenar las sugerencias.</p><div class="row interests">${topics.map((t, i) => `<button class="pill" aria-pressed="${!!item("topic", t)}" onclick="chooseTopic(${i})">${item("topic", t) ? "✓ " : ""}${esc(t)}</button>`).join("")}</div>
+ ${recs.length ? cards(recs) : "<p>Ya exploraste el catálogo. Pronto habrá nuevas lecturas.</p>"}
+ <h3>Continuar leyendo</h3>${reading.map((w) => `<a class="row item between" href="${url(w)}#continuar">${esc(w.title)} <small>${item("progress", w.id).split(":")[1]} % →</small></a>`).join("") || "<p>Tu avance aparecerá al leer.</p>"}
+ <h3>Guardados · ${saved.length}</h3>${saved.length ? cards(saved) : '<a href="/revista">Explorar la revista →</a>'}
+ <h3>Mis citas</h3>${citations.map((w) => '<a href="' + url(w) + '">' + esc(w.title) + "</a>" + notes(w.id)).join("") || "<p>Selecciona un fragmento al leer y pulsa Guardar cita.</p>"}</section>
+ <aside><h3>Avisos · ${unread}</h3><button class="follow" onclick="alerts({notify:${!shelf.notify}})">${shelf.notify ? "Pausar avisos" : "Activar avisos"}</button> ${unread ? '<button class="mark" onclick="alerts({})">Marcar como leídos</button>' : ""}
+ ${shelf.alerts.map((x) => `<a class="notice" href="${works.some((w) => w.id === x.workId) ? "/obra/" + x.workId : "#panel"}">${x.seen ? "" : "● "}${esc(x.message)}<small>${dateLabel(x)}</small></a>`).join("") || "<p>Aquí verás nuevas publicaciones de los autores que sigues y respuestas aprobadas.</p>"}
+ <h3>Siguiendo</h3>${follows.map((w) => '<div class="row voices">' + byline(w) + followButton(w.authorId) + "</div>").join("") || '<a href="#autores">Descubrir autores →</a>'}
+ <h3>Cuenta</h3><div class="accountTools"><button onclick="passwordForm()">Cambiar contraseña</button><button onclick="newBackup()">Nuevo código de respaldo</button><button onclick="importGuest()">Importar lecturas de este navegador</button></div></aside></div></div>`;
+}
+async function refreshLibrary() {
+  await load();
+  await render();
+}
+function chooseTopic(i) {
+  const t = [...new Set(works.map((w) => w.genre))][i];
+  return changeItem("topic", t, !item("topic", t));
+}
+let saveLater;
+function storePosition() {
+  clearTimeout(saveLater);
+  const text = $("main .essay .prose"),
+    w = works.find((x) => url(x) === location.pathname);
+  if (!user || !text || !w) return;
+  const rect = text.getBoundingClientRect();
+  if (rect.top > innerHeight) return;
+  const percent = Math.max(
+    0,
+    Math.min(100, Math.round(((innerHeight - rect.top) / rect.height) * 100)),
+  );
+  const pos = step + ":" + percent;
+  if (pos === item("progress", w.id)) return;
+  const uid = user.id;
+  saveLater = setTimeout(() => {
+    if (user?.id === uid && text.isConnected)
+      changeItem("progress", w.id, true, pos, false);
+  }, 1100);
+}
+window.addEventListener("scroll", storePosition, { passive: true });
+document.addEventListener("visibilitychange", () => {
+  if (
+    !document.hidden &&
+    user &&
+    ["#biblioteca", "#guardados", "#revista", ""].includes(location.hash) &&
+    !dlg.open &&
+    !$(".essay")
+  )
+    refreshLibrary();
+});
+
 function access() {
-  if (user) return go("panel");
+  if (user) return go(user.role === "READER" ? "biblioteca" : "panel");
   popup(
     '<h2>Acceder</h2><form data-path="login">' +
       input("email", "Correo", "", "email") +
       input("password", "Contraseña", "", "password") +
-      '<button class="btn">Entrar</button></form>',
+      '<button class="btn">Entrar</button></form><button class="pill" onclick="register()">Crear cuenta de lector</button><button onclick="recover()">Olvidé mi contraseña</button>',
   );
 }
 function go(route) {
@@ -219,17 +449,13 @@ function author(a) {
 }
 function detail(w) {
   const i = works.indexOf(w);
-  return `<section class="section split"><div>${stage(i)}${gallery(w)}</div><div><div class="label">${esc(w.genre)} · ${w.cents ? "PDF + EPUB" : "PDF"}</div><h1>${titles[i]}</h1>${author(w.author)}<p>${esc(w.summary)}</p><div class="row"><a class="pill" href="#leer">${w.cents ? "Leer muestra" : "Leer completo"}</a>${buy(w)}</div>${share(w)}<br><button onclick="favorite('${w.id}')">${localStorage.getItem("fav" + w.id) ? "♥ Guardado" : "♡ Guardar"}</button></div></section><section class="wrap split"><div><h2>Sobre el autor</h2><p>${esc(w.author.bio)}</p></div>${rating(w)}</section>`;
+  return `<section class="section split"><div>${stage(i)}${gallery(w)}</div><div><div class="label">${esc(w.genre)} · ${w.cents ? "PDF + EPUB" : "PDF"}</div><h1>${titles[i]}</h1>${author(w.author)}<p>${esc(w.summary)}</p><div class="row"><a class="pill" href="#leer">${w.cents ? "Leer muestra" : "Leer completo"}</a>${buy(w)}</div>${share(w)}<br><button onclick="favorite('${w.id}')">${item("fav", w.id) ? "♥ Guardado" : "♡ Guardar"}</button></div></section><section class="wrap split"><div><h2>Sobre el autor</h2><p>${esc(w.author.bio)}</p></div>${rating(w)}</section>`;
 }
 function rating(w) {
   return `<div><p>Editorial ★ ${w.score ?? "Sin valorar"} · Lectores ★ ${w.average?.toFixed(1) ?? "—"} (${w.count})</p>Tu valoración<div class="stars">${[1, 2, 3, 4, 5].map((n) => `<button aria-label="${n} estrellas" onclick="vote('${w.id}',${n})">☆</button>`).join("")}</div></div>`;
 }
 function favorite(id) {
-  let k = "fav" + id;
-  localStorage.getItem(k)
-    ? localStorage.removeItem(k)
-    : localStorage.setItem(k, "1");
-  render();
+  return changeItem("fav", id, !item("fav", id));
 }
 async function vote(id, stars) {
   await api("vote/" + id, { stars });
@@ -249,17 +475,14 @@ const dateLabel = (w) =>
         year: "numeric",
       })
     : "";
-const followed = (id) => localStorage.getItem("follow" + id);
+const followed = (id) => item("follow", id);
 const bookmark = (w) =>
-  `<button class="mark" aria-label="Guardar lectura" onclick="favorite('${w.id}')">${localStorage.getItem("fav" + w.id) ? "◆ Guardado" : "◇ Guardar"}</button>`;
+  `<button class="mark" aria-label="Guardar lectura" onclick="favorite('${w.id}')">${item("fav", w.id) ? "◆ Guardado" : "◇ Guardar"}</button>`;
 function followButton(id) {
   return `<button class="follow" onclick="follow('${id}')">${followed(id) ? "Siguiendo ✓" : "+ Seguir"}</button>`;
 }
 function follow(id) {
-  followed(id)
-    ? localStorage.removeItem("follow" + id)
-    : localStorage.setItem("follow" + id, "1");
-  render();
+  return changeItem("follow", id, !followed(id));
 }
 function avatar(a) {
   return a.photo
@@ -282,9 +505,10 @@ function entries() {
         .toLowerCase()
         .includes(query.toLowerCase()) &&
       (stream !== "Siguiendo" || followed(w.authorId)) &&
-      (stream !== "Guardados" || localStorage.getItem("fav" + w.id)),
+      (stream !== "Guardados" || item("fav", w.id)),
   );
-  if (stream === "Populares")
+  if (stream === "Para ti") rows = rank(rows);
+  else if (stream === "Populares")
     rows.sort(
       (a, b) => (b._count?.reactions || 0) - (a._count?.reactions || 0),
     );
@@ -311,7 +535,7 @@ function changeStream(name) {
 function magazine() {
   const topics = [...new Set(mag().map((w) => w.genre))],
     writers = [...new Map(mag().map((w) => [w.authorId, w])).values()];
-  return `<div class="magazine"><div class="row between"><div><div class="label">No Para Todos · Lecturas libres</div><h1>Revista <i>abierta</i></h1></div><a class="btn" href="${user ? "#editar" : "#publicar"}">✎ Escribir</a></div><div class="columns"><div><div class="tabs">${["Recientes", "Siguiendo", "Populares", "Guardados"].map((x) => `<button class="${stream === x ? "current" : ""}" onclick="changeStream('${x}')">${x}</button>`).join("")}</div><div class="row searchrow"><input type="search" placeholder="Buscar en la revista" value="${esc(query)}" oninput="query=this.value;refreshEntries()"><select aria-label="Tema" onchange="topic=this.value;refreshEntries()"><option value="">Todos los temas</option>${topics.map((x) => `<option ${topic === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></div><div id="entries">${entries()}</div></div><aside><h3>Selección editorial</h3>${mag()
+  return `<div class="magazine"><div class="row between"><div><div class="label">No Para Todos · Lecturas libres</div><h1>Revista <i>abierta</i></h1></div><a class="btn" href="${user && user.role !== "READER" ? "#editar" : "#publicar"}">✎ Escribir</a></div><div class="columns"><div><div class="tabs">${["Recientes", "Para ti", "Siguiendo", "Populares", "Guardados"].map((x) => `<button class="${stream === x ? "current" : ""}" onclick="changeStream('${x}')">${x}</button>`).join("")}</div><div class="row searchrow"><input type="search" placeholder="Buscar en la revista" value="${esc(query)}" oninput="query=this.value;refreshEntries()"><select aria-label="Tema" onchange="topic=this.value;refreshEntries()"><option value="">Todos los temas</option>${topics.map((x) => `<option ${topic === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></div><div id="entries">${entries()}</div></div><aside><h3>Selección editorial</h3>${mag()
     .slice()
     .sort(
       (a, b) =>
@@ -331,7 +555,7 @@ function magazine() {
     )
     .join(
       "",
-    )}<small>Seguimientos y guardados en este dispositivo.</small></aside></div></div>`;
+    )}<small>${user ? "Biblioteca sincronizada con tu cuenta." : "Seguimientos y guardados en este dispositivo."}</small></aside></div></div>`;
 }
 function formatText(text) {
   return esc(text)
@@ -359,19 +583,16 @@ function highlight(id) {
     return popup("Selecciona una frase del texto primero.");
   const text = sel.toString().trim();
   if (text.length > 400) return popup("Selecciona hasta 400 caracteres.");
-  const list = JSON.parse(localStorage.getItem("notes" + id) || "[]");
-  if (!list.includes(text)) list.push(text);
-  localStorage.setItem("notes" + id, JSON.stringify(list));
-  render();
+  return changeItem("notes", id, true, text);
 }
 function notes(id) {
-  let list = JSON.parse(localStorage.getItem("notes" + id) || "[]");
+  let list = JSON.parse(item("notes", id) || "[]");
   return list.length
     ? "<details><summary>Mis citas · " +
         list.length +
         "</summary>" +
         list.map((t) => "<blockquote>" + esc(t) + "</blockquote>").join("") +
-        `<button onclick="localStorage.removeItem('notes${id}');render()">Borrar mis citas</button></details>`
+        `<button onclick="changeItem('notes','${id}',false)">Borrar mis citas</button></details>`
     : "";
 }
 async function clap(btn, id, on) {
@@ -395,6 +616,12 @@ function discussion(w, d) {
 async function read(w) {
   const d = await api("read/" + w.id),
     parts = d.content.split("\n---\n");
+  if (location.hash === "#continuar" && item("progress", w.id))
+    step = Math.min(
+      parts.length - 1,
+      Number(item("progress", w.id).split(":")[0]),
+    );
+  step = Math.min(parts.length - 1, step);
   const key = "visit" + w.id;
   if (!sessionStorage.getItem(key)) {
     sessionStorage.setItem(key, "1");
@@ -612,7 +839,7 @@ async function panel() {
   panelData = await api("panel");
   const root = user.role === "SUPERADMIN",
     { works: items, orders } = panelData;
-  return `<div class="row between"><span class="label">${root ? "Superadmin" : "Escritor"}</span><button onclick="logout()">Cerrar sesión</button></div><h1>${esc(user.name)}</h1><div class="row"><a href="#editar" class="btn">+ Nueva publicación</a><button onclick="profile()">Mi perfil</button><button onclick="passwordForm()">Cambiar contraseña</button>${root ? '<button class="pill" onclick="newUser()">Crear escritor</button>' : ""}</div><div class="stats"><div>Publicaciones<b>${items.length}</b></div><div>En revisión<b>${items.filter((w) => w.state === "REVIEW").length}</b></div><div>Pedidos recientes<b>${orders.length}</b></div></div>${insights(root)}<h2>Obras</h2>${items.map((w, j) => `<div class="row item"><img src="${w.cover}"><strong>${esc(w.title)} · ${esc(w.author.name)}</strong>${{ REVIEW: "En revisión", DRAFT: "Borrador", PUBLISHED: "Publicado", HIDDEN: "Oculto" }[w.state]}${w.state === "DRAFT" && w.authorId === user.id ? '<a href="#editar/' + w.id + '">Editar</a>' : ""}${root ? '<button class="pill" onclick="review(' + j + ')">Revisar</button>' : ""}</div>`).join("")}<h3>Últimos pedidos (hasta 100)</h3>${orders.map((o) => `<div class="row item"><strong>${esc(o.work.title)} · ${money(o)}<br><small>${o.id}</small></strong>${o.status}${root ? (o.status === "Iniciado" ? ["Pagado", "Cancelado"] : o.status === "Pagado" ? ["Entregado"] : []).map((v) => `<button class="pill" onclick="order('${o.id}','${v}')">${v}</button>`).join("") : ""}</div>`).join("")}`;
+  return `<div class="row between"><span class="label">${root ? "Superadmin" : "Escritor"}</span><a class="pill" href="#biblioteca">Mi biblioteca y avisos</a><button onclick="logout()">Cerrar sesión</button></div><h1>${esc(user.name)}</h1><div class="row"><a href="#editar" class="btn">+ Nueva publicación</a><button onclick="profile()">Mi perfil</button><button onclick="passwordForm()">Cambiar contraseña</button>${root ? '<button class="pill" onclick="newUser()">Crear escritor</button>' : ""}</div><div class="stats"><div>Publicaciones<b>${items.length}</b></div><div>En revisión<b>${items.filter((w) => w.state === "REVIEW").length}</b></div><div>Pedidos recientes<b>${orders.length}</b></div></div>${insights(root)}<h2>Obras</h2>${items.map((w, j) => `<div class="row item"><img src="${w.cover}"><strong>${esc(w.title)} · ${esc(w.author.name)}</strong>${{ REVIEW: "En revisión", DRAFT: "Borrador", PUBLISHED: "Publicado", HIDDEN: "Oculto" }[w.state]}${w.state === "DRAFT" && w.authorId === user.id ? '<a href="#editar/' + w.id + '">Editar</a>' : ""}${root ? '<button class="pill" onclick="review(' + j + ')">Revisar</button>' : ""}</div>`).join("")}<h3>Últimos pedidos (hasta 100)</h3>${orders.map((o) => `<div class="row item"><strong>${esc(o.work.title)} · ${money(o)}<br><small>${o.id}</small></strong>${o.status}${root ? (o.status === "Iniciado" ? ["Pagado", "Cancelado"] : o.status === "Pagado" ? ["Entregado"] : []).map((v) => `<button class="pill" onclick="order('${o.id}','${v}')">${v}</button>`).join("") : ""}</div>`).join("")}`;
 }
 function review(j) {
   const w = panelData.works[j];
@@ -694,16 +921,38 @@ document.onsubmit = async (e) => {
   }
   e.submitter.disabled = true;
   try {
-    await api(path, body);
+    const result = await api(path, body);
+    if (path === "forgot") {
+      return popup(
+        'Si la cuenta existe, recibirás un código válido por 15 minutos.<button class="btn" onclick="recover()">Ingresar código</button>',
+      );
+    }
+    if (["recover", "backup", "password"].includes(path)) {
+      if (path !== "backup") {
+        user = null;
+        history.replaceState(null, "", "/");
+        await load();
+        await render();
+      }
+      return showCode(result.backup);
+    }
+    if (path === "register") {
+      dlg.close();
+      await load();
+      history.replaceState(null, "", "/#biblioteca");
+      await render();
+      return showCode(result.backup);
+    }
+
     if (f.dataset.key) sessionStorage.removeItem(f.dataset.key);
     if (path.startsWith("comments/")) {
       f.reset();
       return popup("Gracias. Tu respuesta está pendiente de moderación.");
     }
-    if (path === "password") return location.replace("/");
+
     dlg.close();
     await load();
-    go("panel");
+    go(user?.role === "READER" ? "biblioteca" : "panel");
     if (path === "users") popup("Cuenta creada.");
   } catch (err) {
     let msg =
@@ -758,8 +1007,7 @@ async function render() {
       break;
     case "guardados":
       inner =
-        "<h1>Guardados</h1>" +
-        cards(works.filter((w) => localStorage.getItem("fav" + w.id)));
+        "<h1>Guardados</h1>" + cards(works.filter((w) => item("fav", w.id)));
       break;
     case "autores":
       inner =
@@ -796,18 +1044,37 @@ async function render() {
       inner =
         '<h1>Herramientas</h1><div class="split"><section class="section"><h2>Escribiendo</h2><p>Organiza tus ideas, personajes y capítulos. Prepara tu manuscrito para publicarlo.</p></section><section class="section"><h2>Lee.pe</h2><p>Organiza tu biblioteca digital y disfruta tus libros en PDF y EPUB.</p></section></div>';
       break;
+    case "recuperar":
+      inner = "Recuperar acceso";
+      await recover();
+      break;
+    case "biblioteca":
+      if (user) {
+        await syncShelf();
+        inner = libraryView();
+      } else {
+        inner = "Inicia sesión para sincronizar tu biblioteca.";
+        access();
+      }
+      break;
     case "panel":
     case "editar":
       if (!user) {
         access();
         inner = "Acceso reservado";
-      } else if (r === "panel") inner = await panel();
+      } else if (user.role === "READER")
+        inner =
+          r === "panel"
+            ? libraryView()
+            : '<a href="#publicar">Solicitar acceso de escritor →</a>';
+      else if (r === "panel") inner = await panel();
       else {
         panelData = await api("panel");
         inner = editor(panelData.works.find((x) => x.id === id));
       }
       break;
     case "ficha":
+    case "continuar":
     case "leer":
       full = w
         ? w.kind === "Libro" && r === "ficha"
@@ -820,6 +1087,23 @@ async function render() {
   }
   if (frame !== version) return;
   main.innerHTML = full || '<section class="wrap">' + inner + "</section>";
+  if (r === "continuar" && w && item("progress", w.id) && $(".essay .prose")) {
+    const text = $(".essay .prose"),
+      percent = Number(item("progress", w.id).split(":")[1]);
+    history.replaceState(null, "", url(w) + "#leer");
+    requestAnimationFrame(() =>
+      window.scrollTo({
+        top: Math.max(
+          0,
+          text.getBoundingClientRect().top +
+            scrollY +
+            (text.offsetHeight * percent) / 100 -
+            innerHeight,
+        ),
+        behavior: "instant",
+      }),
+    );
+  }
   activateEditor();
   setup();
   landscape();
@@ -844,4 +1128,31 @@ window.onhashchange = () => {
 document.addEventListener("click", (e) => {
   if (e.target.closest("dialog a")) dlg.close();
 });
+if (typeof window !== "undefined" && document.currentScript) {
+  window.setInterval(async () => {
+    if (
+      !user ||
+      document.hidden ||
+      dlg.open ||
+      $("main form") ||
+      location.hash === "#editar"
+    )
+      return;
+    const prior = JSON.stringify(shelf);
+    try {
+      await syncShelf();
+      if (
+        prior !== JSON.stringify(shelf) &&
+        location.hash === "#biblioteca" &&
+        !dlg.open
+      )
+        await render();
+    } catch {
+      /* La siguiente sincronización recupera los cambios tras una desconexión. */
+    }
+  }, 90000);
+  window.addEventListener("pageshow", (e) => {
+    if (e.persisted) location.reload();
+  });
+}
 load().then(render);

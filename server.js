@@ -1,3 +1,4 @@
+import { readerRoutes, alertUsers, onPublication } from "./readers.js";
 import express from "express";
 import helmet from "helmet";
 import cookieParser from "cookie-parser";
@@ -113,6 +114,12 @@ const safeUser = { id: true, name: true, bio: true, photo: true };
 const publicWork = { state: "PUBLISHED" };
 const signed = (r, s, next) =>
   r.user ? next() : s.status(401).json({ error: "Inicia sesión" });
+function editorial(r, s, next) {
+  signed(r, s, () => {
+    check(r.user.role !== "READER", 403, "Solo para escritores");
+    next();
+  });
+}
 function admin(r, s, next) {
   check(r.user?.role === "SUPERADMIN", 403, "Acceso restringido");
   next();
@@ -134,6 +141,21 @@ app.use("/api", async (r, s, next) => {
       })
     )?.user;
   next();
+});
+readerRoutes({
+  app,
+  db,
+  limit,
+  signed,
+  field,
+  email,
+  check,
+  pass,
+  hash,
+  token,
+  digest,
+  cookie,
+  base,
 });
 app.post("/api/login", limit(10), async (r, s) => {
   let u = await db.user.findUnique({ where: { email: email(r.body.email) } });
@@ -175,15 +197,21 @@ app.post("/api/password", signed, limit(8), async (r, s) => {
     403,
     "Contraseña incorrecta",
   );
-  const password = await hash(pass(r.body.password));
+  const password = await hash(pass(r.body.password)),
+    backup = token().slice(0, 32);
   await db.$transaction([
     db.user.update({
       where: { id: u.id, password: u.password },
-      data: { password },
+      data: {
+        password,
+        backup: digest(backup),
+        resetUntil: null,
+        resetDigest: null,
+      },
     }),
     db.session.deleteMany({ where: { userId: u.id } }),
   ]);
-  s.clearCookie("sid", cookie).json({ ok: true });
+  s.clearCookie("sid", cookie).json({ backup });
 });
 app.post("/api/users", admin, async (r, s) => {
   let b = r.body;
@@ -218,7 +246,7 @@ async function image(file) {
       .end(buffer),
   );
 }
-app.post("/api/profile", signed, upload, async (r, s) => {
+app.post("/api/profile", editorial, upload, async (r, s) => {
   await db.user.update({
     where: { id: r.user.id },
     data: {
@@ -236,7 +264,7 @@ const workFiles = multer({
   { name: "image", maxCount: 1 },
   { name: "gallery", maxCount: 4 },
 ]);
-app.post("/api/works", signed, limit(30), workFiles, async (r, s) => {
+app.post("/api/works", editorial, limit(30), workFiles, async (r, s) => {
   let b = r.body,
     kind = field(b.kind),
     cents = Math.round(Number(b.price) * 100);
@@ -303,6 +331,11 @@ app.post("/api/review/:id", admin, async (r, s) => {
   );
   let where = { id: r.params.id, updated: new Date(r.body.updated) };
   await db.$transaction(async (tx) => {
+    const previous = await tx.work.findFirst({
+      where,
+      include: { author: { select: { name: true } } },
+    });
+    check(previous, 409, "Actualiza el panel");
     if (featured)
       await tx.work.updateMany({
         where: { featured: true, id: { not: r.params.id } },
@@ -318,10 +351,19 @@ app.post("/api/review/:id", admin, async (r, s) => {
       409,
       "Actualiza el panel",
     );
+    if (state === "PUBLISHED" && previous.state !== "PUBLISHED")
+      await onPublication(tx, previous);
+    if (state === "DRAFT" && previous.state !== "DRAFT")
+      await alertUsers(
+        tx,
+        previous.id,
+        [previous.authorId],
+        "Vuelve a borrador · " + previous.title,
+      );
   });
   s.json({ ok: true });
 });
-app.get("/api/panel", signed, async (r, s) => {
+app.get("/api/panel", editorial, async (r, s) => {
   let root = r.user.role === "SUPERADMIN";
   let works = await db.work.findMany({
     where: root ? {} : { authorId: r.user.id },
@@ -466,6 +508,7 @@ app.post("/api/comments/:id", limit(6), async (r, s) => {
   await db.response.create({
     data: {
       workId: w.id,
+      readerId: r.user?.id,
       name: field(r.body.name, 60),
       body: field(r.body.body, 1200),
     },
@@ -476,7 +519,23 @@ app.post("/api/moderate/:id", admin, async (r, s) => {
   const where = { id: r.params.id };
   check(["approve", "remove"].includes(r.body.action));
   if (r.body.action === "approve")
-    await db.response.update({ where, data: { approved: true } });
+    await db.$transaction(async (tx) => {
+      const response = await tx.response.findUniqueOrThrow({
+        where,
+        include: { work: { select: { title: true, authorId: true } } },
+      });
+      const change = await tx.response.updateMany({
+        where: { ...where, approved: false },
+        data: { approved: true },
+      });
+      if (change.count)
+        await alertUsers(
+          tx,
+          response.workId,
+          [response.readerId, response.work.authorId],
+          "Respuesta publicada · " + response.work.title,
+        );
+    });
   else await db.response.delete({ where });
   s.json({ ok: true });
 });
@@ -507,7 +566,12 @@ app.post("/api/reset/:id", admin, limit(12), async (r, s) => {
   await db.$transaction([
     db.user.update({
       where: { id },
-      data: { password: await hash(temporary) },
+      data: {
+        password: await hash(temporary),
+        backup: null,
+        resetUntil: null,
+        resetDigest: null,
+      },
     }),
     db.session.deleteMany({ where: { userId: id } }),
   ]);
@@ -535,6 +599,7 @@ app.get("/api/read/:id", async (r, s) => {
   const w = await published(r.params.id);
   const responses = await db.response.findMany({
     where: { workId: w.id, approved: true },
+    select: { id: true, created: true, body: true, name: true },
     orderBy: { created: "desc" },
     take: 100,
   });

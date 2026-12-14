@@ -14,7 +14,10 @@ const salt = randomBytes(32).toString("hex");
 const password =
   salt + ":" + (await promisify(scrypt)(next, salt, 64)).toString("hex");
 await db.$transaction([
-  db.user.update({ where: { id }, data: { password } }),
+  db.user.update({
+    where: { id },
+    data: { password, backup: null, resetDigest: null, resetUntil: null },
+  }),
   db.session.deleteMany({ where: { userId: id } }),
 ]);
 await db.$disconnect();

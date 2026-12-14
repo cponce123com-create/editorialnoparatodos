@@ -122,6 +122,147 @@ test("editorial con PostgreSQL desechable", async (t) => {
     for (const name of ["pdf.mjs", "pdf.worker.mjs", "zip.mjs"])
       await guest.get("/vendor/" + name).expect(200);
   });
+  const a = request.agent(app),
+    b = request.agent(app),
+    other = request.agent(app);
+  const creds = {
+    email: "reader@example.test",
+    password: randomUUID(),
+    name: "Lector",
+  };
+  let backup, userId;
+  await t.test("Registro opcional y permisos de lector", async () => {
+    const res = await post(a, "register", {
+      ...creds,
+      role: "SUPERADMIN",
+    }).expect(200);
+    backup = res.body.backup;
+    const session = (await a.get("/api/catalog")).body.user;
+    userId = session.id;
+    assert.equal(session.role, "READER");
+    assert(!("backup" in session));
+    await a.get("/api/panel").expect(403);
+    for (const path of ["works", "profile", "users", "review/demo1"])
+      await post(a, path, {}).expect(403);
+    await guest.get("/api/library").expect(401);
+    await post(other, "register", {
+      ...creds,
+      email: "another@example.test",
+    }).expect(200);
+    await post(b, "login", creds).expect(200);
+  });
+  await t.test(
+    "Biblioteca compartida entre dispositivos y aislada entre cuentas",
+    async () => {
+      const send = (actor, kind, target, value = "", on = true) =>
+        post(actor, "library", { kind, target, value, on, userId });
+      const target = (await db.work.findUnique({ where: { id: "demo6" } }))
+        .authorId;
+      await send(a, "follow", target).expect(200);
+      await Promise.all([
+        send(a, "fav", "demo2").expect(200),
+        send(b, "notes", "demo6", "Una frase").expect(200),
+      ]);
+      await send(b, "notes", "demo6", "Una frase").expect(200);
+      await send(a, "progress", "demo6", "0:42").expect(200);
+      await send(b, "topic", "Opinión").expect(200);
+      await send(other, "fav", "demo0").expect(409);
+      assert.equal((await other.get("/api/library")).body.items.length, 0);
+      assert.equal((await b.get("/api/library")).body.items.length, 5);
+      await send(b, "fav", "demo2", "", false).expect(200);
+      assert.equal((await a.get("/api/library")).body.items.length, 4);
+      await send(b, "progress", "demo6", "not valid").expect(400);
+    },
+  );
+  await t.test(
+    "Avisos por autor y moderación, pausa y lectura en otra sesión",
+    async () => {
+      const publish = async (state) => {
+        let w = await db.work.findUnique({ where: { id: "demo6" } });
+        await post(root, "review/demo6", {
+          state,
+          updated: w.updated,
+          score: null,
+          featured: false,
+        }).expect(200);
+      };
+      await publish("HIDDEN");
+      await publish("PUBLISHED");
+      await publish("PUBLISHED");
+      assert.equal((await b.get("/api/library")).body.alerts.length, 1);
+      assert.equal((await other.get("/api/library")).body.alerts.length, 0);
+      await post(a, "comments/demo6", {
+        name: "Lector",
+        body: "Mi respuesta pública",
+      }).expect(200);
+      const c = await db.response.findFirstOrThrow({
+        where: { readerId: userId },
+      });
+      await post(root, "moderate/" + c.id, { action: "approve" }).expect(200);
+      assert(
+        !("readerId" in (await guest.get("/api/read/demo6")).body.responses[0]),
+      );
+      await post(b, "alerts", {}).expect(200);
+      assert((await a.get("/api/library")).body.alerts.every((x) => x.seen));
+      await post(a, "alerts", { notify: false }).expect(200);
+      await publish("HIDDEN");
+      await publish("PUBLISHED");
+      assert.equal((await b.get("/api/library")).body.alerts.length, 2);
+    },
+  );
+  await t.test(
+    "Código de respaldo de uso único y cierre de todas las sesiones",
+    async () => {
+      const data = { email: creds.email, password: randomUUID(), code: backup };
+      const results = await Promise.all([
+        post(a, "recover", data),
+        post(b, "recover", data),
+      ]);
+      assert.deepEqual(results.map((x) => x.status).sort(), [200, 400]);
+      await a.get("/api/library").expect(401);
+      await b.get("/api/library").expect(401);
+      await post(a, "login", creds).expect(401);
+      await post(a, "login", data).expect(200);
+    },
+  );
+  await t.test(
+    "Recuperación por correo simulada, caducidad y no reutilización",
+    async () => {
+      env.RESEND_API_KEY = "mock";
+      env.MAIL_FROM = "test@example.test";
+      let receive;
+      const sent = new Promise((resolve) => (receive = resolve));
+      app.locals.sendRecovery = async (address, code) => {
+        assert.equal(address, creds.email);
+        receive(code);
+      };
+      const known = await post(guest, "forgot", { email: creds.email }).expect(
+        200,
+      );
+      const unknown = await post(guest, "forgot", {
+        email: "unknown@example.test",
+      }).expect(200);
+      assert.deepEqual(known.body, unknown.body);
+      const data = {
+        email: creds.email,
+        password: randomUUID(),
+        code: await sent,
+      };
+      await post(guest, "recover", data).expect(200);
+      await post(guest, "recover", data).expect(400);
+      await a.get("/api/library").expect(401);
+      const again = new Promise((resolve) => (receive = resolve));
+      await post(guest, "forgot", { email: creds.email }).expect(200);
+      data.code = await again;
+      await db.user.update({
+        where: { id: userId },
+        data: { resetUntil: new Date(0) },
+      });
+      await post(guest, "recover", data).expect(400);
+      delete env.RESEND_API_KEY;
+      delete env.MAIL_FROM;
+    },
+  );
   await t.test("voto reemplazable y compra manual", async () => {
     for (let stars of [3, 5])
       await post(guest, "vote/demo0", { stars }).expect(200);
