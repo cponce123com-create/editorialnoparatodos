@@ -46,8 +46,10 @@ function chooseFilter(id, label, values) {
   );
   return `<select id="${id}" aria-label="${label}" data-change-action="a188c4cc69c1a"><option value="">${label}</option>${options.map((v) => `<option>${esc(v)}</option>`).join("")}</select>`;
 }
+const catalogWorks = () => location.pathname === "/catalogo" ? works.filter((w) => w.kind === "Libro") : works;
 function explore() {
-  return `<div class="discover"><div class="label">Libros y revista</div><h1>¿Qué quieres leer?</h1>
+  const works = catalogWorks();
+  return `<div class="discover"><div class="label">${location.pathname === "/catalogo" ? "Editorial · Libros" : "Buscar en toda la web"}</div><h1>¿Qué quieres leer?</h1>
  <div class="discoverQuery"><input id="q" type="search" maxlength="100" placeholder="Título, autor, personaje o frase…" aria-label="Buscar en el catálogo" list="hints" autocomplete="off" data-input-action="af0f852c2508b"><datalist id="hints"></datalist><button class="btn" data-action="a622ed4facbff">Sorpréndeme ↗</button></div>
  <div class="row moods">${moods.map((m) => `<button class="pill" aria-pressed="false" data-mood="${m}" data-action="aa57ea39d1d7b">${m}</button>`).join("")}</div>
  <div class="discoverFilters">${chooseFilter(
@@ -80,6 +82,7 @@ let searchTimer,
   searchSequence = 0,
   searchResults;
 function filter() {
+  const works = catalogWorks();
   const el = $("#q"),
     query = el.value.trim(),
     q = fold(query),

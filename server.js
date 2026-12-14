@@ -1,4 +1,5 @@
 import compression from "compression";
+import { isDirectPost, signatureId, publicByline, publicAuthorWhere } from "./blog.js";
 import { assetRoutes, assetTemplate } from "./assets.js";
 import { files, editionFileKey } from "./generated.js";
 import { parseUpdated } from "./dates.js";
@@ -500,10 +501,15 @@ app.post("/api/works", editorial, limit(240), workFiles, async (r, s) => {
       : null;
   const optional = (x, n) => (x ? field(x, n) : "");
   const auto = b.action === "auto";
+  check([undefined, "auto", "draft", "review", "publish"].includes(b.action));
+  check(b.action !== "publish" || isDirectPost(kind), 403, "Los libros y otros formatos conservan su revisión editorial");
+  const penName = kind === "Panfleto" && b.signature === "pen" ? field(b.penName, 60) : "";
   const draftField = (v, n = 120) =>
     auto && (!v || !String(v).trim()) ? "" : field(v, n);
   if (b.newKey) check(/^draft[a-f0-9]{32}$/.test(b.newKey));
   let data = {
+    penName,
+    signatureId: penName ? signatureId(r.user.id, penName) : "",
     articleHtml,
     coverCaption: optional(b.coverCaption, 300),
     coverCredit: optional(b.coverCredit, 180),
@@ -517,7 +523,7 @@ app.post("/api/works", editorial, limit(240), workFiles, async (r, s) => {
       articleHtml ? plainArticle(articleHtml) : b.content,
       80000,
     ),
-    state: b.action === "review" ? "REVIEW" : "DRAFT",
+    state: b.action === "publish" ? "PUBLISHED" : b.action === "review" ? "REVIEW" : "DRAFT",
   };
   if (b.sampleText !== undefined) data.sampleText = String(b.sampleText).trim();
   if (data.cents && data.sampleText) validateSample(data.sampleText);
@@ -552,6 +558,8 @@ app.post("/api/works", editorial, limit(240), workFiles, async (r, s) => {
   }
   const prior = where ? await db.work.findFirst({ where }) : null;
   if (where) check(prior, 409, "Borrador modificado o bloqueado");
+  // Do not associate a private signature with a public account-owned series.
+  if (penName) data.seriesId = null;
   check(
     !cents || !(data.seriesId === undefined ? prior?.seriesId : data.seriesId),
     400,
@@ -581,10 +589,15 @@ app.post("/api/works", editorial, limit(240), workFiles, async (r, s) => {
         "Otra pestaña guardó cambios. Copia tu texto y vuelve a abrir la publicación.",
       );
       await remember(tx, prior);
+      if (data.state === "PUBLISHED") {
+        await tx.preview.deleteMany({ where: { workId: prior.id } });
+        await onPublication(tx, { ...prior, ...data, author: { name: r.user.name } });
+      }
       return rows[0];
     });
   } else {
-    saved = await db.work.create({
+    saved = await db.$transaction(async (tx) => {
+      const work = await tx.work.create({
       data: {
         ...data,
         id: b.newKey || undefined,
@@ -592,9 +605,23 @@ app.post("/api/works", editorial, limit(240), workFiles, async (r, s) => {
         cover: data.cover || "/hills.webp",
       },
       select,
+      });
+      if (data.state === "PUBLISHED") await onPublication(tx, { ...data, id: work.id, authorId: r.user.id, author: { name: r.user.name } });
+      return work;
     });
   }
   s.json({ ok: true, ...saved });
+});
+app.post("/api/blog-draft/:id", editorial, limit(30), async (r, s) => {
+  const where = { id: r.params.id, authorId: r.user.id, kind: { in: ["Opinión", "Panfleto"] }, state: "PUBLISHED", updated: parseUpdated(r.body.updated), edition: null };
+  await db.$transaction(async (tx) => {
+    const previous = await tx.work.findFirst({ where });
+    check(previous, 409, "Actualiza el panel. Solo puedes retirar tus propios artículos publicados");
+    const result = await tx.work.updateMany({ where, data: { state: "DRAFT", featured: false, scheduled: null } });
+    check(result.count, 409, "Otra pestaña modificó la publicación");
+    await remember(tx, previous);
+  });
+  s.json({ ok: true });
 });
 app.post("/api/review/:id", admin, async (r, s) => {
   let { state, score, featured } = r.body;
@@ -764,13 +791,7 @@ const editionInfo = {
   select: { authorName: true, biography: true, collection: true },
 };
 function byline(w) {
-  if (w.edition)
-    w.author = {
-      ...w.author,
-      name: w.edition.authorName,
-      bio: w.edition.biography,
-    };
-  return w;
+  return publicByline(w);
 }
 app.post("/api/release-due", limit(12), async (r, s) => {
   const secret = env.PUBLICATION_TOKEN;
@@ -890,7 +911,9 @@ app.post("/api/applause/:id", limit(45), async (r, s) => {
   });
 });
 app.post("/api/comments/:id", limit(6), async (r, s) => {
+  check(!r.body.website, 400, "No se pudo enviar la opinión");
   const w = await published(r.params.id);
+  const contact = r.user ? null : email(r.body.email);
   const parentId = r.body.parentId || null;
   if (parentId)
     check(
@@ -912,7 +935,8 @@ app.post("/api/comments/:id", limit(6), async (r, s) => {
       parentId,
       spoiler: !!r.body.spoiler,
       review: !!r.body.review,
-      name: r.user?.name || field(r.body.name, 60),
+      email: contact,
+      name: (r.user && w.signatureId === signatureId(r.user.id, w.penName || "") ? w.penName : r.user?.name) || (r.body.name ? field(r.body.name, 60) : "Lector"),
       body: field(r.body.body, 1200),
     },
   });
@@ -995,7 +1019,7 @@ const fixedModified = statSync("template.html").mtime.toISOString();
 app.get("/sitemap.xml", async (r, s) => {
   const list = await db.work.findMany({
     where: publicWork,
-    select: { id: true, authorId: true, updated: true },
+    select: { id: true, authorId: true, signatureId: true, updated: true },
     orderBy: [{ updated: "desc" }, { id: "asc" }],
     take: 50000,
   });
@@ -1003,13 +1027,14 @@ app.get("/sitemap.xml", async (r, s) => {
     "/",
     "/catalogo",
     "/revista",
+    "/blog",
     ...Object.keys(publicPages),
     "/privacidad",
     "/terminos",
     "/cookies",
   ];
   s.type("application/xml").send(
-    sitemapXML(sitemapEntries(list, fixed, fixedModified), base, escape),
+    sitemapXML(sitemapEntries(list.map((w) => ({ ...w, authorId: w.signatureId || w.authorId })), fixed, fixedModified), base, escape),
   );
 });
 app.get("/robots.txt", (r, s) =>
@@ -1295,6 +1320,7 @@ app.get(
     "/",
     "/catalogo",
     "/revista",
+    "/blog",
     ...Object.keys(publicPages),
     "/autor/:author",
     "/obra/:id",
@@ -1302,7 +1328,7 @@ app.get(
   async (r, s) => {
     if (r.path !== "/" && r.path.endsWith("/"))
       return s.redirect(301, base + r.path.replace(/\/+$/, ""));
-    const paginated = ["/catalogo", "/revista"].includes(r.path);
+    const paginated = ["/catalogo", "/revista", "/blog"].includes(r.path);
     const page = paginated ? Number(r.query.pagina || 1) : 1;
     check(
       Number.isSafeInteger(page) && page > 0 && page <= 100000,
@@ -1321,25 +1347,15 @@ app.get(
           type: "article",
         }
       : {};
-    const author = r.params.author
-      ? await db.user.findFirst({
-          where: { id: r.params.author, works: { some: publicWork } },
-          select: safeUser,
-        })
-      : null;
+    const authorScope = r.params.author ? publicAuthorWhere(r.params.author) : null;
+    const representative = authorScope ? await db.work.findFirst({
+      where: { ...publicWork, ...authorScope },
+      include: { author: { select: safeUser }, edition: editionInfo },
+      orderBy: [{ created: "desc" }, { id: "asc" }],
+    }) : null;
+    const author = representative ? byline(representative).author : null;
     if (r.params.author) check(author, 404, "Autor no disponible");
     const fixed = publicPages[r.path];
-    if (author) {
-      const shown = await db.work.findFirst({
-        where: { ...publicWork, authorId: author.id },
-        orderBy: [{ created: "desc" }, { id: "asc" }],
-        select: { edition: { select: { authorName: true, biography: true } } },
-      });
-      if (shown?.edition) {
-        author.name = shown.edition.authorName;
-        author.bio = shown.edition.biography;
-      }
-    }
     const pageTitle = fixed
       ? fixed.title + " · No Para Todos"
       : author
@@ -1348,8 +1364,8 @@ app.get(
           ? w.title + " · No Para Todos"
           : r.path === "/catalogo"
             ? "Catálogo de libros y lecturas · No Para Todos"
-            : r.path === "/revista"
-              ? "Revista abierta · No Para Todos"
+            : ["/revista", "/blog"].includes(r.path)
+              ? "Blog · No Para Todos"
               : "No Para Todos — Editorial independiente";
     const description =
       fixed?.description ||
@@ -1374,10 +1390,10 @@ app.get(
           where: {
             ...publicWork,
             ...(author
-              ? { authorId: author.id }
-              : r.path === "/revista"
+              ? authorScope
+              : ["/revista", "/blog"].includes(r.path)
                 ? { kind: { not: "Libro" } }
-                : {}),
+                : r.path === "/catalogo" ? { kind: "Libro" } : {}),
           },
           take: paginated ? 13 : r.path === "/" ? 12 : 60,
           skip: paginated ? (page - 1) * 12 : 0,
@@ -1389,6 +1405,8 @@ app.get(
             coverAlt: true,
             summary: true,
             authorId: true,
+            penName: true,
+            signatureId: true,
             author: { select: { name: true } },
             edition: { select: { authorName: true } },
           },
@@ -1418,11 +1436,11 @@ app.get(
           : "") +
         "</nav>"
       : "";
-    let fallback = `<section class="wrap"><a href="/">Inicio</a> · <a href="/catalogo">Catálogo</a> · <a href="/revista">Revista</a>
+    let fallback = `<section class="wrap"><a href="/">Inicio</a> · <a href="/catalogo">Catálogo</a> · <a href="/blog">Blog</a>
  <h1>${escape(w?.title || author?.name || pageTitle)}</h1>
  ${w ? `<a href="/autor/${w.authorId}">${escape(w.author.name)}</a>` : ""}
  <p>${escape(description)}</p>
- ${w ? (w.cents ? "" : `<article style="white-space:pre-wrap">${escape(w.content)}</article>`) : `<ul>${entries.map((x) => `<li><article><a href="/obra/${x.id}"><img loading="lazy" width="120" src="${escape(x.cover)}" alt="${escape(x.coverAlt || x.title)}"><h2>${escape(x.title)}</h2></a><a href="/autor/${x.authorId}">${escape(x.edition?.authorName || x.author.name)}</a><p>${escape(x.summary)}</p></article></li>`).join("")}</ul>`}
+ ${w ? (w.cents ? "" : `<article style="white-space:pre-wrap">${escape(w.content)}</article>`) : `<ul>${entries.map((x) => `<li><article><a href="/obra/${x.id}"><img loading="lazy" width="120" src="${escape(x.cover)}" alt="${escape(x.coverAlt || x.title)}"><h2>${escape(x.title)}</h2></a><a href="/autor/${x.signatureId || x.authorId}">${escape(x.penName || x.edition?.authorName || x.author.name)}</a><p>${escape(x.summary)}</p></article></li>`).join("")}</ul>`}
  ${pagination}</section>`;
 
     if (fixed) {
@@ -1432,13 +1450,15 @@ app.get(
           where: publicWork,
           select: {
             authorId: true,
+            penName: true,
+            signatureId: true,
             author: { select: { name: true } },
             edition: { select: { authorName: true } },
           },
           orderBy: { created: "desc" },
         });
         const names = new Map(
-          rows.map((x) => [x.authorId, x.edition?.authorName || x.author.name]),
+          rows.map((x) => [x.signatureId || x.authorId, x.penName || x.edition?.authorName || x.author.name]),
         );
         body +=
           "<ul>" +
@@ -1580,7 +1600,7 @@ function notFound(r, s) {
     template,
     {
       title: "Página no encontrada",
-      body: '<p>La dirección no existe o la publicación ya no está disponible.</p><nav aria-label="Volver a la editorial"><a href="/">Inicio</a><a href="/catalogo">Catálogo</a><a href="/revista">Revista</a><a href="/autores">Autores</a></nav>',
+      body: '<p>La dirección no existe o la publicación ya no está disponible.</p><nav aria-label="Volver a la editorial"><a href="/">Inicio</a><a href="/catalogo">Catálogo</a><a href="/blog">Blog</a><a href="/autores">Autores</a></nav>',
       path: r.path,
       base,
       escape,

@@ -2368,3 +2368,6 @@ footer {
     white-space: normal;
   }
 }
+
+.commentTrap { display: none; }
+.signatureChoice { margin: 1rem 0; }

@@ -9,7 +9,7 @@ export const publicPages = {
     title: "Publica con nosotros",
     description:
       "Conoce cómo presentar libros, columnas y otros textos a la editorial No Para Todos.",
-    body: '<p>La publicación es gratuita. Solicita al equipo una cuenta de escritor para enviar tu obra a revisión.</p><a href="/convocatorias">Ver convocatorias</a>',
+    body: '<p>Solicita una cuenta de escritor. Los libros siguen revisión editorial; los panfletos y columnas se publican directamente en el blog por sus autores autorizados.</p><a href="/convocatorias">Ver convocatorias</a>',
   },
   "/herramientas": {
     title: "Herramientas de escritura y lectura",

@@ -3,6 +3,7 @@ import { extras } from "./studio.js";
 import { Editor, Node } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
+import { youtubeURL } from "./media.js";
 
 const validSrc = (src) =>
   /^https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\//.test(src);
@@ -149,6 +150,18 @@ export function mount(f, { api, esc, popup, formatText, works }) {
         role: "textbox",
       },
       handleKeyDown(view, event) {
+        if (event.key === "Enter" && !event.shiftKey && !event.isComposing && view.state.selection.empty) {
+          const paragraph = view.state.selection.$from.parent;
+          const href = paragraph.type.name === "paragraph" && youtubeURL(paragraph.textContent);
+          if (href) {
+            const from = view.state.selection.$from.before();
+            editor.chain().insertContentAt({ from, to: from + paragraph.nodeSize }, [
+              { type: "mediaCard", attrs: { kind: "video", href, title: "Video de YouTube" } },
+              { type: "paragraph" },
+            ]).run();
+            return true;
+          }
+        }
         if (
           event.key === "/" &&
           !view.state.selection.$from.parent.content.size
@@ -174,6 +187,14 @@ export function mount(f, { api, esc, popup, formatText, works }) {
         const file = event.clipboardData?.files[0];
         if (file?.type.startsWith("image/")) {
           photo({}, null, file);
+          return true;
+        }
+        const href = youtubeURL(event.clipboardData?.getData("text/plain") || "");
+        if (href && view.state.selection.$from.parent.type.name === "paragraph" && !view.state.selection.$from.parent.content.size) {
+          editor.chain().insertContent([
+            { type: "mediaCard", attrs: { kind: "video", href, title: "Video de YouTube" } },
+            { type: "paragraph" },
+          ]).run();
           return true;
         }
         return false;
@@ -276,6 +297,7 @@ export function mount(f, { api, esc, popup, formatText, works }) {
     });
   }
   function block(a = {}, pos = null) {
+    const saved = editor.state.selection.from;
     const catalog = works.filter((w) => w.kind === "Libro");
     popup(`<h2>Insertar bloque</h2><form class="blockForm">
  <select name="kind" aria-label="Bloque"><option value="video">YouTube</option><option value="audio">Audio</option><option value="link">Tarjeta de enlace</option><option value="book">Libro del catálogo</option></select>
@@ -340,7 +362,7 @@ export function mount(f, { api, esc, popup, formatText, works }) {
         attrs: { kind: kind.value, href: target, title },
       };
       const chain = editor.chain().focus();
-      if (pos === null) chain.insertContent(node).run();
+      if (pos === null) chain.setTextSelection(saved).insertContent([node, { type: "paragraph" }]).run();
       else chain.insertContentAt({ from: pos, to: pos + 1 }, node).run();
     });
   }
@@ -362,15 +384,16 @@ export function mount(f, { api, esc, popup, formatText, works }) {
     if (name === "+ Imagen") return photo();
     const chain = editor.chain().focus();
     if (name === "Enlace") {
+      const selection = { from: editor.state.selection.from, to: editor.state.selection.to };
       const value = prompt(
         "URL del enlace. Deja el campo vacío para quitarlo.",
         editor.getAttributes("link").href || "https://",
       );
       if (value === null) return;
-      if (!value) return chain.extendMarkRange("link").unsetLink().run();
+      if (!value) return chain.setTextSelection(selection).extendMarkRange("link").unsetLink().run();
       if (!/^https?:\/\//i.test(value) || !URL.canParse(value))
         return popup("Introduce una URL válida con https:// o http://");
-      return chain.extendMarkRange("link").setLink({ href: value }).run();
+      return chain.setTextSelection(selection).extendMarkRange("link").setLink({ href: value }).run();
     }
     actions[name](chain).run();
   }
@@ -399,6 +422,19 @@ export function mount(f, { api, esc, popup, formatText, works }) {
     }
   }
   extras(editor, f, { api, popup, esc });
+  function signature() {
+    const panfleto = fields.kind.value === "Panfleto";
+    const direct = ["Panfleto", "Opinión"].includes(fields.kind.value);
+    find(".signatureChoice").hidden = !panfleto;
+    fields.penName.required = panfleto && fields.signature.value === "pen";
+    fields.penName.parentElement.hidden = !fields.penName.required;
+    const publish = f.querySelector("button[value=publish],button[value=review]");
+    publish.value = direct ? "publish" : "review";
+    publish.textContent = direct ? "Publicar" : "Enviar a revisión";
+  }
+  bindUIEvent(fields.kind, "change", signature);
+  bindUIEvent(fields.signature, "change", signature);
+  signature();
   const hide = () => (bubble.hidden = true);
   window.addEventListener("scroll", hide, { passive: true });
   const cover = find(".coverPreview");
@@ -413,11 +449,13 @@ export function mount(f, { api, esc, popup, formatText, works }) {
   });
   bindUIEvent(find(".previewColumn"), "click", () => {
     popup(
-      `<div class="row"><button data-action="ae5c667dc0b1a">Celular</button><button data-action="aead4c15585fe">Escritorio</button></div><article class="articleBody"><h1>${esc(fields.title.value)}</h1><p>${esc(fields.summary.value)}</p>${cover.hidden ? "" : `<figure><img src="${esc(cover.src)}" alt="${esc(fields.coverAlt.value)}"><figcaption>${esc(fields.coverCaption.value)}<small>${esc(fields.coverCredit.value)}</small></figcaption></figure>`}${editor.getHTML()}</article>`,
+      `<div class="row"><button data-action="ae5c667dc0b1a">Celular</button><button data-action="aead4c15585fe">Escritorio</button></div><article class="articleBody"><h1>${esc(fields.title.value)}</h1><p>${esc(fields.summary.value)}</p><p class="previewSignature">${esc(fields.kind.value === "Panfleto" && fields.signature.value === "pen" ? fields.penName.value : f.dataset.author)}</p>${cover.hidden ? "" : `<figure><img src="${esc(cover.src)}" alt="${esc(fields.coverAlt.value)}"><figcaption>${esc(fields.coverCaption.value)}<small>${esc(fields.coverCredit.value)}</small></figcaption></figure>`}${editor.getHTML()}</article>`,
     );
   });
-  f.restoreColumn = () =>
+  f.restoreColumn = () => {
     editor.commands.setContent(rich.value || plain(body.value));
+    signature();
+  };
   f.syncColumn = () => sync(editor);
   f.dispose = () => {
     window.removeEventListener("scroll", hide);
