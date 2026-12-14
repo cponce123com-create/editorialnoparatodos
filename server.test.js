@@ -142,6 +142,106 @@ test("editorial con PostgreSQL desechable", async (t) => {
     await post(writer, "users", user).expect(403);
     await post(writer, "review/demo1", {}).expect(403);
   });
+  await t.test(
+    "Anotación privada por cuenta y borrado individual",
+    async () => {
+      const userId = (await writer.get("/api/library")).body.userId;
+      const entry = { userId, quote: "mi barrio", note: "Nota solo mía" };
+      await post(guest, "annotation/demo6", entry).expect(401);
+      await post(root, "annotation/demo6", entry).expect(409);
+      await post(writer, "annotation/demo6", entry).expect(200);
+      await post(writer, "annotation/demo6", {
+        ...entry,
+        note: "Nota corregida",
+      }).expect(200);
+      assert.equal(
+        (await writer.get("/api/library")).body.items.filter(
+          (x) => x.kind === "annotation",
+        ).length,
+        1,
+      );
+      assert(!(await root.get("/api/library")).text.includes("Nota corregida"));
+      assert(
+        !(await guest.get("/api/read/demo6")).text.includes("Nota corregida"),
+      );
+      await post(writer, "annotation/demo6", { ...entry, remove: true }).expect(
+        200,
+      );
+      assert(
+        !(await writer.get("/api/library")).text.includes("Nota corregida"),
+      );
+    },
+  );
+  await t.test("Clubes con afiliación, moderación y retirada", async () => {
+    const data = {
+      kind: "Club",
+      title: "Voces del barrio",
+      intro: "Conversación pública",
+      works: ["demo6"],
+      live: false,
+    };
+    await post(writer, "folios", data).expect(403);
+    const { id } = (await post(root, "folios", data).expect(200)).body;
+    const path = "club/" + id,
+      userId = (await writer.get("/api/library")).body.userId;
+    await guest.get("/api/" + path).expect(404);
+    await post(writer, path, { userId, join: true }).expect(404);
+    await post(root, "folios", { ...data, id, revision: 1, live: true }).expect(
+      200,
+    );
+    await post(root, "folios", { ...data, id, revision: 1 }).expect(409);
+    const msg = { userId, body: "Un pasaje que me gusta" };
+    await post(writer, path, msg).expect(403);
+    await post(writer, path, { userId, join: true }).expect(200);
+    await post(writer, path, msg).expect(200);
+    assert.deepEqual((await guest.get("/api/" + path)).body, []);
+    const moderation =
+      "club-post/" + (await root.get("/api/" + path)).body[0].id;
+    await post(writer, moderation, { action: "approve" }).expect(403);
+    await post(root, moderation, { action: "approve" }).expect(200);
+    assert.equal((await guest.get("/api/" + path)).body[0].body, msg.body);
+    await post(root, moderation, { action: "remove" }).expect(200);
+    assert.deepEqual((await guest.get("/api/" + path)).body, []);
+    await post(writer, path, { userId, join: false }).expect(200);
+    await post(writer, path, msg).expect(403);
+    await post(root, "folios", { ...data, id, revision: 2 }).expect(200);
+    assert(!(await guest.get("/api/folios")).text.includes(data.title));
+  });
+  await t.test(
+    "Especial colectivo conserva orden y rechaza obras ausentes",
+    async () => {
+      const f = {
+        title: "Encuentro",
+        intro: "Dos voces",
+        live: true,
+        kind: "Especial",
+        works: ["demo7", "demo6"],
+      };
+      await post(root, "folios", { ...f, works: ["ausente"] }).expect(400);
+      await post(root, "folios", f).expect(200);
+      assert.deepEqual((await guest.get("/api/folios")).body[0].works, f.works);
+    },
+  );
+  await t.test("La PWA solo descarga texto público gratuito", async () => {
+    await guest.get("/api/offline/demo0").expect(404);
+    const { body } = await guest.get("/api/offline/demo6").expect(200);
+    assert.deepEqual(Object.keys(body).sort(), [
+      "author",
+      "content",
+      "id",
+      "title",
+      "updated",
+    ]);
+    assert.match(body.content, /municipalidad/);
+    for (const route of [
+      "/app-192.png",
+      "/app-512.png",
+      "/manifest.webmanifest",
+      "/sw.js",
+      "/offline.html",
+    ])
+      await guest.get(route).expect(200);
+  });
   await t.test("revisión, borradores y versión obsoleta", async () => {
     let data = {
       kind: "Opinión",

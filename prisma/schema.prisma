@@ -321,3 +321,27 @@ model Audience {
 
   @@id([authorId, day])
 }
+
+model Folio {
+  id       String     @id @default(cuid())
+  kind     String
+  title    String
+  intro    String
+  works    String[]
+  live     Boolean    @default(false)
+  revision Int        @default(1)
+  created  DateTime   @default(now())
+  posts    ClubPost[]
+}
+
+model ClubPost {
+  id       String   @id @default(cuid())
+  folioId  String
+  folio    Folio    @relation(fields: [folioId], references: [id], onDelete: Cascade)
+  name     String
+  body     String
+  approved Boolean  @default(false)
+  created  DateTime @default(now())
+
+  @@index([folioId, approved, created])
+}

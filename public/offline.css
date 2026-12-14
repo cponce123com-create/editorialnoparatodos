@@ -1,0 +1,57 @@
+body {
+  margin: auto;
+  max-width: 700px;
+  padding: 5vw;
+  background: #fbf9f3;
+  color: #25261f;
+  font:
+    18px/1.6 Georgia,
+    serif;
+  overflow-wrap: anywhere;
+}
+header,
+section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 0;
+  border-bottom: 1px solid #82796a;
+}
+a {
+  color: inherit;
+}
+header a:first-child {
+  text-decoration: none;
+  font: bold 20px Georgia;
+  letter-spacing: -1px;
+}
+span,
+button {
+  color: #ab2719;
+}
+h1 {
+  font: normal clamp(36px, 7vw, 62px)/1.1 Georgia;
+  letter-spacing: -0.04em;
+}
+article {
+  white-space: pre-wrap;
+  font-size: 1.2em;
+}
+button {
+  background: none;
+  border: 1px solid;
+  border-radius: 2em;
+  padding: 0.7rem;
+  cursor: pointer;
+}
+@media (prefers-color-scheme: dark) {
+  body {
+    background: #1a2421;
+    color: #fff3d7;
+  }
+  button,
+  span {
+    color: #ffaa8c;
+  }
+}

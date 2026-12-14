@@ -2015,3 +2015,110 @@ footer {
     display: none;
   }
 }
+#markSelection[hidden],
+#installNpt[hidden] {
+  display: none !important;
+}
+.folioLinks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px 34px;
+  background: #203c36;
+  padding: 22px 4%;
+  color: #ffefd8;
+  font: italic 19px Georgia;
+}
+.folioLinks a:hover {
+  text-decoration: underline;
+  color: #ffcfac;
+}
+.folioCard {
+  padding: 26px 0;
+  display: flex;
+  gap: 5%;
+  align-items: center;
+  border-bottom: 1px solid #36302150;
+  overflow-wrap: anywhere;
+}
+.folioCard img {
+  width: 23%;
+  max-width: 154px;
+  aspect-ratio: 3/4;
+  object-fit: cover;
+  box-shadow: 0 8px 16px #35241030;
+}
+.folioCard h2,
+.folioHead h1 {
+  font:
+    normal clamp(30px, 5vw, 64px)/1.13 Lora,
+    Georgia;
+  letter-spacing: -0.04em;
+  margin: 12px 0;
+}
+.folioCard small {
+  color: var(--r);
+  font-weight: bold;
+}
+.folioHead {
+  margin: 24px 0;
+  padding: 6%;
+  background: #f6ead3;
+  border-left: 5px solid var(--r);
+  overflow-wrap: anywhere;
+}
+.folioHead p {
+  max-width: 65ch;
+  font: 20px/1.6 Georgia;
+  white-space: pre-line;
+}
+.folioOrder {
+  max-height: 300px;
+  overflow: auto;
+}
+.folioOrder > div,
+.folioOrder label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px;
+}
+.folioOrder label {
+  flex: 1;
+}
+.folioOrder input {
+  width: auto;
+}
+.folioOrder button {
+  padding: 8px;
+}
+.typeTools summary {
+  cursor: pointer;
+  white-space: nowrap;
+}
+.typeTools .row {
+  padding: 12px 0;
+}
+.privateMark {
+  background: #f8d46e99;
+  color: inherit;
+  cursor: pointer;
+  border-bottom: 2px solid #d39a13;
+}
+#annotations {
+  margin: 16px 0;
+}
+#annotations blockquote {
+  overflow-wrap: anywhere;
+  font-size: 1rem;
+}
+#markSelection {
+  position: fixed;
+  bottom: 10vh;
+  z-index: 30;
+  left: 50%;
+  transform: translateX(-50%);
+  box-shadow: 0 5px 24px #221d1c40;
+  white-space: nowrap;
+}

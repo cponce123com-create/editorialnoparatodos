@@ -168,3 +168,13 @@ La portada, /catalogo, /revista, los autores y las obras ofrecen HTML público, 
 La programación se comprueba al arrancar, al revisar una obra y al vencer el siguiente plazo. Si Render suspende el servicio, las entregas vencidas se procesan cuando vuelva a arrancar. La agenda está pensada para una instancia. El catálogo usa variantes de hasta 520 px para las miniaturas de Cloudinary con versión. La primera transformación de cada recurso puede consumir cuota.
 
 Para validar un despliegue, comprueba /healthz, /catalogo, /revista, /sitemap.xml y /feed.xml. Verifica que la API del panel requiera sesión, que las descargas comerciales permanezcan privadas y que una lectura gratuita abra desde un dispositivo móvil.
+
+## Lote F · Lectura y comunidad
+
+En una lectura selecciona hasta 400 caracteres y pulsa Subrayar y anotar. Las notas son privadas y se guardan por cuenta o localmente para visitantes. El menú Aa ajusta tipografía, tamaño, interlineado y fondo en el dispositivo. Las citas anteriores siguen disponibles.
+
+En /#clubes y /#ediciones, el superadmin crea borradores, ordena hasta 40 publicaciones y publica o retira la selección. El primer título aporta la cubierta. Las ediciones reúnen enlaces y firmas, respetando los precios y permisos de cada obra. Los miembros de un club pueden enviar mensajes con su nombre. Solo los aprobados aparecen públicamente. Los clubes se ordenan por afiliación, afinidad y miembros. No se incluyen clubes ni números ficticios.
+
+La aplicación instalable requiere HTTPS o localhost y un navegador compatible. La opción Guardar sin conexión conserva texto gratuito en IndexedDB del navegador. El servicio de caché solo guarda la interfaz de lectura sin conexión. La copia de texto permanece al cerrar sesión o retirar la publicación, como una descarga. Se actualiza manualmente y se elimina en /offline.html o borrando los datos del sitio. El navegador también puede liberar espacio. Cambia la versión en public/sw.js cuando modifiques la interfaz local.
+
+Se aplica la migración 202612140009_folios mediante npm start sin variables adicionales.

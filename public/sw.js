@@ -1,0 +1,39 @@
+const version = "npt-offline-1";
+const shell = ["/offline.html", "/offline.js", "/offline.css", "/marca.svg"];
+self.addEventListener("install", (e) =>
+  e.waitUntil(
+    caches
+      .open(version)
+      .then((c) => c.addAll(shell))
+      .then(() => self.skipWaiting()),
+  ),
+);
+self.addEventListener("activate", (e) =>
+  e.waitUntil(
+    (async () => {
+      for (const k of await caches.keys())
+        if (k.startsWith("npt-offline-") && k !== version)
+          await caches.delete(k);
+      await self.clients.claim();
+    })(),
+  ),
+);
+self.addEventListener("fetch", (e) => {
+  const r = e.request,
+    u = new URL(r.url);
+  if (r.method !== "GET" || u.origin !== location.origin) return;
+  if (shell.includes(u.pathname) && !u.search) {
+    e.respondWith(
+      caches.open(version).then(async (c) => (await c.match(r)) || fetch(r)),
+    );
+  } else if (
+    r.mode === "navigate" &&
+    /^\/(?:$|revista$|catalogo$|obra\/|autor\/)/.test(u.pathname)
+  ) {
+    e.respondWith(
+      fetch(r).catch(() =>
+        caches.open(version).then((c) => c.match("/offline.html")),
+      ),
+    );
+  }
+});
