@@ -1,3 +1,4 @@
+import { equalCredential } from "./credentials.js";
 import { mailReady, sendMail } from "./operations.js";
 import { peruDay } from "./reach.js";
 // Per-account items are updated independently, so saving one work on a device
@@ -180,8 +181,10 @@ export function readerRoutes({
   app.post("/api/backup", signed, limit(6), async (r, s) => {
     const u = await db.user.findUniqueOrThrow({ where: { id: r.user.id } });
     check(
-      (await hash(pass(r.body.current), u.password.split(":")[0])) ===
+      equalCredential(
+        await hash(pass(r.body.current), u.password.split(":")[0]),
         u.password,
+      ),
       403,
       "Contraseña incorrecta",
     );

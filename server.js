@@ -1,3 +1,4 @@
+import { equalCredential } from "./credentials.js";
 import { mfaRoutes } from "./mfa.js";
 import { totpKey } from "./totp.js";
 import {
@@ -26,7 +27,7 @@ import helmet from "helmet";
 import cookieParser from "cookie-parser";
 import { rateLimit } from "express-rate-limit";
 import { PrismaClient } from "@prisma/client";
-import { randomBytes, createHash, scrypt, timingSafeEqual } from "node:crypto";
+import { randomBytes, createHash, scrypt } from "node:crypto";
 import { promisify } from "node:util";
 import { readFileSync, statSync } from "node:fs";
 import multer from "multer";
@@ -239,12 +240,10 @@ app.use("/api", async (r, s, next) => {
       "/mfa-recover",
     ].includes(r.path)
   ) {
-    return s
-      .status(403)
-      .json({
-        error: "Completa la autenticación de dos factores",
-        requiresMfa: true,
-      });
+    return s.status(403).json({
+      error: "Completa la autenticación de dos factores",
+      requiresMfa: true,
+    });
   }
   next();
 });
@@ -302,9 +301,7 @@ app.post("/api/login", limit(10), async (r, s) => {
     u?.password.split(":")[0] || token(),
   );
   check(
-    u &&
-      actual.length === u.password.length &&
-      timingSafeEqual(Buffer.from(actual), Buffer.from(u.password)),
+    u && equalCredential(actual, u.password),
     401,
     "Credenciales incorrectas",
   );
@@ -328,12 +325,7 @@ app.post("/api/logout", async (r, s) => {
 app.post("/api/password", signed, limit(8), async (r, s) => {
   const u = await db.user.findUniqueOrThrow({ where: { id: r.user.id } });
   const actual = await hash(pass(r.body.current), u.password.split(":")[0]);
-  check(
-    actual.length === u.password.length &&
-      timingSafeEqual(Buffer.from(actual), Buffer.from(u.password)),
-    403,
-    "Contraseña incorrecta",
-  );
+  check(equalCredential(actual, u.password), 403, "Contraseña incorrecta");
   const password = await hash(pass(r.body.password)),
     backup = token().slice(0, 32);
   await db.$transaction([

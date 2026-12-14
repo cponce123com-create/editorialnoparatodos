@@ -1,4 +1,5 @@
-import { timingSafeEqual, randomBytes } from "node:crypto";
+import { equalCredential } from "./credentials.js";
+import { randomBytes } from "node:crypto";
 import { makeSecret, sealSecret, openSecret, totpMatch } from "./totp.js";
 export function mfaRoutes({ app, db, signed, limit, check, hash, digest }) {
   async function password(r, u) {
@@ -7,12 +8,7 @@ export function mfaRoutes({ app, db, signed, limit, check, hash, digest }) {
       String(r.body.current || ""),
       u.password.split(":")[0],
     );
-    check(
-      actual.length === u.password.length &&
-        timingSafeEqual(Buffer.from(actual), Buffer.from(u.password)),
-      403,
-      "Contraseña incorrecta",
-    );
+    check(equalCredential(actual, u.password), 403, "Contraseña incorrecta");
   }
   app.post("/api/mfa-start", signed, limit(8), async (r, s) => {
     const u = await db.user.findUniqueOrThrow({ where: { id: r.user.id } });
