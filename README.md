@@ -236,3 +236,9 @@ La interfaz usa acciones declaradas en public/actions.js y delegación por data-
 ## Auditoría · Punto 18
 
 Los PDF, EPUB, portadas y QR generados se reutilizan en memoria durante cinco minutos con claves que incluyen la obra, sus fechas de actualización, revisión y formato. La caché tiene un máximo de 8 MiB y 16 entradas. Comparte la generación simultánea de un mismo archivo y admite hasta ocho generaciones distintas en curso. Los permisos se comprueban antes de consultar la caché. Los archivos mayores que el presupuesto se entregan sin conservarse.
+
+## Auditoría · Punto 19
+
+npm run build agrupa el cliente con esbuild y genera public/assets/manifest.json. El HTML del servidor usa los nombres con hash del cliente, el arranque y el CSS. Los módulos del editor, las imágenes, las fuentes y las utilidades tienen archivos versionados. Los recursos con hash reciben Cache-Control public, max-age=31536000, immutable. Las rutas estables se revalidan o redirigen al recurso versionado. Nunca se aplica caché inmutable a una dirección cuyo contenido puede cambiar.
+
+Se añade compression porque la auditoría pide compresión HTTP mediante middleware y Express no la incluye. El service worker se sirve con revalidación y cambia su versión cuando cambian sus archivos locales. checks/deployment.mjs compara la compilación publicada y sus archivos con la compilación probada antes de confirmar el despliegue.

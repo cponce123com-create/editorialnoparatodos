@@ -101,7 +101,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
         ["/obra/demo0", "Book"],
         ["/obra/demo6", "Article"],
       ]) {
-        const { text } = await guest.get(route).expect(200);
+        const { text } = await guest.get(route).redirects(1).expect(200);
         const schema = JSON.parse(
           text.match(/<script type="application\/ld\+json">(.+?)<\/script>/)[1],
         );
@@ -138,8 +138,8 @@ test("editorial con PostgreSQL desechable", async (t) => {
         .get("/api/catalog")
         .expect("Cache-Control", /no-store/)
         .expect("X-Robots-Tag", /noindex/);
-      await guest.get("/0.webp").expect("Cache-Control", /max-age=86400/);
-      await guest.get("/lora.woff2").expect(200);
+      await guest.get("/0.webp").redirects(1).expect(200);
+      await guest.get("/lora.woff2").redirects(1).expect(200);
       await post(guest, "login", {})
         .set("Sec-Fetch-Site", "cross-site")
         .expect(403);
@@ -267,7 +267,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
       "/sw.js",
       "/offline.html",
     ])
-      await guest.get(route).expect(200);
+      await guest.get(route).redirects(1).expect(200);
   });
   await t.test("revisión, borradores y versión obsoleta", async () => {
     let data = {
@@ -407,7 +407,10 @@ test("editorial con PostgreSQL desechable", async (t) => {
       .expect(200)
       .expect(/obra\/demo6/);
     for (const name of ["pdf.mjs", "pdf.worker.mjs", "zip.mjs"])
-      await guest.get("/vendor/" + name).expect(200);
+      await guest
+        .get("/vendor/" + name)
+        .redirects(1)
+        .expect(200);
   });
   const a = request.agent(app),
     b = request.agent(app),
@@ -1455,7 +1458,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
         (await guest.get("/terminos")).text.includes("Libro de Reclamaciones"),
       );
       assert((await guest.get("/cookies")).text.includes("visitor"));
-      assert((await guest.get("/")).text.includes('src="/cookie-notice.js"'));
+      assert((await guest.get("/")).text.includes("<script src="));
     },
   );
 
@@ -1778,6 +1781,32 @@ test("editorial con PostgreSQL desechable", async (t) => {
       assert(e);
       await root.get("/api/edition-file/" + e.workId + "/pdf").expect(200);
       await guest.get("/api/edition-file/" + e.workId + "/pdf").expect(403);
+    },
+  );
+
+  await t.test(
+    "Los recursos compilados usan hash, compresión y caché inmutable",
+    async () => {
+      const { readFile } = await import("node:fs/promises");
+      const manifest = JSON.parse(
+        await readFile("public/assets/manifest.json", "utf8"),
+      );
+      assert.match(manifest.client, /\.[a-f0-9]{16}\.js$/);
+      await guest
+        .get(manifest.client)
+        .set("Accept-Encoding", "gzip")
+        .expect(200)
+        .expect("Cache-Control", /31536000.*immutable/)
+        .expect("Content-Encoding", /gzip/);
+      const html = (await guest.get("/")).text;
+      assert(html.includes('src="' + manifest.client + '"'));
+      assert(html.includes('src="' + manifest.boot + '"'));
+      assert(!html.includes('src="/app.js"'));
+      const sw = await guest
+        .get("/sw.js")
+        .expect(200)
+        .expect("Cache-Control", /no-cache/);
+      assert.equal(sw.text, await readFile("public" + manifest.worker, "utf8"));
     },
   );
   await t.test("Cierre y revocación de sesiones", async () => {

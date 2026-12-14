@@ -1,3 +1,5 @@
+import compression from "compression";
+import { assetRoutes, assetTemplate } from "./assets.js";
 import { files, editionFileKey } from "./generated.js";
 import { parseUpdated } from "./dates.js";
 import { captureError } from "./errors.js";
@@ -128,6 +130,8 @@ app.use(
     },
   }),
 );
+app.use(compression());
+assetRoutes(app);
 app.get("/lora.woff2", (_, s) =>
   s.sendFile(
     "node_modules/@fontsource/lora/files/lora-latin-400-normal.woff2",
@@ -1241,7 +1245,7 @@ app.post("/api/order/:id", admin, async (r, s) => {
   );
   s.json({ ok: true });
 });
-const template = readFileSync("template.html", "utf8");
+const template = assetTemplate(readFileSync("template.html", "utf8"));
 const escape = (x) =>
   x.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
 legalRoutes({ app, template, base, escape });
