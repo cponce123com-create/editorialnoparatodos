@@ -6,7 +6,18 @@
   /><title>No Para Todos — Editorial independiente</title>
   <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/app-192.png">
   <meta name="theme-color" content="#fbf9f3"><link rel="icon" href="/marca.svg" type="image/svg+xml">
+  <script src="/boot.js"></script>
   <style>
+    #initialLoading { display:none }
+    html[data-boot="pending"] main,html[data-boot="pending"] footer {display:none}
+    html[data-boot="pending"] #initialLoading {display:grid;gap:24px;padding:48px 6%;min-height:70vh;align-content:start}
+    .loadLine,.loadCover{background:#e7e0d1;border-radius:6px}
+    .loadLine{height:18px;width:62%;max-width:540px}
+    .loadLine.title{height:64px;width:75%}
+    .loadGrid{display:grid;grid-template-columns:repeat(3,minmax(0,160px));gap:24px}
+    .loadCover{height:200px}
+    #initialLoading p{font:16px Arial;color:#59554d}
+
     * {
       box-sizing: border-box;
     }
@@ -515,6 +526,7 @@
       </button>
     </div>
   </header>
+  <section id="initialLoading" role="status" aria-live="polite"><p>Preparando la editorial…</p><div class="loadLine title" aria-hidden="true"></div><div class="loadLine" aria-hidden="true"></div><div class="loadGrid" aria-hidden="true"><div class="loadCover"></div><div class="loadCover"></div><div class="loadCover"></div></div></section>
   <main><section class="wrap">Cargando la editorial…</section></main>
   <footer>
     <a href="#inicio" class="logo">NO PARA TODOS<span class="red">.</span></a
