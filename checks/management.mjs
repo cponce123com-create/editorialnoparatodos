@@ -1,3 +1,4 @@
+import { finishQaMfa } from "./mfa-auth.mjs";
 // Executed only against an isolated database by the CI job.
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
@@ -17,6 +18,7 @@ try {
   await page.fill("[name=email]", process.env.SUPERADMIN_EMAIL);
   await page.fill("[name=password]", process.env.SUPERADMIN_PASSWORD);
   await page.click("dialog form button");
+  await finishQaMfa(page);
   page.on("dialog", (dialog) => dialog.accept());
   await click("Editar portada");
   await page.fill('[name="heading"]', "Libros de la semana");

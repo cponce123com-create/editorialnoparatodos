@@ -1,3 +1,5 @@
+import { mfaRoutes } from "./mfa.js";
+import { totpKey } from "./totp.js";
 import {
   visitorSecret,
   issueVisitor,
@@ -66,6 +68,7 @@ function pass(s) {
 }
 export async function init() {
   visitorSecret();
+  totpKey();
   if (!(await db.user.count({ where: { role: "SUPERADMIN" } }))) {
     await db.user.create({
       data: {
@@ -194,33 +197,58 @@ app.use("/api", async (r, s, next) => {
     );
   if (!validVisitor(r.cookies.visitor)) delete r.cookies.visitor;
   if (r.cookies.sid) {
-    const account = (
-      await db.session.findFirst({
-        where: { hash: digest(r.cookies.sid), expires: { gt: new Date() } },
-        select: {
-          user: {
-            select: {
-              ...safeUser,
-              role: true,
-              craft: true,
-              googleSub: true,
-              password: true,
-            },
+    const session = await db.session.findFirst({
+      where: { hash: digest(r.cookies.sid), expires: { gt: new Date() } },
+      select: {
+        mfa: true,
+        user: {
+          select: {
+            ...safeUser,
+            role: true,
+            craft: true,
+            googleSub: true,
+            password: true,
+            totpEnabled: true,
           },
         },
-      })
-    )?.user;
+      },
+    });
+    const account = session?.user;
+    r.sessionHash = digest(r.cookies.sid);
     if (account) {
       const { password, googleSub, ...rest } = account;
       r.user = {
         ...rest,
+        requiresMfa:
+          (account.totpEnabled || account.role === "SUPERADMIN") &&
+          !session.mfa,
         googleLinked: !!googleSub,
         googleOnly: password === "google-only",
       };
     }
   }
+  if (
+    r.user?.requiresMfa &&
+    ![
+      "/catalog",
+      "/login",
+      "/logout",
+      "/mfa-start",
+      "/mfa-confirm",
+      "/mfa-verify",
+      "/mfa-recover",
+    ].includes(r.path)
+  ) {
+    return s
+      .status(403)
+      .json({
+        error: "Completa la autenticación de dos factores",
+        requiresMfa: true,
+      });
+  }
   next();
 });
+mfaRoutes({ app, db, signed, limit, check, hash, digest });
 launchRoutes({
   app,
   db,

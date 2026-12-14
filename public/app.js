@@ -125,7 +125,10 @@ async function load() {
   contact = data.contact;
   toolLinks = data.tools || [];
   titles = works.map((w) => esc(w.title));
-  await syncShelf();
+  if (user?.requiresMfa) {
+    shelf = { items: [], alerts: [], notify: false };
+    accountLabel();
+  } else await syncShelf();
 }
 let shelf = { items: [], alerts: [], notify: true },
   syncId = 0;
@@ -310,7 +313,7 @@ function libraryView() {
  <aside><h3>Avisos · ${unread}</h3>${emailRecovery ? '<button onclick="sendMyAlerts()">Recibir avisos pendientes por correo</button>' : ""}<button class="follow" onclick="alerts({notify:${!shelf.notify}})">${shelf.notify ? "Pausar avisos" : "Activar avisos"}</button> ${unread ? '<button class="mark" onclick="alerts({})">Marcar como leídos</button>' : ""}
  ${shelf.alerts.map((x) => `<a class="notice" href="${works.some((w) => w.id === x.workId) ? "/obra/" + x.workId : "#mesa"}">${x.seen ? "" : "● "}${esc(x.message)}<small>${dateLabel(x)}</small></a>`).join("") || "<p>Aquí verás nuevas publicaciones de los autores que sigues y respuestas aprobadas.</p>"}
  <h3>Siguiendo</h3>${follows.map((w) => '<div class="row voices">' + byline(w) + followButton(w.authorId) + "</div>").join("") || '<a href="/autores">Descubrir autores →</a>'}
- <h3>Cuenta</h3><div class="accountTools">${user.googleLinked ? "Google vinculado ✓" : googleEnabled ? '<button onclick="linkGoogle()">Vincular Google</button>' : ""}${user.googleOnly ? "<small>Gestiona tu acceso desde Google.</small>" : '<button onclick="passwordForm()">Cambiar contraseña</button><button onclick="newBackup()">Nuevo código de respaldo</button>'}<button onclick="importGuest()">Importar lecturas de este navegador</button></div></aside></div></div>`;
+ <h3>Cuenta</h3><div class="accountTools"><button onclick="mfaAccess()">Autenticación de dos factores</button>${user.googleLinked ? "Google vinculado ✓" : googleEnabled ? '<button onclick="linkGoogle()">Vincular Google</button>' : ""}${user.googleOnly ? "<small>Gestiona tu acceso desde Google.</small>" : '<button onclick="passwordForm()">Cambiar contraseña</button><button onclick="newBackup()">Nuevo código de respaldo</button>'}<button onclick="importGuest()">Importar lecturas de este navegador</button></div></aside></div></div>`;
 }
 async function refreshLibrary() {
   await load();
@@ -1100,6 +1103,7 @@ document.onsubmit = async (e) => {
   e.preventDefault();
   const f = e.target,
     path = f.dataset.path;
+  if (f.dataset.mfa) return submitMfa(f);
   if (f.dataset.management) return deskSubmit(f);
   if (f.dataset.new) return newSubmit(f);
   if (f.syncColumn) {
@@ -1210,6 +1214,14 @@ const realSections = [
   "convocatorias",
 ];
 async function render() {
+  if (user?.requiresMfa) {
+    main.innerHTML =
+      '<section class="wrap"><h1>Verifica tu acceso</h1><p>Completa la autenticación de dos factores para continuar.</p><button class="btn" onclick="mfaAccess()">Continuar</button><button onclick="logout()">Cerrar sesión</button></section>';
+    window.finishInitialLoading?.();
+    mfaAccess();
+    return;
+  }
+
   const legacy = location.hash.slice(1);
   if (realSections.includes(legacy))
     history.replaceState(null, "", "/" + legacy);
@@ -1627,4 +1639,50 @@ function promote(id, campaign) {
       .catch(() =>
         popup("No se pudo abrir el diseñador. Vuelve a intentarlo."),
       );
+}
+
+function mfaAccess() {
+  if (user.totpEnabled) {
+    popup(
+      '<h2>Verificación de dos factores</h2><form data-mfa="verify"><label>Código de tu autenticador<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required></label><button class="btn">Verificar acceso</button><output></output></form><details><summary>Perdí el autenticador</summary><form data-mfa="recover"><label>Código de respaldo de segundo factor<input name="code" required autocomplete="off"></label><button class="pill">Recuperar y configurar de nuevo</button><output></output></form></details>',
+    );
+  } else
+    popup(
+      '<h2>Configura tu autenticador</h2><p>Guarda después los códigos de respaldo en un lugar privado.</p><form data-mfa="start">' +
+        (user.googleOnly
+          ? ""
+          : input("current", "Contraseña actual", "", "password")) +
+        '<button class="btn">Preparar autenticador</button><output></output></form>',
+    );
+}
+async function submitMfa(f) {
+  if (f.inert) return;
+  f.inert = true;
+  try {
+    const action = f.dataset.mfa,
+      data = Object.fromEntries(new FormData(f));
+    const result = await api("mfa-" + action, data);
+    if (action === "start") {
+      popup(
+        "<h2>Añade tu cuenta al autenticador</h2><p>Introduce esta clave en tu aplicación de autenticación. Usa TOTP, seis dígitos y cambio cada 30 segundos.</p><code>" +
+          esc(result.secret) +
+          '</code><form data-mfa="confirm"><label>Código de seis dígitos<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required></label><button class="btn">Activar autenticador</button><output></output></form>',
+      );
+      return;
+    }
+    dlg.close();
+    await load();
+    await render();
+    if (result.codes)
+      popup(
+        '<h2>Guarda tus códigos de respaldo</h2><p>Estos códigos permiten recuperar el segundo factor después de iniciar sesión con tu contraseña o Google. Solo se muestran ahora. Al usar uno se invalidará el conjunto y tendrás que configurar un nuevo autenticador.</p><pre class="backup">' +
+          result.codes.map(esc).join("\n") +
+          "</pre>",
+      );
+  } catch (err) {
+    if (f.isConnected) f.querySelector("output").textContent = err.message;
+    else notify(err);
+  } finally {
+    f.inert = false;
+  }
 }

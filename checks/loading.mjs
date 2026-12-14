@@ -1,3 +1,4 @@
+import { finishQaMfa } from "./mfa-auth.mjs";
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({ channel: "chrome", headless: true });
@@ -21,6 +22,7 @@ try {
   await page.fill("[name=email]", process.env.SUPERADMIN_EMAIL);
   await page.fill("[name=password]", process.env.SUPERADMIN_PASSWORD);
   await page.click("dialog form button");
+  await finishQaMfa(page);
   await page.locator(".commandDesk").waitFor();
   let adminReady;
   const adminGate = new Promise((r) => (adminReady = r));

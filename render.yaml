@@ -26,3 +26,5 @@ services:
         value: "false"
       - key: VISITOR_SECRET
         generateValue: true
+      - key: TOTP_ENCRYPTION_KEY
+        sync: false

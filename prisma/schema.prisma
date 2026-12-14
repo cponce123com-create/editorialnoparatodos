@@ -22,6 +22,12 @@ enum State {
 }
 
 model User {
+  totpEnabled Boolean   @default(false)
+  totpSecret  String?
+  totpPending String?
+  totpCounter Int?
+  mfaCodes    MfaCode[]
+
   country     String   @default("")
   links       Json     @default("[]")
   craft       String   @default("AUTHOR")
@@ -50,6 +56,7 @@ model User {
 }
 
 model Session {
+  mfa     Boolean  @default(false)
   hash    String   @id
   user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   userId  String
@@ -378,4 +385,12 @@ model VoteOrigin {
   visitor String
 
   @@id([day, ipHash, workId, visitor])
+}
+
+model MfaCode {
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  hash   String
+
+  @@id([userId, hash])
 }

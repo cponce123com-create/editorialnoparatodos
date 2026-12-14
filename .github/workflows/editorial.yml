@@ -21,6 +21,7 @@ jobs:
       DATABASE_URL: postgresql://postgres:temporal@localhost:5432/postgres
       DIRECT_URL: postgresql://postgres:temporal@localhost:5432/postgres
       TEST_DATABASE: "yes"
+      TOTP_ENCRYPTION_KEY: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
       VISITOR_SECRET: ci-aislado-visitor-no-usar-en-produccion-123456
     steps:
       - uses: actions/checkout@v4
@@ -58,6 +59,9 @@ jobs:
           SEED_DEMO: "true"
         run: |
           npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts --no-audit playwright-core@1.55.0 axe-core@4.10.3
+          cp totp.js "$RUNNER_TEMP/browser/totp.js"
+          cp checks/mfa-auth.mjs "$RUNNER_TEMP/browser/mfa-auth.mjs"
+          export MFA_TEST_FILE="$RUNNER_TEMP/mfa-test.json"
           cp checks/reading.mjs "$RUNNER_TEMP/browser/reading.mjs"
           cp checks/launch.mjs "$RUNNER_TEMP/browser/launch.mjs"
           export AXE_PATH="$RUNNER_TEMP/browser/node_modules/axe-core/axe.min.js"

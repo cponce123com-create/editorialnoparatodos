@@ -1,3 +1,4 @@
+import { totpCode } from "./totp.js";
 import { unzipSync, strFromU8 } from "fflate";
 import { releaseDue } from "./publishing.js";
 import test from "node:test";
@@ -17,6 +18,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
   env.SUPERADMIN_EMAIL = "editor@example.test";
   env.SUPERADMIN_PASSWORD = randomUUID();
   env.SEED_DEMO = "true";
+  env.TOTP_ENCRYPTION_KEY = "a".repeat(64);
   env.VISITOR_SECRET = "secreto-exclusivo-de-pruebas-1234567890";
   env.WHATSAPP_NUMBER = "51999999999";
   await init();
@@ -136,6 +138,14 @@ test("editorial con PostgreSQL desechable", async (t) => {
       email: env.SUPERADMIN_EMAIL,
       password: env.SUPERADMIN_PASSWORD,
     }).expect(200);
+    await root.get("/api/panel").expect(403);
+    const { body: setup } = await post(root, "mfa-start", {
+      current: env.SUPERADMIN_PASSWORD,
+    }).expect(200);
+    const configured = await post(root, "mfa-confirm", {
+      code: totpCode(setup.secret),
+    }).expect(200);
+    assert.equal(configured.body.codes.length, 8);
     await post(root, "users", user)
       .set("Origin", "https://example.invalid")
       .expect(403);
@@ -1584,6 +1594,57 @@ test("editorial con PostgreSQL desechable", async (t) => {
         (await db.order.findUnique({ where: { id: order.id } })).cents,
         2200,
       );
+    },
+  );
+
+  await t.test(
+    "Segundo factor opcional, códigos no reutilizables y cierre de otras sesiones",
+    async () => {
+      const u = await db.user.findUnique({ where: { email: user.email } });
+      // La recuperación de contraseña de una prueba anterior revocó la sesión del escritor.
+      const secure = request.agent(app),
+        otherSession = request.agent(app);
+      const creds = { email: user.email, password: "NuevaClaveDePrueba2026" };
+      await post(secure, "login", creds)
+        .set("X-Forwarded-For", "198.51.100.12")
+        .expect(200);
+      await post(otherSession, "login", creds)
+        .set("X-Forwarded-For", "198.51.100.12")
+        .expect(200);
+      const { body: setup } = await post(secure, "mfa-start", {
+        current: creds.password,
+      }).expect(200);
+      await post(secure, "mfa-confirm", { code: "abc" }).expect(400);
+      const firstCode = totpCode(setup.secret);
+      const { body: enabled } = await post(secure, "mfa-confirm", {
+        code: firstCode,
+      }).expect(200);
+      await otherSession.get("/api/panel").expect(401);
+      assert(
+        !JSON.stringify((await secure.get("/api/catalog")).body.user).includes(
+          setup.secret,
+        ),
+      );
+      assert(
+        !(
+          await db.user.findUnique({ where: { id: u.id } })
+        ).totpSecret.includes(setup.secret),
+      );
+      await post(otherSession, "login", creds)
+        .set("X-Forwarded-For", "198.51.100.12")
+        .expect(200);
+      await otherSession.get("/api/panel").expect(403);
+      await post(otherSession, "mfa-verify", {
+        code: firstCode,
+      }).expect(409);
+      await post(otherSession, "mfa-recover", {
+        code: enabled.codes[0],
+      }).expect(200);
+      await post(otherSession, "mfa-recover", {
+        code: enabled.codes[0],
+      }).expect(400);
+      await secure.get("/api/panel").expect(401);
+      assert.equal(await db.mfaCode.count({ where: { userId: u.id } }), 0);
     },
   );
   await t.test("Cierre y revocación de sesiones", async () => {

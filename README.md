@@ -212,3 +212,9 @@ VISITOR_SECRET firma las cookies visitor y debe mantenerse privado y estable ent
 ## Auditoría · Punto 11
 
 Los clics de compra de un mismo navegador y obra reutilizan el pedido durante la misma hora. Un bloqueo transaccional evita crear duplicados simultáneos. El pedido conserva precio, autor, campaña y regalía originales. Las métricas cuentan el pedido almacenado, no cada clic. Los pedidos previos a la migración 202612140013_order_requests no se agrupan retrospectivamente porque no incluyen un identificador de visitante.
+
+## Auditoría · Punto 12
+
+TOTP es obligatorio para SUPERADMIN y opcional para las demás cuentas. Al siguiente acceso, las cuentas de dirección deben configurar o verificar su autenticador antes de usar las rutas de gestión. Usa seis dígitos y períodos de 30 segundos. Cada código aceptado se consume para impedir su reutilización.
+
+TOTP_ENCRYPTION_KEY debe ser una clave hexadecimal aleatoria de 64 caracteres, guardada de forma estable en Render. Los secretos del autenticador se cifran con AES-256-GCM y los ocho códigos de respaldo se guardan como hashes. Esos códigos solo se muestran al configurar el autenticador. Para recuperar el segundo factor, inicia sesión con contraseña o Google y usa un código de respaldo. Se cerrarán las otras sesiones y se invalidarán los códigos anteriores. Debes configurar un nuevo autenticador antes de entrar al panel de dirección. El código de recuperación de contraseña no desactiva TOTP.
