@@ -42,7 +42,21 @@ test("editorial con PostgreSQL desechable", async (t) => {
     assert.equal(body.works.length, 10);
     assert(!JSON.stringify(body).includes("password"));
     assert(!("content" in body.works[0]));
-    await guest.get("/").expect(200);
+    await guest
+      .get("/")
+      .expect(200)
+      .expect((r) => {
+        assert(
+          r.headers["content-security-policy"].includes(
+            "script-src-attr 'none'",
+          ),
+        );
+        assert(
+          !r.headers["content-security-policy"].includes(
+            "script-src-attr 'unsafe-inline'",
+          ),
+        );
+      });
     await guest
       .get("/obra/demo6")
       .expect(200)

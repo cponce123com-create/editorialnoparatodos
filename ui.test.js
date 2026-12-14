@@ -24,7 +24,11 @@ async function view(path) {
         : { works },
   });
   await w.eval(
-    readFileSync("public/explore.js", "utf8") +
+    readFileSync("public/events.js", "utf8") +
+      "\n" +
+      readFileSync("public/actions.js", "utf8") +
+      "\n" +
+      readFileSync("public/explore.js", "utf8") +
       "\n" +
       readFileSync("public/audience.js", "utf8") +
       "\n" +
@@ -343,6 +347,39 @@ test("Los enlaces antiguos migran a rutas públicas reales", async () => {
     assert.equal(w.location.hash, "");
     assert(w.document.querySelector('nav a[href="/autores"]'));
     assert.match(w.document.querySelector("main").textContent, /Escribiendo/);
+  } finally {
+    w.close();
+  }
+});
+test("Las acciones delegadas transportan datos como texto y reemplazan listeners sin duplicarlos", async () => {
+  const w = await view("/");
+  try {
+    const id = "dato'\"><img src=x onerror=alert(1)>";
+    let calls = [];
+    w.review = (value) => calls.push(value);
+    w.document.querySelector("main").innerHTML = w.reviewButton(id);
+    const button = w.document.querySelector("main button");
+    assert(!w.document.querySelector("main img"));
+    assert(!button.hasAttribute("onclick"));
+    button.click();
+    assert.deepEqual(calls, [id]);
+    w.bindUIEvent(button, "click", () => calls.push("reemplazado"));
+    w.bindUIEvent(button, "click", () => calls.push("último"));
+    button.click();
+    assert.deepEqual(calls, [id, "último"]);
+  } finally {
+    w.close();
+  }
+});
+test("Las direcciones de portadas y galería no pueden introducir atributos HTML", async () => {
+  const w = await view("/");
+  try {
+    const value = '/x" onerror="alert(1)';
+    const work = { ...works[0], cover: value, gallery: [value] };
+    const area = w.document.createElement("div");
+    area.innerHTML = w.cards([work]) + w.gallery(work);
+    assert(!area.querySelector("[onerror]"));
+    assert.equal(area.querySelector("img").getAttribute("src"), value);
   } finally {
     w.close();
   }

@@ -33,7 +33,7 @@ export function staticPage(
       '<a class="mobile" href="/catalogo">Catálogo</a>',
     )
     .replace(
-      /<button\b[^>]*onclick="access\(\)"[^>]*>([\s\S]*?)<\/button>/g,
+      /<button\b[^>]*>(Acceder[\s\S]*?|Panel editorial[\s\S]*?)<\/button>/g,
       '<a href="/#panel">$1</a>',
     )
     .replace(/<button\b[^>]*id="installNpt"[^>]*>[\s\S]*?<\/button>/g, "")

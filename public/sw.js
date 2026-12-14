@@ -1,5 +1,11 @@
-const version = "npt-offline-2";
-const shell = ["/offline.html", "/offline.js", "/offline.css", "/marca.svg"];
+const version = "npt-offline-3";
+const shell = [
+  "/offline.html",
+  "/offline.js",
+  "/events.js",
+  "/offline.css",
+  "/marca.svg",
+];
 self.addEventListener("install", (e) =>
   e.waitUntil(
     caches

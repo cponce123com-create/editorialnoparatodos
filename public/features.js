@@ -20,11 +20,11 @@ async function attempt(fn) {
 }
 function drafts(w) {
   return `<details class="workbox"><summary>Edición, historial y publicación por entregas</summary>
- <div class="row"><button type="button" onclick="draftAction('history')">Historial</button>
- <button type="button" onclick="draftAction('preview')">Compartir borrador</button>
- <button type="button" onclick="draftAction('notes')">Notas editoriales</button></div>
+ <div class="row"><button type="button" data-action="ab0c6370787fe">Historial</button>
+ <button type="button" data-action="af0bdf0639d2b">Compartir borrador</button>
+ <button type="button" data-action="ae0efa64fb5a4">Notas editoriales</button></div>
  <label>Serie o saga<select name="seriesId"><option value="">Obra independiente</option>${(panelData.series || []).map((x) => `<option value="${x.id}" ${w.seriesId === x.id ? "selected" : ""}>${esc(x.title)}</option>`).join("")}</select></label>
- <button type="button" onclick="newSeries(this.form)">+ Crear serie</button>
+ <button type="button" data-action="a7380d8063b1c">+ Crear serie</button>
  <div class="row"><label>Temporada<input type="number" name="season" min="1" max="9999" value="${w.season || 1}"></label><label>Entrega<input type="number" name="episode" min="1" max="9999" value="${w.episode || 1}"></label></div><small>Las entregas son gratuitas. Cada número se usa una vez por temporada.</small></details>`;
 }
 async function newSeries(f) {
@@ -49,18 +49,20 @@ async function draftAction(action) {
       popup(
         '<h2>Revisión privada</h2><p>Cualquier persona con el enlace podrá leer esta versión durante siete días. Generar otro enlace anula el anterior.</p><button class="btn" id="issue">Crear enlace</button><button id="revoke">Revocar enlace</button>',
       );
-      $("#issue").onclick = () =>
+      bindUIEvent($("#issue"), "click", () =>
         attempt(async () => {
           const { key } = await api("preview/" + id, {});
           popup(
-            `<label>Enlace de lectura<input readonly onclick="this.select()" value="${location.origin}/#privado/${key}"></label><button onclick="navigator.clipboard.writeText(this.previousElementSibling.querySelector('input').value).then(()=>this.textContent='Copiado')">Copiar</button>`,
+            `<label>Enlace de lectura<input readonly data-action="aabdb74506dc1" value="${location.origin}/#privado/${key}"></label><button data-action="a56f094d996dd">Copiar</button>`,
           );
-        });
-      $("#revoke").onclick = () =>
+        }),
+      );
+      bindUIEvent($("#revoke"), "click", () =>
         attempt(async () => {
           await api("preview/" + id, { revoke: true });
           popup("Enlace revocado.");
-        });
+        }),
+      );
       return;
     }
     const { versions } = await api("history/" + id);
@@ -72,7 +74,7 @@ async function draftAction(action) {
     const picker = $("#versions"),
       btn = $("#restore"),
       out = $(".changes");
-    picker.onchange = () =>
+    bindUIEvent(picker, "change", () =>
       attempt(async () => {
         btn.disabled = true;
         const v = picker.value;
@@ -88,7 +90,7 @@ async function draftAction(action) {
           esc,
         );
         btn.disabled = false;
-        btn.onclick = () =>
+        bindUIEvent(btn, "click", () =>
           attempt(async () => {
             if (
               confirm(
@@ -101,21 +103,24 @@ async function draftAction(action) {
               });
               location.reload();
             }
-          });
-      });
-    picker.onchange();
+          }),
+        );
+      }),
+    );
+    picker.dispatchEvent(new Event("change"));
   });
 }
 async function editorialNotes(id, quote = "") {
   const notes = await api("notes/" + id);
   popup(`<h2>Notas privadas</h2><p>Solo el autor y la dirección editorial pueden leerlas.</p>
  <label>Fragmento exacto<textarea id="excerpt" maxlength="800">${esc(quote)}</textarea></label><label>Observación<textarea id="noteText" maxlength="1500"></textarea></label><button class="btn" id="annotate">Añadir observación</button>
- ${notes.map((n) => `<article class="annotation"><strong>${esc(n.name)}</strong><blockquote>${esc(n.quote)}</blockquote><p>${esc(n.body)}</p><button onclick="saveAnnotation('${id}',{id:'${n.id}',done:${!n.done}})">${n.done ? "✓ Resuelta · Reabrir" : "Resolver"}</button></article>`).join("")}`);
-  $("#annotate").onclick = () =>
+ ${notes.map((n) => `<article class="annotation"><strong>${esc(n.name)}</strong><blockquote>${esc(n.quote)}</blockquote><p>${esc(n.body)}</p><button data-action="ab6936f37b774" data-click-args="${esc(JSON.stringify([id, n.id, !n.done]))}">${n.done ? "✓ Resuelta · Reabrir" : "Resolver"}</button></article>`).join("")}`);
+  bindUIEvent($("#annotate"), "click", () =>
     saveAnnotation(id, {
       quote: $("#excerpt").value,
       body: $("#noteText").value,
-    });
+    }),
+  );
 }
 function saveAnnotation(id, data) {
   return attempt(async () => {
@@ -139,7 +144,7 @@ function sagaPanel() {
     series
       .map(
         (x) =>
-          `<div class="item row"><strong>${esc(x.title)}</strong>${works.some((w) => w.seriesId === x.id) ? `<a href="#serie/${x.id}">Ver entregas</a><button class="pill" onclick="compileSeries('${x.id}')">Compilar libro</button>` : "Sin publicar"}</div>`,
+          `<div class="item row"><strong>${esc(x.title)}</strong>${works.some((w) => w.seriesId === x.id) ? `<a href="#serie/${x.id}">Ver entregas</a><button class="pill" data-action="a9f4fe12e9214" data-click-args="${esc(JSON.stringify([x.id]))}">Compilar libro</button>` : "Sin publicar"}</div>`,
       )
       .join("")
   );
@@ -188,13 +193,13 @@ async function seriesPage(id) {
     (x) => x.kind === "progress" && list.some((w) => w.id === x.target),
   );
   return `<div class="label">Serie · ${esc(list[0].author.name)}</div><h1>${esc(data.title)}</h1>
- <div class="row"><button class="btn" onclick="${user ? `changeItem('series','${id}',${!following})` : "access()"}">${following ? "Cancelar suscripción" : "Suscribirme a nuevas entregas"}</button>${recent ? `<a class="pill" href="/obra/${recent.target}#continuar">Continuar leyendo</a>` : ""}</div>
+ <div class="row"><button class="btn" data-action="a59afdd43709a" data-click-args="${esc(JSON.stringify([id, !following]))}">${following ? "Cancelar suscripción" : "Suscribirme a nuevas entregas"}</button>${recent ? `<a class="pill" href="/obra/${recent.target}#continuar">Continuar leyendo</a>` : ""}</div>
  ${list.map((w) => `<a class="item row" href="${url(w)}"><span class="label">Temporada ${w.season} · ${w.episode}</span><strong>${esc(w.title)}</strong> · ${w.minutes} min →</a>`).join("")}
  ${data.upcoming.length ? "<h2>Próximamente</h2>" + data.upcoming.map((w) => `<p>Temporada ${w.season} · Entrega ${w.episode} · ${localDate(w.scheduled)}</p>`).join("") : ""}`;
 }
 function shelving(w) {
   if (!user) return "";
-  return `<div class="row organize"><select aria-label="Estado de lectura" onchange="changeItem('status','${w.id}',!!this.value,this.value,false).catch(notify)"><option value="">Estado de lectura</option>${statuses.map((x) => `<option ${item("status", w.id) === x ? "selected" : ""}>${x}</option>`).join("")}</select><button class="pill" onclick="collectWork('${w.id}')">${esc(item("collection", w.id) || "+ Colección")}</button></div>`;
+  return `<div class="row organize"><select aria-label="Estado de lectura" data-change-action="a119e9188f382" data-change-args="${esc(JSON.stringify([w.id]))}"><option value="">Estado de lectura</option>${statuses.map((x) => `<option ${item("status", w.id) === x ? "selected" : ""}>${x}</option>`).join("")}</select><button class="pill" data-action="a6c95d8253a98" data-click-args="${esc(JSON.stringify([w.id]))}">${esc(item("collection", w.id) || "+ Colección")}</button></div>`;
 }
 function collectWork(id) {
   const name = prompt(
@@ -264,7 +269,7 @@ function yearStats(year) {
 }
 function recap(year = yearPE()) {
   const { goal, total, lines } = yearStats(year);
-  return `<div class="recap"><div class="label">Mi año literario · ${year}</div><h2>${total} de ${goal} lecturas</h2><progress max="${goal}" value="${total}"></progress>${lines.map((line) => `<p>${esc(line)}</p>`).join("")}<div class="row">${year === yearPE() ? '<button onclick="setGoal()">Editar reto</button>' : ""}<button onclick="shareYear('${year}')">Descargar resumen ↓</button></div></div>`;
+  return `<div class="recap"><div class="label">Mi año literario · ${year}</div><h2>${total} de ${goal} lecturas</h2><progress max="${goal}" value="${total}"></progress>${lines.map((line) => `<p>${esc(line)}</p>`).join("")}<div class="row">${year === yearPE() ? '<button data-action="a1ad531b5c63a">Editar reto</button>' : ""}<button data-action="a3c044e6b3688" data-click-args="${esc(JSON.stringify([year]))}">Descargar resumen ↓</button></div></div>`;
 }
 function setGoal() {
   const target = prompt(
@@ -303,7 +308,7 @@ function libraryPlus() {
   return `<section class="libraryPlus"><div><h2>Mis estanterías</h2>${stacks(shelf.items) || "<p>Elige un estado de lectura o crea una colección desde cada obra.</p>"}
  ${subs.map((w) => `<a class="item row" href="#serie/${w.seriesId}">Serie · ${esc(w.series.title)} →</a>`).join("")}
  <h3>Comunidad</h3><a href="#lectores">Descubrir lectores →</a><p>Tu perfil público muestra tu nombre, estados, favoritos y colecciones. Las citas y el avance son privados.</p>
- <button class="pill" onclick="toggleShelf()">${shelf.publicShelf ? "Hacer privado" : "Publicar mi estantería"}</button> ${shelf.publicShelf ? `<a href="/#lector/${user.id}">Ver y compartir</a>` : ""}</div><div>${recap()}${[...new Set(shelf.items.filter((x) => x.kind === "finished" && x.value !== yearPE()).map((x) => x.value))].map((y) => recap(y)).join("")}</div></section>`;
+ <button class="pill" data-action="a24fcf0687e66">${shelf.publicShelf ? "Hacer privado" : "Publicar mi estantería"}</button> ${shelf.publicShelf ? `<a href="/#lector/${user.id}">Ver y compartir</a>` : ""}</div><div>${recap()}${[...new Set(shelf.items.filter((x) => x.kind === "finished" && x.value !== yearPE()).map((x) => x.value))].map((y) => recap(y)).join("")}</div></section>`;
 }
 function toggleShelf() {
   attempt(async () => {
@@ -327,8 +332,8 @@ async function readerPage(id) {
   try {
     const profile = await api("readers/" + id),
       following = item("reader", id);
-    return `<div class="label">Estantería pública</div><h1>${esc(profile.name)}</h1><div class="row"><button class="pill" onclick="navigator.clipboard.writeText(location.origin+'/#lector/${id}').then(()=>this.textContent='Copiado')">Copiar enlace</button>
- ${user && user.id !== id ? `<button class="btn" onclick="changeItem('reader','${id}',${!following})">${following ? "Dejar de seguir" : "Seguir lector"}</button><button onclick="recommend('${id}')">Recomendar obra</button>` : ""}</div>${stacks(profile.items) || "<p>Sin obras en la estantería.</p>"}`;
+    return `<div class="label">Estantería pública</div><h1>${esc(profile.name)}</h1><div class="row"><button class="pill" data-action="acb7bccbb0a6e" data-click-args="${esc(JSON.stringify([id]))}">Copiar enlace</button>
+ ${user && user.id !== id ? `<button class="btn" data-action="adf8b83bd48d1" data-click-args="${esc(JSON.stringify([id, !following]))}">${following ? "Dejar de seguir" : "Seguir lector"}</button><button data-action="a2a30496e26b6" data-click-args="${esc(JSON.stringify([id]))}">Recomendar obra</button>` : ""}</div>${stacks(profile.items) || "<p>Sin obras en la estantería.</p>"}`;
   } catch {
     return "Perfil privado o no disponible.";
   }
@@ -337,18 +342,19 @@ function recommend(id) {
   popup(
     `<h2>Recomendar una obra</h2><p>Solo reciben recomendaciones quienes te siguen.</p><select id="suggestion">${works.map((w) => `<option value="${w.id}">${esc(w.title)}</option>`).join("")}</select><button class="btn" id="sendRec">Enviar</button>`,
   );
-  $("#sendRec").onclick = () =>
+  bindUIEvent($("#sendRec"), "click", () =>
     attempt(async () => {
       await api("recommend/" + id, { workId: $("#suggestion").value });
       popup("Recomendación registrada.");
-    });
+    }),
+  );
 }
 function thread(w, d) {
   const rows = d.responses || [];
   const message = (c) =>
     `<article class="item"><b>${esc(c.name)}</b> · ${dateLabel(c)} ${c.review ? "· Reseña" : ""}${c.spoiler ? "<details><summary>Mostrar spoiler</summary>" : ""}<p>${esc(c.body)}</p>${c.spoiler ? "</details>" : ""}${
       !c.parentId
-        ? `<button onclick="replyTo('${c.id}')">Responder</button>${rows
+        ? `<button data-action="a4e6592d50e7a" data-click-args="${esc(JSON.stringify([c.id]))}">Responder</button>${rows
             .filter((r) => r.parentId === c.id)
             .map(message)
             .join("")}`
@@ -367,7 +373,7 @@ function replyTo(id) {
     f.elements.review.disabled = !!id;
   }
   $("#replyLabel").innerHTML = id
-    ? `Respondiendo al comentario · <button type="button" onclick="replyTo('')">Cancelar</button>`
+    ? `Respondiendo al comentario · <button type="button" data-action="a994f5d6d95b8">Cancelar</button>`
     : "";
   f.elements.body.focus();
 }
@@ -395,11 +401,11 @@ function contents(root) {
             btn.type = "button";
             btn.className = "footlink";
             btn.textContent = part;
-            btn.onclick = () => {
+            bindUIEvent(btn, "click", () => {
               target.tabIndex = -1;
               target.focus();
               target.scrollIntoView({ block: "center" });
-            };
+            });
             return btn;
           }),
         );
@@ -413,9 +419,15 @@ function contents(root) {
     for (const heading of heads) {
       const b = document.createElement("button");
       b.textContent = heading.textContent;
-      b.onclick = () => heading.scrollIntoView({ block: "center" });
+      bindUIEvent(b, "click", () =>
+        heading.scrollIntoView({ block: "center" }),
+      );
       toc.append(b);
     }
     text.prepend(toc);
   }
+}
+
+function followSeries(id, on) {
+  return user ? changeItem("series", id, on) : access();
 }

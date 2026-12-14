@@ -44,12 +44,12 @@ function chooseFilter(id, label, values) {
   const options = [...new Set(values.filter(Boolean))].sort((a, b) =>
     a.localeCompare(b, "es"),
   );
-  return `<select id="${id}" aria-label="${label}" onchange="filter()"><option value="">${label}</option>${options.map((v) => `<option>${esc(v)}</option>`).join("")}</select>`;
+  return `<select id="${id}" aria-label="${label}" data-change-action="a188c4cc69c1a"><option value="">${label}</option>${options.map((v) => `<option>${esc(v)}</option>`).join("")}</select>`;
 }
 function explore() {
   return `<div class="discover"><div class="label">Libros y revista</div><h1>¿Qué quieres leer?</h1>
- <div class="discoverQuery"><input id="q" type="search" maxlength="100" placeholder="Título, autor, personaje o frase…" aria-label="Buscar en el catálogo" list="hints" autocomplete="off" oninput="filter()"><datalist id="hints"></datalist><button class="btn" onclick="surprise()">Sorpréndeme ↗</button></div>
- <div class="row moods">${moods.map((m) => `<button class="pill" aria-pressed="false" data-mood="${m}" onclick="moodFilter(this)">${m}</button>`).join("")}</div>
+ <div class="discoverQuery"><input id="q" type="search" maxlength="100" placeholder="Título, autor, personaje o frase…" aria-label="Buscar en el catálogo" list="hints" autocomplete="off" data-input-action="af0f852c2508b"><datalist id="hints"></datalist><button class="btn" data-action="a622ed4facbff">Sorpréndeme ↗</button></div>
+ <div class="row moods">${moods.map((m) => `<button class="pill" aria-pressed="false" data-mood="${m}" data-action="aa57ea39d1d7b">${m}</button>`).join("")}</div>
  <div class="discoverFilters">${chooseFilter(
    "genre",
    "Género",
@@ -63,9 +63,9 @@ function explore() {
    "Ciudad",
    works.map((w) => w.author.city),
  )}
- <select id="duration" aria-label="Duración" onchange="filter()"><option value="">Duración</option><option value="5">Hasta 5 min</option><option value="15">6 a 15 min</option><option value="16">Más de 15 min</option></select>
- <select id="discoverType" aria-label="Mostrar" onchange="filter()"><option value="">Todo el catálogo</option><option value="free">Solo gratis</option><option value="book">Libros</option><option value="mag">Revista</option><option value="new">Autores emergentes</option><option value="unknown">Autores por descubrir</option></select>
- <button onclick="render()">Limpiar filtros</button></div></div>
+ <select id="duration" aria-label="Duración" data-change-action="a188c4cc69c1a"><option value="">Duración</option><option value="5">Hasta 5 min</option><option value="15">6 a 15 min</option><option value="16">Más de 15 min</option></select>
+ <select id="discoverType" aria-label="Mostrar" data-change-action="a188c4cc69c1a"><option value="">Todo el catálogo</option><option value="free">Solo gratis</option><option value="book">Libros</option><option value="mag">Revista</option><option value="new">Autores emergentes</option><option value="unknown">Autores por descubrir</option></select>
+ <button data-action="ad526c7a828b5">Limpiar filtros</button></div></div>
  <p id="hitCount" aria-live="polite">${works.length} publicaciones · El tiempo en libros de pago corresponde a la muestra.</p><div id="results">${cards(works)}</div>`;
 }
 function moodFilter(button) {
@@ -206,7 +206,7 @@ function surprise() {
   location.assign(url(list[Math.floor(Math.random() * list.length)]));
 }
 function personalLinks(a) {
-  return `<div class="row">${(a.links || []).map((x) => `<a class="pill" href="${esc(x.href)}" target="_blank" rel="nofollow noopener">${esc(x.label)} ↗</a>`).join("")}<button class="pill" onclick="navigator.clipboard.writeText(location.origin+'/#enlaces/${a.id}').then(()=>this.textContent='Enlace copiado')">Compartir página de enlaces</button></div>`;
+  return `<div class="row">${(a.links || []).map((x) => `<a class="pill" href="${esc(x.href)}" target="_blank" rel="nofollow noopener">${esc(x.label)} ↗</a>`).join("")}<button class="pill" data-action="a72adc47b9c8f" data-click-args="${esc(JSON.stringify([a.id]))}">Compartir página de enlaces</button></div>`;
 }
 function linkPage(id) {
   const list = works.filter((w) => w.authorId === id),

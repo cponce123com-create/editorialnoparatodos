@@ -120,7 +120,7 @@ app.use(
         "frame-src": ["https://www.youtube-nocookie.com"],
         "media-src": ["'self'", "https:"],
         "script-src": ["'self'"],
-        "script-src-attr": ["'unsafe-inline'"],
+        "script-src-attr": ["'none'"],
         "img-src": ["'self'", "https://res.cloudinary.com", "data:", "blob:"],
         "upgrade-insecure-requests": prod ? [] : null,
       },

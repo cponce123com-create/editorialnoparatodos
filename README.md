@@ -228,3 +228,7 @@ Los lectores existentes conservan su acceso. Los registros nuevos se guardan en 
 Las sesiones tienen índices por userId y expires. El proceso elimina las caducadas al arrancar y cada hora, sin hacerlo en cada login. Las fechas updated inválidas devuelven 400. SIGTERM y SIGINT detienen el servidor y sus temporizadores y después desconectan Prisma, dejando hasta diez segundos para terminar conexiones.
 
 SENTRY_DSN es opcional por entorno. El reporte usa el protocolo HTTPS de sobres de Sentry mediante fetch nativo, sin añadir dependencias. Se registran mensaje y traza con secretos de entorno redactados. No se adjuntan solicitudes, cookies ni cuerpos. SENTRY_ENVIRONMENT distingue el entorno. Si el envío falla, se conserva el registro local y la respuesta al cliente sigue siendo genérica.
+
+## Auditoría · Punto 17
+
+La interfaz usa acciones declaradas en public/actions.js y delegación por data-action. Los datos variables se serializan como JSON y se escapan antes de entrar en los atributos. No se evalúa código de atributos. public/events.js administra los listeners directos de controles dinámicos mediante addEventListener y retira los anteriores cuando se sustituyen. La CSP declara script-src-attr 'none'. Las portadas, fotos y direcciones de galería se escapan como atributos.

@@ -157,10 +157,10 @@ export async function openStudio(w, selection, url, price, popup) {
       theme.value,
       index,
     );
-  root.oninput = () => render();
+  bindUIEvent(root, "input", () => render());
   render();
   save.disabled = zip.disabled = kit.disabled = bio.disabled = false;
-  bio.onclick = () =>
+  bindUIEvent(bio, "click", () =>
     download(
       new Blob(
         [
@@ -173,8 +173,9 @@ export async function openStudio(w, selection, url, price, popup) {
         { type: "text/plain;charset=utf-8" },
       ),
       "biografia.txt",
-    );
-  kit.onclick = async () => {
+    ),
+  );
+  bindUIEvent(kit, "click", async () => {
     kit.disabled = true;
     status.textContent = "Preparando material de prensa…";
     try {
@@ -189,16 +190,16 @@ export async function openStudio(w, selection, url, price, popup) {
     } finally {
       kit.disabled = false;
     }
-  };
+  });
 
-  save.onclick = async () => {
+  bindUIEvent(save, "click", async () => {
     try {
       download(await png(canvas), w.id + "-" + format.value + ".png");
     } catch {
       status.textContent = "No se pudo exportar la imagen.";
     }
-  };
-  zip.onclick = async () => {
+  });
+  bindUIEvent(zip, "click", async () => {
     zip.disabled = true;
     try {
       const files = {};
@@ -221,5 +222,5 @@ export async function openStudio(w, selection, url, price, popup) {
     } finally {
       zip.disabled = false;
     }
-  };
+  });
 }
