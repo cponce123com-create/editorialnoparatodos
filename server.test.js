@@ -91,6 +91,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
         assert(schema.url.endsWith(route));
         assert(!text.includes("Cargando la editorial"));
         assert(text.includes('name="twitter:card"'));
+        assert(text.includes('name="twitter:description"'));
         if (type === "Book") assert.equal(schema.offers.priceCurrency, "PEN");
         else assert(text.includes(work.title));
       }
