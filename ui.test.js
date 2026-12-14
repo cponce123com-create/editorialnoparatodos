@@ -30,6 +30,8 @@ async function view(path) {
       "\n" +
       readFileSync("public/features.js", "utf8") +
       "\n" +
+      readFileSync("public/folios.js", "utf8") +
+      "\n" +
       readFileSync("public/app.js", "utf8"),
   );
   return w;
@@ -225,4 +227,47 @@ test("Catálogo directo y cubiertas ligeras de Cloudinary", async () => {
   } finally {
     w.close();
   }
+});
+test("Subrayar la segunda aparición conserva formato y separa la nota del texto", async () => {
+  const w = await view("/obra/demo6");
+  try {
+    const p = w.document.querySelector(".prose");
+    p.innerHTML = "Lima y <strong>Lima</strong>";
+    w.localStorage.setItem(
+      "marks:demo6",
+      JSON.stringify([
+        { quote: "Lima", start: 7, part: 0, note: "<b>personal</b>" },
+      ]),
+    );
+    w.paintMarks("demo6");
+    assert.equal(p.querySelector("strong mark").textContent, "Lima");
+    assert.equal(p.textContent, "Lima y Lima");
+    assert(!w.document.querySelector("#annotations b"));
+    w.setReading("font", "Verdana");
+    assert.equal(p.style.fontFamily, "Verdana");
+  } finally {
+    w.close();
+  }
+});
+
+test("Las observaciones de edición se guardan y resuelven sin alterar las notas del lector", async () => {
+  const w = await view("/");
+  try {
+    const calls = [];
+    w.HTMLDialogElement.prototype.showModal = function () { this.open = true };
+    w.fetch = async (url, options) => {
+      if (options.body) calls.push([url, JSON.parse(options.body)]);
+      return { ok: true, json: async () => options.body ? {ok:true} : [
+        {id:"note1", quote:"Puerto", name:"Ana", body:"Revisar", done:false}
+      ] };
+    };
+    assert.equal(typeof w.saveReaderAnnotation, "function");
+    await w.saveAnnotation("demo6", {quote:"Puerto", body:"Revisar"});
+    assert.match(w.document.querySelector(".annotation").textContent, /Resolver/);
+    await w.saveAnnotation("demo6", {id:"note1", done:true});
+    assert.deepEqual(calls, [
+      ["/api/notes/demo6", {quote:"Puerto", body:"Revisar"}],
+      ["/api/notes/demo6", {id:"note1", done:true}]
+    ]);
+  } finally { w.close(); }
 });

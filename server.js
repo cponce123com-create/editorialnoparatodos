@@ -1,3 +1,4 @@
+import { folios } from "./folios.js";
 import { reach, campaignFor, preorder } from "./reach.js";
 import { production } from "./production.js";
 import { epub as editionEPUB, pdf as editionPDF } from "./books.js";
@@ -110,6 +111,16 @@ app.get("/lora.woff2", (_, s) =>
     { root: process.cwd(), maxAge: "7d" },
   ),
 );
+for (const size of [192, 512]) {
+  let icon;
+  app.get("/app-" + size + ".png", async (_, s) => {
+    icon ??= await sharp("public/marca.svg", { density: 600 })
+      .resize(size, size)
+      .png()
+      .toBuffer();
+    s.type("png").send(icon);
+  });
+}
 app.get("/healthz", (_, res) => res.json({ ok: true }));
 app.use(
   express.static("public", {
@@ -195,6 +206,7 @@ app.use("/api", async (r, s, next) => {
   }
   next();
 });
+folios({ app, db, check, field, signed, admin, limit, digest });
 reach({ app, db, editorial, check, field, digest, limit });
 publishing({ app, db, editorial, limit, field, check, token, digest, signed });
 googleRoutes({
