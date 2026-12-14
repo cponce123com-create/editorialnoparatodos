@@ -67,6 +67,8 @@ model Session {
 }
 
 model Work {
+  penName     String @default("")
+  signatureId String @default("")
   tags      String[]        @default([])
   mood      String          @default("")
   launch    DateTime?
@@ -114,6 +116,7 @@ model Work {
   @@index([scheduled])
   @@index([state, created])
   @@index([authorId])
+  @@index([signatureId, state])
 }
 
 model Rating {
@@ -159,6 +162,7 @@ model Reaction {
 }
 
 model Response {
+  email    String? // Private contact; excluded from public response queries.
   spoiler  Boolean    @default(false)
   review   Boolean    @default(false)
   parentId String?

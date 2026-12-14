@@ -21,6 +21,7 @@ export function folios({
         title: true,
         content: true,
         updated: true,
+        penName: true,
         author: { select: { name: true } },
         edition: { select: { authorName: true } },
       },
@@ -31,7 +32,7 @@ export function folios({
       title: w.title,
       content: w.content,
       updated: w.updated,
-      author: w.edition?.authorName || w.author.name,
+      author: w.penName || w.edition?.authorName || w.author.name,
     });
   });
   app.post("/api/annotation/:id", signed, limit(150), async (r, s) => {

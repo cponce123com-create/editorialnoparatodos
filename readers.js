@@ -21,7 +21,7 @@ export async function onPublication(tx, w) {
   const list = await tx.readerItem.findMany({
     where: {
       OR: [
-        { kind: "follow", target: w.authorId },
+        { kind: "follow", target: w.signatureId || w.authorId },
         ...(w.seriesId ? [{ kind: "series", target: w.seriesId }] : []),
       ],
     },
@@ -31,7 +31,7 @@ export async function onPublication(tx, w) {
     tx,
     w.id,
     [w.authorId, ...list.map((x) => x.userId)],
-    "Nueva publicación de " + w.author.name + " · " + w.title,
+    "Nueva publicación de " + (w.penName || w.author.name) + " · " + w.title,
   );
 }
 export function readerRoutes({
