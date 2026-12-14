@@ -206,7 +206,7 @@ app.use("/api", async (r, s, next) => {
       403,
     );
   if (!validVisitor(r.cookies.visitor)) delete r.cookies.visitor;
-  if (r.cookies.sid) {
+  if (r.cookies.sid && r.path !== "/catalog") {
     const session = await db.session.findFirst({
       where: { hash: digest(r.cookies.sid), expires: { gt: new Date() } },
       select: {
@@ -241,6 +241,7 @@ app.use("/api", async (r, s, next) => {
     r.user?.requiresMfa &&
     ![
       "/catalog",
+      "/session",
       "/login",
       "/logout",
       "/mfa-start",
@@ -771,6 +772,11 @@ function byline(w) {
     };
   return w;
 }
+app.get("/api/session", async (r, s) => {
+  if (!r.cookies.visitor)
+    s.cookie("visitor", issueVisitor(), { ...cookie, maxAge: 31536000000 });
+  s.json({ user: r.user || null });
+});
 app.get("/api/catalog", async (r, s) => {
   let [works, ratings, front] = await Promise.all([
     db.work.findMany({
@@ -794,8 +800,7 @@ app.get("/api/catalog", async (r, s) => {
     currentFront(db),
   ]);
   const map = new Map(ratings.map((x) => [x.workId, x]));
-  if (!r.cookies.visitor)
-    s.cookie("visitor", issueVisitor(), { ...cookie, maxAge: 31536000000 });
+  s.set("Cache-Control", "public, max-age=0, s-maxage=60");
   s.json({
     front: front
       ? {
@@ -815,7 +820,6 @@ app.get("/api/catalog", async (r, s) => {
     contact: /^\d{9,15}$/.test(env.WHATSAPP_NUMBER || "")
       ? env.WHATSAPP_NUMBER
       : null,
-    user: r.user,
     works: works.map((w) => ({
       ...byline(w),
       average: map.get(w.id)?._avg.stars,

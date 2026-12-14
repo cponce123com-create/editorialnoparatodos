@@ -110,7 +110,7 @@ async function api(path, data) {
   return body;
 }
 async function load() {
-  const data = await api("catalog");
+  const [data, session] = await Promise.all([api("catalog"), api("session")]);
   emailRecovery = !!data.emailRecovery;
   googleEnabled = !!data.google;
   works = data.works;
@@ -121,7 +121,7 @@ async function load() {
   );
   document.querySelector(".logo small").textContent =
     coverSettings.tagline || "EDITORIAL INDEPENDIENTE";
-  user = data.user;
+  user = session.user;
   contact = data.contact;
   toolLinks = data.tools || [];
   titles = works.map((w) => esc(w.title));

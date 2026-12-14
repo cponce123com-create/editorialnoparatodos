@@ -242,3 +242,7 @@ Los PDF, EPUB, portadas y QR generados se reutilizan en memoria durante cinco mi
 npm run build agrupa el cliente con esbuild y genera public/assets/manifest.json. El HTML del servidor usa los nombres con hash del cliente, el arranque y el CSS. Los módulos del editor, las imágenes, las fuentes y las utilidades tienen archivos versionados. Los recursos con hash reciben Cache-Control public, max-age=31536000, immutable. Las rutas estables se revalidan o redirigen al recurso versionado. Nunca se aplica caché inmutable a una dirección cuyo contenido puede cambiar.
 
 Se añade compression porque la auditoría pide compresión HTTP mediante middleware y Express no la incluye. El service worker se sirve con revalidación y cambia su versión cuando cambian sus archivos locales. checks/deployment.mjs compara la compilación publicada y sus archivos con la compilación probada antes de confirmar el despliegue.
+
+## Auditoría · Punto 20
+
+/api/catalog solo devuelve información pública y permite s-maxage=60. No consulta sesiones ni emite cookies. /api/session devuelve la cuenta actual y emite visitor con Cache-Control private, no-store. El cliente consulta ambos recursos por separado. Una caché compartida puede tardar hasta un minuto en reflejar una nueva publicación o puntuación.

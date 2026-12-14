@@ -40,6 +40,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
   await t.test("catálogo y vistas públicas sin credenciales", async () => {
     let { body } = await guest.get("/api/catalog").expect(200);
     assert.equal(body.works.length, 10);
+    await guest.get("/api/session").expect(200);
     assert(!JSON.stringify(body).includes("password"));
     assert(!("content" in body.works[0]));
     await guest
@@ -135,7 +136,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
     "API privada, orígenes, límites de entrada y caché estática",
     async () => {
       await guest
-        .get("/api/catalog")
+        .get("/api/session")
         .expect("Cache-Control", /no-store/)
         .expect("X-Robots-Tag", /noindex/);
       await guest.get("/0.webp").redirects(1).expect(200);
@@ -438,7 +439,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
       code: sentCodes.get(creds.email),
     }).expect(200);
     backup = verified.body.backup;
-    const session = (await a.get("/api/catalog")).body.user;
+    const session = (await a.get("/api/session")).body.user;
     userId = session.id;
     assert.equal(session.role, "READER");
     assert(!("backup" in session));
@@ -812,7 +813,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
           .get(flow)
           .expect(302)
           .expect("Location", "/#google-cancelado");
-        const account = (await google.get("/api/catalog")).body.user;
+        const account = (await google.get("/api/session")).body.user;
         assert.equal(account.role, "READER");
         assert.equal(account.googleLinked, true);
         assert.equal(
@@ -827,7 +828,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
           .expect(302)
           .expect("Location", "/#biblioteca");
         assert.equal(
-          (await google.get("/api/catalog")).body.user.id,
+          (await google.get("/api/session")).body.user.id,
           account.id,
         );
         await post(google, "logout", {}).expect(200);
@@ -928,7 +929,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
         const agent = request.agent(app);
         await post(agent, "login", data).expect(200);
         operators[craft] = agent;
-        assignment[key] = (await agent.get("/api/catalog")).body.user.id;
+        assignment[key] = (await agent.get("/api/session")).body.user.id;
       }
       const { EDITOR, COPY, DESIGN } = operators;
       const {
@@ -1125,7 +1126,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
       city: "Lima",
       links: "Mi blog | https://example.test/",
     }).expect(200);
-    const account = (await writer.get("/api/catalog")).body.user;
+    const account = (await writer.get("/api/session")).body.user;
     assert.equal(account.links[0].label, "Mi blog");
     assert.equal(account.country, "Perú");
     await guest.get("/api/insights").expect(401);
@@ -1587,7 +1588,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
           .expect(400);
       }
       const agents = Array.from({ length: 6 }, () => request.agent(app));
-      for (const a of agents) await a.get("/api/catalog").expect(200);
+      for (const a of agents) await a.get("/api/session").expect(200);
       const responses = await Promise.all(
         agents.map((a) => post(a, "vote/" + w.id, { stars: 4 })),
       );
@@ -1623,8 +1624,8 @@ test("editorial con PostgreSQL desechable", async (t) => {
       }).expect(200);
       const one = request.agent(app),
         two = request.agent(app);
-      await one.get("/api/catalog");
-      await two.get("/api/catalog");
+      await one.get("/api/session");
+      await two.get("/api/session");
       const results = await Promise.all(
         [1, 2, 3].map(() =>
           post(one, "buy/" + work.id, { campaign: campaign.id }),
@@ -1675,7 +1676,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
       }).expect(200);
       await otherSession.get("/api/panel").expect(401);
       assert(
-        !JSON.stringify((await secure.get("/api/catalog")).body.user).includes(
+        !JSON.stringify((await secure.get("/api/session")).body.user).includes(
           setup.secret,
         ),
       );
@@ -1807,6 +1808,27 @@ test("editorial con PostgreSQL desechable", async (t) => {
         .expect(200)
         .expect("Cache-Control", /no-cache/);
       assert.equal(sw.text, await readFile("public" + manifest.worker, "utf8"));
+    },
+  );
+
+  await t.test(
+    "El catálogo cacheable no contiene sesión ni emite cookies",
+    async () => {
+      const response = await root
+        .get("/api/catalog")
+        .expect(200)
+        .expect("Cache-Control", /s-maxage=60/);
+      assert(!("user" in response.body));
+      assert(!response.headers["set-cookie"]);
+      assert(!response.text.includes(env.SUPERADMIN_EMAIL));
+      const fresh = await request(app)
+        .get("/api/session")
+        .expect(200)
+        .expect("Cache-Control", /no-store/);
+      assert.equal(fresh.body.user, null);
+      assert(fresh.headers["set-cookie"].some((v) => v.startsWith("visitor=")));
+      const active = (await root.get("/api/session").expect(200)).body;
+      assert.equal(active.user.role, "SUPERADMIN");
     },
   );
   await t.test("Cierre y revocación de sesiones", async () => {
