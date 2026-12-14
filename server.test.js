@@ -1451,6 +1451,43 @@ test("editorial con PostgreSQL desechable", async (t) => {
       }
     },
   );
+
+  await t.test(
+    "Las listas SSR paginan con enlaces reales y muestran portada y sinopsis",
+    async () => {
+      const u = await db.user.findUnique({ where: { email: user.email } });
+      await db.work.createMany({
+        data: Array.from({ length: 14 }, (_, i) => ({
+          authorId: u.id,
+          title: "Página " + i,
+          summary: "Resumen paginado " + i,
+          cover: "/0.webp",
+          kind: "Opinión",
+          genre: "Opinión",
+          content: "Texto",
+          cents: 0,
+          state: "PUBLISHED",
+        })),
+      });
+      for (const route of ["/catalogo", "/revista"]) {
+        const first = (await guest.get(route).expect(200)).text;
+        const second = (await guest.get(route + "?pagina=2").expect(200)).text;
+        assert(first.includes('rel="next" href="' + route + '?pagina=2"'));
+        assert(second.includes('rel="prev" href="' + route + '?pagina=1"'));
+        assert(
+          second.includes(
+            'rel="canonical" href="http://localhost:3000' +
+              route +
+              '?pagina=2"',
+          ),
+        );
+        assert(first.includes('src="/0.webp"'));
+        assert(first.includes("Resumen paginado"));
+        await guest.get(route + "?pagina=100000").expect(404);
+        await guest.get(route + "?pagina=-1").expect(400);
+      }
+    },
+  );
   await t.test("Cierre y revocación de sesiones", async () => {
     const author = await db.user.findUnique({ where: { email: user.email } });
     await post(root, "reset/" + author.id, {}).expect(200);

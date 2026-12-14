@@ -1199,6 +1199,15 @@ app.get(
   async (r, s) => {
     if (r.path !== "/" && r.path.endsWith("/"))
       return s.redirect(301, base + r.path.replace(/\/+$/, ""));
+    const paginated = ["/catalogo", "/revista"].includes(r.path);
+    const page = paginated ? Number(r.query.pagina || 1) : 1;
+    check(
+      Number.isSafeInteger(page) && page > 0 && page <= 100000,
+      400,
+      "Página no válida",
+    );
+    const canonicalPath =
+      r.path + (paginated && page > 1 ? "?pagina=" + page : "");
     let w = r.params.id ? await published(r.params.id) : null;
     const meta = w
       ? {
@@ -1250,7 +1259,7 @@ app.get(
         title: pageTitle,
         description,
         type: "website",
-        url: base + r.path,
+        url: base + canonicalPath,
         image: new URL(author?.banner || author?.photo || "/revista0.jpg", base)
           .href,
       });
@@ -1265,22 +1274,51 @@ app.get(
                 ? { kind: { not: "Libro" } }
                 : {}),
           },
-          take: r.path === "/" ? 12 : 60,
-          orderBy: { created: "desc" },
+          take: paginated ? 13 : r.path === "/" ? 12 : 60,
+          skip: paginated ? (page - 1) * 12 : 0,
+          orderBy: [{ created: "desc" }, { id: "asc" }],
           select: {
             id: true,
             title: true,
+            cover: true,
+            coverAlt: true,
+            summary: true,
             authorId: true,
             author: { select: { name: true } },
             edition: { select: { authorName: true } },
           },
         });
+    if (paginated && page > 1)
+      check(entries.length, 404, "Página no encontrada");
+    const next = paginated && entries.length > 12;
+    if (next) entries.pop();
+    const pagination = paginated
+      ? '<nav aria-label="Páginas">' +
+        (page > 1
+          ? '<a rel="prev" href="' +
+            r.path +
+            "?pagina=" +
+            (page - 1) +
+            '">← Anterior</a>'
+          : "") +
+        " <span>Página " +
+        page +
+        "</span> " +
+        (next
+          ? '<a rel="next" href="' +
+            r.path +
+            "?pagina=" +
+            (page + 1) +
+            '">Siguiente →</a>'
+          : "") +
+        "</nav>"
+      : "";
     let fallback = `<section class="wrap"><a href="/">Inicio</a> · <a href="/catalogo">Catálogo</a> · <a href="/revista">Revista</a>
  <h1>${escape(w?.title || author?.name || pageTitle)}</h1>
  ${w ? `<a href="/autor/${w.authorId}">${escape(w.author.name)}</a>` : ""}
  <p>${escape(description)}</p>
- ${w ? (w.cents ? "" : `<article style="white-space:pre-wrap">${escape(w.content)}</article>`) : `<ul>${entries.map((x) => `<li><a href="/obra/${x.id}">${escape(x.title)}</a> · <a href="/autor/${x.authorId}">${escape(x.edition?.authorName || x.author.name)}</a></li>`).join("")}</ul>`}
- </section>`;
+ ${w ? (w.cents ? "" : `<article style="white-space:pre-wrap">${escape(w.content)}</article>`) : `<ul>${entries.map((x) => `<li><article><a href="/obra/${x.id}"><img loading="lazy" width="120" src="${escape(x.cover)}" alt="${escape(x.coverAlt || x.title)}"><h2>${escape(x.title)}</h2></a><a href="/autor/${x.authorId}">${escape(x.edition?.authorName || x.author.name)}</a><p>${escape(x.summary)}</p></article></li>`).join("")}</ul>`}
+ ${pagination}</section>`;
 
     if (fixed) {
       let body = fixed.body;
@@ -1403,7 +1441,7 @@ app.get(
         ? '<script type="application/ld+json">' + schema + "</script>"
         : "") +
       '<link rel="canonical" href="' +
-      escape(base + r.path) +
+      escape(base + canonicalPath) +
       '"><meta name="description" content="' +
       escape(shortDescription) +
       '">';
