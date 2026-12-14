@@ -22,6 +22,9 @@ enum State {
 }
 
 model User {
+  website     String       @default("")
+  city        String       @default("")
+  banner      String       @default("")
   googleSub   String?      @unique
   items       ReaderItem[]
   alerts      Alert[]

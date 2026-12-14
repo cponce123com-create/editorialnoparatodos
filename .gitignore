@@ -3,3 +3,4 @@ node_modules/
 !.env.example
 *.log
 public/composer.js
+public/social.js

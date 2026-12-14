@@ -7,7 +7,7 @@
     "node": "24.x"
   },
   "scripts": {
-    "build": "prisma generate && esbuild composer.js --bundle --minify --format=esm --outfile=public/composer.js",
+    "build": "prisma generate && esbuild composer.js social.js --bundle --minify --format=esm --outdir=public",
     "start": "prisma migrate deploy && node server.js",
     "test": "node --test"
   },
@@ -28,6 +28,7 @@
     "pdfjs-dist": "^6.5.438",
     "pdfkit": "^0.21.0",
     "prisma": "^6.19.3",
+    "qrcode": "^1.5.4",
     "sanitize-html": "^2.18.2",
     "sharp": "^0.35.6"
   },

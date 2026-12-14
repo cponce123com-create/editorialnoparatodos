@@ -30,6 +30,7 @@ export function cleanArticle(raw) {
       "hr",
       "br",
       "figure",
+      "section",
       "img",
       "figcaption",
       "small",
@@ -37,6 +38,9 @@ export function cleanArticle(raw) {
       "pre",
     ],
     allowedAttributes: {
+      section: [
+        { name: "data-block", values: ["video", "audio", "link", "book"] },
+      ],
       a: ["href", "rel", "target"],
       img: ["src", "alt"],
       figure: ["data-size"],
@@ -48,7 +52,10 @@ export function cleanArticle(raw) {
       a: (tagName, atts) => ({
         tagName,
         attribs: {
-          ...(/^https?:\/\//i.test(atts.href || "") ? { href: atts.href } : {}),
+          ...(/^\/obra\/[\w-]+$/.test(atts.href || "") ||
+          /^https?:\/\//i.test(atts.href || "")
+            ? { href: atts.href }
+            : {}),
           rel: "noopener noreferrer nofollow",
           target: "_blank",
         },
@@ -70,7 +77,7 @@ export function plainArticle(html) {
   return clean(
     html
       .replace(/<br\s*\/?>/g, "\n")
-      .replace(/<\/(p|h2|h3|li|figcaption|blockquote)>/g, "\n\n"),
+      .replace(/<\/(p|h2|h3|li|figcaption|section|blockquote)>/g, "\n\n"),
     { allowedTags: [], allowedAttributes: {} },
   )
     .replaceAll("&lt;", "<")

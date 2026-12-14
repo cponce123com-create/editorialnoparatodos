@@ -85,6 +85,82 @@ test("editorial con PostgreSQL desechable", async (t) => {
     }).expect(200);
     await guest.get("/api/read/" + w.id).expect(200);
   });
+  await t.test(
+    "Autoguardado privado y resolución de escrituras simultáneas",
+    async () => {
+      const data = {
+        kind: "Opinión",
+        price: "0",
+        action: "auto",
+        title: "En construcción",
+        newKey: "draft" + randomUUID().replaceAll("-", ""),
+      };
+      const { body: d } = await post(writer, "works", data).expect(200);
+      assert.equal(d.id, data.newKey);
+      await post(writer, "works", data).expect(409);
+      await guest.get("/api/read/" + d.id).expect(404);
+      await post(root, "review/" + d.id, {
+        updated: d.updated,
+        state: "PUBLISHED",
+        score: null,
+      }).expect(400);
+      const update = { ...data, id: d.id, updated: d.updated };
+      await post(root, "works", update).expect(409);
+      const results = await Promise.all(
+        ["uno", "dos"].map((content) =>
+          post(writer, "works", { ...update, content }),
+        ),
+      );
+      assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+      const saved = await db.work.findUnique({ where: { id: d.id } });
+      assert.equal(saved.content, results[0].status === 200 ? "uno" : "dos");
+      assert.equal(saved.state, "DRAFT");
+      assert(saved.updated > new Date(d.updated));
+    },
+  );
+  await t.test("Perfil público, enlace seguro y mapa de autores", async () => {
+    const data = {
+      name: user.name,
+      bio: "Ensayos del sur",
+      city: "Arequipa",
+      website: "https://example.org",
+    };
+    await post(writer, "profile", {
+      ...data,
+      website: "javascript:alert(1)",
+    }).expect(400);
+    await post(writer, "profile", data).expect(200);
+    const { id } = await db.user.findUnique({ where: { email: user.email } });
+    await guest
+      .get("/autor/" + id)
+      .expect(200)
+      .expect(/Ensayos del sur/);
+    await guest.get("/autor/desconocido").expect(404);
+    await guest
+      .get("/sitemap.xml")
+      .expect(200)
+      .expect(new RegExp("/autor/" + id));
+    const author = (await guest.get("/api/catalog")).body.works.find(
+      (w) => w.authorId === id,
+    ).author;
+    assert.equal(author.city, data.city);
+    assert.equal(author.website, data.website);
+    assert(!author.email);
+  });
+  await t.test(
+    "Bloques multimedia sin marcos ni enlaces ejecutables",
+    async () => {
+      const { cleanArticle, plainArticle } = await import("./article.js");
+      const html = cleanArticle(
+        '<section data-block="book"><a href="/obra/demo0">Libro</a></section><section data-block="video"><a href="https://youtu.be/12345678901">Video</a></section><section data-block="script"><a href="javascript:alert()">X</a><iframe src="https://example.org"></iframe></section>',
+      );
+      assert.match(html, /data-block="book"/);
+      assert.match(html, /href="\/obra\/demo0"/);
+      assert.match(html, /data-block="video"/);
+      assert.doesNotMatch(html, /script|iframe/);
+      assert.match(plainArticle(html), /Libro\n\nVideo/);
+    },
+  );
   await t.test("Moderación previa y aplauso único por navegador", async () => {
     await post(guest, "comments/demo6", {
       name: "Lector",

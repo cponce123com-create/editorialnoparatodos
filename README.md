@@ -99,8 +99,22 @@ El registro es opcional. Acceder → Crear cuenta de lector abre una biblioteca 
 
 ## Columnas y panfletos
 
-En Mi panel → Escribir columna elige el formato y tema. Añade título, bajada y portada, con su descripción, pie y crédito. La portada se envía cuando guardas la publicación. Las imágenes interiores se suben al insertarlas, incluso si abandonas el borrador. Utiliza únicamente imágenes autorizadas para su publicación. Admite JPG, PNG y WebP de hasta 5 MB.
+En Mi panel → Escribir columna elige el formato y tema. Añade título, bajada y portada, con su descripción, pie y crédito. La portada se envía al guardar, incluido el autoguardado. Las imágenes interiores se suben al insertarlas, incluso si abandonas el borrador. Utiliza únicamente imágenes autorizadas para su publicación. Admite JPG, PNG y WebP de hasta 5 MB.
 
-El editor visual usa Tiptap y se carga solo al escribir. La barra incluye títulos, citas, enlaces, listas, separadores y formato de texto. Selecciona texto para abrir la barra flotante. Puedes pegar, arrastrar o insertar una imagen y pulsarla para cambiar sus metadatos, presentación o eliminarla del artículo. La copia de pestaña conserva texto y referencias a imágenes ya subidas. Vuelve a seleccionar la portada local tras recuperar una copia. Guardar borrador lo almacena en el servidor. La versión web muestra las ilustraciones. El PDF gratuito sigue siendo una edición de texto con créditos.
+El editor visual usa Tiptap y se carga solo al escribir. La barra incluye títulos, citas, enlaces, listas, separadores y formato de texto. Selecciona texto para abrir la barra flotante. Puedes pegar, arrastrar o insertar una imagen y pulsarla para cambiar sus metadatos, presentación o eliminarla del artículo. La copia de pestaña conserva texto y referencias a imágenes ya subidas. Vuelve a seleccionar la portada local si aún no se había subido al recuperar la copia. La versión web muestra las ilustraciones. El PDF gratuito sigue siendo una edición de texto con créditos.
 
 El comando npm run build genera el cliente Prisma y el módulo público del editor. La migración aditiva conserva artículos anteriores y sus versiones de texto simple.
+
+## Autoguardado y bloques
+
+Los cambios de texto y portada se guardan en el servidor tras 2,5 segundos de pausa. Espera la confirmación antes de cerrar. La galería del libro se aplica solo al guardar manualmente o enviar a revisión. Si otra pestaña cambia el borrador, descarga tu copia JSON para consultar el texto y vuelve a abrir la última versión antes de integrar cambios. Los borradores incompletos permanecen privados.
+
+En una línea vacía pulsa / o usa + Bloque para insertar un video de YouTube, audio con URL HTTPS directa, un enlace o un libro del catálogo. Pulsa el bloque para editarlo o eliminarlo. YouTube se carga al pulsar reproducir. El libro muestra la portada y el precio vigentes.
+
+## Perfiles y redes
+
+Desde el panel puedes añadir ciudad, web HTTPS y banner. La página /autor/ID está disponible al publicar la primera obra. La revista muestra en portada el texto destacado o el más reciente.
+
+En una obra publicada pulsa Crear para redes. Puedes seleccionar una cita antes de abrir el diseñador, editar el texto, elegir formato cuadrado o historia y descargar un PNG o un ZIP con tres piezas. El QR lleva al enlace público de la obra. Para un carrusel usa un fragmento en la segunda pieza. Revisa los permisos de uso de imágenes antes de compartir.
+
+El comando de compilación genera también public/social.js. El inicio aplica automáticamente la migración 202612140005_profiles. No se requieren nuevas variables en Render.

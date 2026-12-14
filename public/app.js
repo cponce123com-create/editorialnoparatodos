@@ -7,6 +7,7 @@ function popup(html) {
     '<button style="float:right;font-size:24px" aria-label="Cerrar" onclick="dlg.close()">×</button><div style="display:grid;gap:17px;padding:14px">' +
     html +
     "</div>";
+  hydrate(dlg);
   dlg.showModal();
 }
 function stage(i) {
@@ -125,7 +126,7 @@ async function api(path, data) {
     location.replace("/");
     throw Error("Sesión caducada");
   }
-  if (!r.ok) throw Error(body.error);
+  if (!r.ok) throw Object.assign(Error(body.error), { status: r.status });
   return body;
 }
 async function load() {
@@ -426,7 +427,7 @@ function home() {
         (x) => `<a href="${url(x)}">　✳　${esc(x.title)} · Lectura libre　</a>`,
       )
       .join("");
-  return `<section class="hero"><canvas></canvas><div class="copy"><div class="label">Destacado · ${esc(w.genre)}</div><h1>${titles[i]}</h1><a class="author" href="#autor/${w.authorId}">${esc(w.author.name)}</a><p>${esc(w.summary.slice(0, 200))}</p><div class="row"><a class="btn" href="${url(w)}#leer">${w.cents ? "Leer muestra" : "Leer gratis"}</a><a class="pill" href="${url(w)}">Ver ficha ↗</a></div><div class="row controls"><button class="circle" onclick="slide(-1)">←</button><button class="circle" onclick="slide(1)">→</button>${i + 1} / ${works.length}</div></div>${w.kind === "Libro" ? stage(i) : '<img style="width:100%;padding:25px" src="' + w.cover + '">'}</section>${links ? '<div class="rail"><span>' + links + "</span><span>" + links + "</span></div>" : ""}<section class="wrap"><div class="row between"><h2>Novedades</h2><a href="#catalogo">Catálogo completo →</a></div>${cards(list.slice(0, 6))}</section>${m.length ? '<section class="dark"><div class="row between"><h2>Revista abierta</h2><a href="/revista">Ver revista →</a></div><div class="stories">' + m.slice(0, 4).map(tile).join("") + "</div></section>" : ""}${about()}`;
+  return `<section class="hero"><canvas></canvas><div class="copy"><div class="label">Destacado · ${esc(w.genre)}</div><h1>${titles[i]}</h1><a class="author" href="/autor/${w.authorId}">${esc(w.author.name)}</a><p>${esc(w.summary.slice(0, 200))}</p><div class="row"><a class="btn" href="${url(w)}#leer">${w.cents ? "Leer muestra" : "Leer gratis"}</a><a class="pill" href="${url(w)}">Ver ficha ↗</a></div><div class="row controls"><button class="circle" onclick="slide(-1)">←</button><button class="circle" onclick="slide(1)">→</button>${i + 1} / ${works.length}</div></div>${w.kind === "Libro" ? stage(i) : '<img style="width:100%;padding:25px" src="' + w.cover + '">'}</section>${links ? '<div class="rail"><span>' + links + "</span><span>" + links + "</span></div>" : ""}<section class="wrap"><div class="row between"><h2>Novedades</h2><a href="#catalogo">Catálogo completo →</a></div>${cards(list.slice(0, 6))}</section>${m.length ? '<section class="dark"><div class="row between"><h2>Revista abierta</h2><a href="/revista">Ver revista →</a></div><div class="stories">' + m.slice(0, 4).map(tile).join("") + "</div></section>" : ""}${about()}`;
 }
 function slide(d) {
   featured = (featured + d + works.length) % works.length;
@@ -445,7 +446,7 @@ function filter() {
 }
 function share(w) {
   const u = location.origin + url(w);
-  return `<div class="row share"><a class="pill" rel="noopener" target="_blank" href="https://wa.me/?text=${encodeURIComponent(w.title + " " + u)}">WhatsApp ↗</a><a class="pill" rel="noopener" target="_blank" href="https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(u)}">Facebook ↗</a><button class="pill" onclick="navigator.clipboard.writeText('${u}').then(()=>this.textContent='Copiado ✓')">Copiar enlace</button></div>`;
+  return `<div class="row share"><a class="pill" rel="noopener" target="_blank" href="https://wa.me/?text=${encodeURIComponent(w.title + " " + u)}">WhatsApp ↗</a><a class="pill" rel="noopener" target="_blank" href="https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(u)}">Facebook ↗</a><button class="pill" onclick="navigator.clipboard.writeText('${u}').then(()=>this.textContent='Copiado ✓')">Copiar enlace</button><button class="pill promote" onmousedown="event.preventDefault()" onclick="promote('${w.id}')">Crear para redes</button></div>`;
 }
 const buy = (w) =>
   w.cents
@@ -460,7 +461,7 @@ async function purchase(btn, id) {
   }
 }
 function author(a) {
-  return `<div class="row">${a.photo ? '<img class="portrait" src="' + a.photo + '">' : ""}<a class="author" href="#autor/${a.id}">${esc(a.name)} ↗</a></div>`;
+  return `<div class="row">${a.photo ? '<img class="portrait" src="' + a.photo + '">' : ""}<a class="author" href="/autor/${a.id}">${esc(a.name)} ↗</a></div>`;
 }
 function detail(w) {
   const i = works.indexOf(w);
@@ -505,7 +506,7 @@ function avatar(a) {
     : `<span class="face">${esc(a.name[0])}</span>`;
 }
 function byline(w) {
-  return `<a class="byline" href="#autor/${w.authorId}">${avatar(w.author)} ${esc(w.author.name)}</a>`;
+  return `<a class="byline" href="/autor/${w.authorId}">${avatar(w.author)} ${esc(w.author.name)}</a>`;
 }
 const short = (w) => `${w.minutes || 1} min de lectura · ${dateLabel(w)}`;
 function storyCard(w) {
@@ -540,6 +541,7 @@ function entries() {
         "</p>";
 }
 function refreshEntries() {
+  if ($(".leadStory")) $(".leadStory").hidden = !!(topic || query);
   $("#entries").innerHTML = entries();
 }
 function changeStream(name) {
@@ -550,7 +552,7 @@ function changeStream(name) {
 function magazine() {
   const topics = [...new Set(mag().map((w) => w.genre))],
     writers = [...new Map(mag().map((w) => [w.authorId, w])).values()];
-  return `<div class="magazine"><div class="row between"><div><div class="label">No Para Todos · Lecturas libres</div><h1>Revista <i>abierta</i></h1></div><a class="btn" href="${user && user.role !== "READER" ? "#columna" : "#publicar"}">✎ Escribir</a></div><div class="columns"><div><div class="tabs">${["Recientes", "Para ti", "Siguiendo", "Populares", "Guardados"].map((x) => `<button class="${stream === x ? "current" : ""}" onclick="changeStream('${x}')">${x}</button>`).join("")}</div><div class="row searchrow"><input type="search" placeholder="Buscar en la revista" value="${esc(query)}" oninput="query=this.value;refreshEntries()"><select aria-label="Tema" onchange="topic=this.value;refreshEntries()"><option value="">Todos los temas</option>${topics.map((x) => `<option ${topic === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></div><div id="entries">${entries()}</div></div><aside><h3>Selección editorial</h3>${mag()
+  return `<div class="magazine"><div class="row between"><div><div class="label">No Para Todos · Lecturas libres</div><h1>Revista <i>abierta</i></h1></div><a class="btn" href="${user && user.role !== "READER" ? "#columna" : "#publicar"}">✎ Escribir</a></div>${leadStory()}<div class="columns"><div><div class="tabs">${["Recientes", "Para ti", "Siguiendo", "Populares", "Guardados"].map((x) => `<button class="${stream === x ? "current" : ""}" onclick="changeStream('${x}')">${x}</button>`).join("")}</div><div class="row searchrow"><input type="search" placeholder="Buscar en la revista" value="${esc(query)}" oninput="query=this.value;refreshEntries()"><select aria-label="Tema" onchange="topic=this.value;refreshEntries()"><option value="">Todos los temas</option>${topics.map((x) => `<option ${topic === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></div><div id="entries">${entries()}</div></div><aside><h3>Selección editorial</h3>${mag()
     .slice()
     .sort(
       (a, b) =>
@@ -751,13 +753,184 @@ async function importBook(el) {
     el.value = "";
   }
 }
+function copyButton(getText) {
+  const download = document.createElement("button");
+  download.type = "button";
+  download.textContent = "Descargar mi copia";
+  download.onclick = () => {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(
+      new Blob([getText()], { type: "application/json" }),
+    );
+    link.download = "borrador.json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  };
+  return download;
+}
+function protectDraft(f, status) {
+  let timer,
+    inFlight,
+    blocked = false,
+    dirty = false,
+    manual = false;
+  const id = f.elements.id,
+    stamp = f.elements.updated,
+    owner = user.id;
+  const startingHash = location.hash;
+  const newKey = "draft" + crypto.randomUUID().replaceAll("-", "");
+  const snapshot = () => {
+    const draft = { imported: f.dataset.imported };
+    for (const field of [
+      "updated",
+      "title",
+      "genre",
+      "kind",
+      "summary",
+      "price",
+      "content",
+      "coverAlt",
+      "coverCaption",
+      "coverCredit",
+      "articleHtml",
+    ]) {
+      if (f.elements[field]) draft[field] = f.elements[field].value;
+    }
+    sessionStorage.setItem(f.dataset.key, JSON.stringify(draft));
+  };
+  function schedule() {
+    clearTimeout(timer);
+    if (!manual && !blocked && dirty) timer = setTimeout(save, 2500);
+  }
+  function save() {
+    if (!dirty || inFlight || blocked || manual) return inFlight;
+    const data = new FormData(f);
+    if (
+      !id.value &&
+      !["title", "content", "summary", "articleHtml"].some((k) =>
+        String(data.get(k) || "").trim(),
+      )
+    )
+      return;
+    if (Number(data.get("price")) > 0 && f.dataset.imported === "full") {
+      status.textContent = "Importa una muestra para vender este libro.";
+      return;
+    }
+    data.delete("clearGallery");
+    data.set("action", "auto");
+    if (!id.value) data.set("newKey", newKey);
+    const cover = f.elements.image.files[0];
+    data.delete("gallery");
+    dirty = false;
+    status.textContent = "Guardando borrador…";
+    inFlight = api("works", data)
+      .then((result) => {
+        id.value = result.id;
+        stamp.value = result.updated;
+        if (cover && cover === f.elements.image.files[0]) {
+          f.elements.image.value = "";
+          const preview = f.querySelector(".coverPreview");
+          if (preview) preview.dataset.original = result.cover;
+        }
+        const old = f.dataset.key;
+        f.dataset.key = "draft:" + owner + ":" + id.value;
+        snapshot();
+        if (old !== f.dataset.key) sessionStorage.removeItem(old);
+        if (
+          f.isConnected &&
+          location.hash === startingHash &&
+          ["#columna", "#editar"].includes(location.hash)
+        )
+          history.replaceState(null, "", "#editar/" + id.value);
+        status.textContent = dirty
+          ? "Cambios pendientes…"
+          : "Guardado en el servidor · " +
+            new Date().toLocaleTimeString("es-PE") +
+            (f.elements.gallery?.files.length
+              ? " · Guarda la galería manualmente"
+              : "");
+      })
+      .catch((err) => {
+        dirty = true;
+        if (err.status === 409) {
+          blocked = true;
+          status.textContent =
+            "Hay una versión más reciente. Se detuvo el guardado. ";
+          status.append(
+            copyButton(() => sessionStorage.getItem(f.dataset.key)),
+          );
+        } else {
+          status.textContent =
+            "No se guardó en el servidor. " +
+            err.message +
+            " · Se conserva la copia local.";
+          clearTimeout(timer);
+        }
+      })
+      .finally(() => {
+        inFlight = null;
+        if (
+          dirty &&
+          !blocked &&
+          !manual &&
+          status.textContent.startsWith("Cambios pendientes")
+        )
+          schedule();
+      });
+    return inFlight;
+  }
+  f.oninput = (e) => {
+    if (
+      e.target.type === "file" &&
+      e.target.name !== "image" &&
+      e.target.name !== "gallery"
+    )
+      return;
+    snapshot();
+    dirty = true;
+    if (blocked) return;
+    status.textContent = "Cambios pendientes…";
+    schedule();
+  };
+  f.flush = () => {
+    clearTimeout(timer);
+    return save();
+  };
+  f.beforeSubmit = async () => {
+    manual = true;
+    clearTimeout(timer);
+    await inFlight;
+    if (blocked) return false;
+    return true;
+  };
+  f.resume = () => {
+    manual = false;
+    if (dirty && !blocked) schedule();
+  };
+  f.newKey = newKey;
+  f.guard = (event) => {
+    if (dirty || inFlight) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+  };
+  window.addEventListener("beforeunload", f.guard);
+  document.addEventListener("visibilitychange", f.flush);
+  f.detach = () => {
+    window.removeEventListener("beforeunload", f.guard);
+    document.removeEventListener("visibilitychange", f.flush);
+    f.flush();
+  };
+}
+
 function activateEditor() {
   const f = $('form[data-path="works"]');
   if (!f) return;
   const isColumn = f.classList.contains("columnStudio");
   if (isColumn)
     import("/composer.js").then((m) => {
-      if (f.isConnected) m.mount(f, { api, esc, popup, formatText });
+      if (f.isConnected)
+        m.mount(f, { api, esc, popup, formatText, works, hydrate });
     });
   const key =
     "draft:" +
@@ -788,38 +961,16 @@ function activateEditor() {
         f.restoreColumn?.();
       }
       restore.remove();
+      f.elements.title.dispatchEvent(new Event("input", { bubbles: true }));
     };
     if (data.updated === f.elements.updated.value) status.append(restore);
-    else
+    else {
       status.textContent =
-        "Existe una copia local anterior. Se conserva la versión del servidor.";
+        "Existe una copia anterior. Se conserva la versión del servidor. ";
+      status.append(copyButton(() => cached));
+    }
   }
-  f.oninput = () => {
-    const data = { imported: f.dataset.imported };
-    for (let k of [
-      "updated",
-      "title",
-      "content",
-      "summary",
-      "price",
-      "genre",
-      "kind",
-    ])
-      data[k] = f.elements[k].value;
-    if (isColumn)
-      for (const k of [
-        "coverAlt",
-        "coverCredit",
-        "coverCaption",
-        "articleHtml",
-      ])
-        data[k] = f.elements[k].value;
-    sessionStorage.setItem(key, JSON.stringify(data));
-    status.textContent =
-      "Texto respaldado en esta pestaña · " +
-      data.content.trim().split(/\s+/).filter(Boolean).length +
-      " palabras";
-  };
+  protectDraft(f, status);
 }
 function insights(root) {
   const {
@@ -888,7 +1039,7 @@ function column(w = {}) {
  <label class="coverDrop"><img class="coverPreview" data-original="${esc(w.cover)}" ${w.cover ? 'src="' + esc(w.cover) + '"' : "hidden"} alt="Portada"><span>＋ Añadir o cambiar portada</span><input type="file" name="image" accept="image/jpeg,image/png,image/webp"></label>
  <div class="creditGrid">${meta("coverCaption", "Pie de portada", 300)}${meta("coverCredit", "Crédito de portada", 180)}${meta("coverAlt", "Descripción accesible", 300)}</div>
  <div class="formatbar"></div><div class="floating" hidden></div><div class="paper articleBody"></div>
- <small>Selecciona texto para darle formato. Pulsa una imagen para editarla. Puedes pegar imágenes desde el portapapeles.</small></form>`;
+ <small>Usa + Bloque o escribe / en una línea vacía para insertar multimedia. Selecciona texto para darle formato. Pulsa una imagen para editarla. Puedes pegar imágenes desde el portapapeles.</small></form>`;
 }
 function editor(w = {}) {
   if (w.kind && w.kind !== "Libro") return column(w);
@@ -898,7 +1049,7 @@ async function panel() {
   panelData = await api("panel");
   const root = user.role === "SUPERADMIN",
     { works: items, orders } = panelData;
-  return `<div class="row between"><span class="label">${root ? "Superadmin" : "Escritor"}</span><a class="pill" href="#biblioteca">Mi biblioteca y avisos</a><button onclick="logout()">Cerrar sesión</button></div><h1>${esc(user.name)}</h1><div class="row"><a href="#columna" class="btn">+ Escribir columna</a><a href="#editar" class="pill">+ Libro</a><button onclick="profile()">Mi perfil</button><button onclick="passwordForm()">Cambiar contraseña</button>${root ? '<button class="pill" onclick="newUser()">Crear escritor</button>' : ""}</div><div class="stats"><div>Publicaciones<b>${items.length}</b></div><div>En revisión<b>${items.filter((w) => w.state === "REVIEW").length}</b></div><div>Pedidos recientes<b>${orders.length}</b></div></div>${insights(root)}<h2>Obras</h2>${items.map((w, j) => `<div class="row item"><img src="${w.cover}"><strong>${esc(w.title)} · ${esc(w.author.name)}</strong>${{ REVIEW: "En revisión", DRAFT: "Borrador", PUBLISHED: "Publicado", HIDDEN: "Oculto" }[w.state]}${w.state === "DRAFT" && w.authorId === user.id ? '<a href="#editar/' + w.id + '">Editar</a>' : ""}${root ? '<button class="pill" onclick="review(' + j + ')">Revisar</button>' : ""}</div>`).join("")}<h3>Últimos pedidos (hasta 100)</h3>${orders.map((o) => `<div class="row item"><strong>${esc(o.work.title)} · ${money(o)}<br><small>${o.id}</small></strong>${o.status}${root ? (o.status === "Iniciado" ? ["Pagado", "Cancelado"] : o.status === "Pagado" ? ["Entregado"] : []).map((v) => `<button class="pill" onclick="order('${o.id}','${v}')">${v}</button>`).join("") : ""}</div>`).join("")}`;
+  return `<div class="row between"><span class="label">${root ? "Superadmin" : "Escritor"}</span><a class="pill" href="#biblioteca">Mi biblioteca y avisos</a><button onclick="logout()">Cerrar sesión</button></div><h1>${esc(user.name)}</h1><div class="row"><a href="#columna" class="btn">+ Escribir columna</a><a href="#editar" class="pill">+ Libro</a><button onclick="profile()">Mi perfil</button><button onclick="passwordForm()">Cambiar contraseña</button>${root ? '<button class="pill" onclick="newUser()">Crear escritor</button>' : ""}</div><div class="stats"><div>Publicaciones<b>${items.length}</b></div><div>En revisión<b>${items.filter((w) => w.state === "REVIEW").length}</b></div><div>Pedidos recientes<b>${orders.length}</b></div></div>${insights(root)}<h2>Obras</h2>${items.map((w, j) => `<div class="row item"><img src="${w.cover}"><strong>${esc(w.title || "Sin título")} · ${esc(w.author.name)}</strong>${{ REVIEW: "En revisión", DRAFT: "Borrador", PUBLISHED: "Publicado", HIDDEN: "Oculto" }[w.state]}${w.state === "DRAFT" && w.authorId === user.id ? '<a href="#editar/' + w.id + '">Editar</a>' : ""}${w.state === "PUBLISHED" ? `<button class="pill" onclick="promote('${w.id}')">Crear para redes</button>` : ""}${root ? '<button class="pill" onclick="review(' + j + ')">Revisar</button>' : ""}</div>`).join("")}<h3>Últimos pedidos (hasta 100)</h3>${orders.map((o) => `<div class="row item"><strong>${esc(o.work.title)} · ${money(o)}<br><small>${o.id}</small></strong>${o.status}${root ? (o.status === "Iniciado" ? ["Pagado", "Cancelado"] : o.status === "Pagado" ? ["Entregado"] : []).map((v) => `<button class="pill" onclick="order('${o.id}','${v}')">${v}</button>`).join("") : ""}</div>`).join("")}`;
 }
 function review(j) {
   const w = panelData.works[j];
@@ -924,6 +1075,12 @@ function profile() {
     '<h2>Perfil</h2><form data-path="profile">' +
       input("name", "Nombre público", user.name) +
       input("bio", "Biografía", user.bio) +
+      input("website", "Web · https://", user.website, "url").replace(
+        " required",
+        "",
+      ) +
+      input("city", "Ciudad", user.city).replace(" required", "") +
+      '<label>Banner horizontal<input name="banner" type="file" accept="image/png,image/jpeg,image/webp"></label>' +
       imageField +
       '<button class="btn">Guardar</button></form>',
   );
@@ -985,6 +1142,22 @@ document.onsubmit = async (e) => {
     )
       return;
   }
+  if (path === "works") {
+    if (f.sending) return;
+    f.sending = true;
+    f.inert = true;
+    if (!(await f.beforeSubmit())) {
+      f.sending = false;
+      f.inert = false;
+      return popup(
+        "Otra versión está guardada. Descarga la copia de esta pestaña antes de continuar.",
+      );
+    }
+    d.set("id", f.elements.id.value);
+    d.set("updated", f.elements.updated.value);
+    if (!f.elements.id.value) d.set("newKey", f.newKey);
+    if (!f.elements.image.files.length) d.delete("image");
+  }
   e.submitter.disabled = true;
   try {
     const result = await api(path, body);
@@ -1006,7 +1179,11 @@ document.onsubmit = async (e) => {
       return showCode(result.backup);
     }
 
-    if (f.dataset.key) sessionStorage.removeItem(f.dataset.key);
+    if (f.dataset.key) {
+      f.completed = true;
+      f.detach?.();
+      sessionStorage.removeItem(f.dataset.key);
+    }
     if (path.startsWith("comments/")) {
       f.reset();
       return popup("Gracias. Tu respuesta está pendiente de moderación.");
@@ -1022,6 +1199,9 @@ document.onsubmit = async (e) => {
       f.appendChild(document.createElement("output"));
     msg.textContent = err.message;
   } finally {
+    f.sending = false;
+    f.inert = false;
+    if (f.isConnected && !f.completed) f.resume?.();
     e.submitter.disabled = false;
   }
 };
@@ -1031,10 +1211,17 @@ async function render() {
       location.hash.slice(1) ||
       (location.pathname.startsWith("/obra/")
         ? "ficha"
-        : location.pathname === "/revista"
-          ? "revista"
-          : "inicio")
+        : location.pathname.startsWith("/autor/")
+          ? "autor/" + location.pathname.split("/")[2]
+          : location.pathname === "/revista"
+            ? "revista"
+            : "inicio")
     ).split("/");
+  const active = $('form[data-path="works"]');
+  if (active && !active.completed && r === "panel") {
+    await active.flush();
+    if (version !== frame) return;
+  }
   const w = works.find((x) => url(x) === location.pathname);
   nav.innerHTML = Object.entries({
     inicio: "Inicio",
@@ -1072,24 +1259,11 @@ async function render() {
         "<h1>Guardados</h1>" + cards(works.filter((w) => item("fav", w.id)));
       break;
     case "autores":
-      inner =
-        "<h1>Autores</h1>" +
-        [...new Map(works.map((w) => [w.authorId, w.author])).values()]
-          .map((a) => '<div class="item">' + author(a) + "</div>")
-          .join("");
+      inner = writersGrid();
       break;
-    case "autor": {
-      let list = works.filter((w) => w.authorId === id);
-      inner = list.length
-        ? author(list[0].author) +
-          followButton(list[0].authorId) +
-          "<p>" +
-          esc(list[0].author.bio) +
-          "</p>" +
-          cards(list)
-        : "Autor no disponible";
+    case "autor":
+      inner = writerPage(id);
       break;
-    }
     case "editorial":
       full = about();
       break;
@@ -1152,8 +1326,10 @@ async function render() {
       full = home();
   }
   if (frame !== version) return;
+  $('form[data-path="works"]')?.detach?.();
   $(".columnStudio")?.dispose?.();
   main.innerHTML = full || '<section class="wrap">' + inner + "</section>";
+  hydrate(main);
   if (r === "continuar" && w && item("progress", w.id) && $(".essay .prose")) {
     const text = $(".essay .prose"),
       percent = Number(item("progress", w.id).split(":")[1]);
@@ -1239,3 +1415,100 @@ load()
       history.replaceState(null, "", "/");
     }
   });
+
+function hydrate(root) {
+  for (const block of root.querySelectorAll(
+    ".articleBody section[data-block]",
+  )) {
+    const link = block.querySelector("a[href]");
+    if (!link) continue;
+    const kind = block.dataset.block;
+    if (kind === "book") {
+      const w = works.find(
+        (x) => x.kind === "Libro" && url(x) === link.getAttribute("href"),
+      );
+      if (w)
+        block.innerHTML = `<a class="shelf" href="${url(w)}"><img src="${esc(w.cover)}" alt=""><span><strong>${esc(w.title)}</strong><br>${esc(w.author.name)} · ${money(w)}<br>Ver libro ↗</span></a>`;
+    } else if (link.protocol === "https:") {
+      const id = link.href.match(/^https:\/\/youtu\.be\/([\w-]{11})$/)?.[1];
+      if (kind === "video" && id) {
+        const play = document.createElement("button");
+        play.textContent = "▶ Reproducir en YouTube · " + link.textContent;
+        play.onclick = () => {
+          const frame = document.createElement("iframe");
+          frame.title = play.textContent;
+          frame.allowFullscreen = true;
+          frame.src = "https://www.youtube-nocookie.com/embed/" + id;
+          play.replaceWith(frame);
+        };
+        block.replaceChildren(play);
+      } else if (kind === "audio") {
+        const audio = document.createElement("audio");
+        audio.controls = true;
+        audio.preload = "none";
+        audio.src = link.href;
+        block.append(audio);
+      } else if (kind === "link") {
+        const host = document.createElement("small");
+        host.textContent = link.hostname + " ↗";
+        block.append(host);
+      }
+    }
+  }
+}
+function leadStory() {
+  const w = mag().find((x) => x.featured) || mag()[0];
+  if (!w || stream !== "Recientes") return "";
+  return `<a class="leadStory" ${query || topic ? "hidden" : ""} href="${url(w)}"><img src="${esc(w.cover)}" alt=""><div><span class="label">En portada · ${esc(w.genre)}</span><h2>${esc(w.title)}</h2><p>${esc(w.summary)}</p><strong>${esc(w.author.name)}　↗</strong></div></a>`;
+}
+function writersGrid() {
+  return (
+    '<div class="label">Comunidad editorial</div><h1>Autores</h1><div class="voices">' +
+    [...new Set(works.map((w) => w.authorId))]
+      .map((id, i) => {
+        const list = works.filter((w) => w.authorId === id),
+          a = list[0].author;
+        return `<article><a href="/autor/${id}"><img class="banner" alt="" src="${esc(a.banner || "/revista" + (i % 4) + ".jpg")}">${avatar(a)}<h2>${esc(a.name)}</h2><p>${esc(a.bio)}</p></a><div class="row between">${list.length} obra${list.length === 1 ? "" : "s"} ${followButton(id)}</div></article>`;
+      })
+      .join("") +
+    "</div>"
+  );
+}
+function writerPage(id) {
+  const list = works.filter((w) => w.authorId === id),
+    a = list[0]?.author;
+  if (!a) return "Autor no disponible";
+  const books = list.filter((w) => w.kind === "Libro"),
+    posts = list.filter((w) => w.kind !== "Libro");
+  return `<div class="writer"><img class="banner" src="${esc(a.banner || "/revista0.jpg")}" alt="">${avatar(a)}<div class="row between"><h1>${esc(a.name)}</h1>${followButton(id)}</div><div class="label">${esc(a.city)}</div><p>${esc(a.bio)}</p>${a.website ? `<a href="${esc(a.website)}" rel="noopener nofollow" target="_blank">Sitio del autor ↗</a>` : ""}
+ <div class="tabs">${[
+   ["all", "Todo", list],
+   ["books", "Libros", books],
+   ["posts", "Revista", posts],
+ ]
+   .filter((x) => x[2].length)
+   .map(
+     ([key, label, items]) =>
+       `<button class="${key === "all" ? "current" : ""}" onclick="filterWriter(this,'${key}')">${label} · ${items.length}</button>`,
+   )
+   .join("")}</div>
+ <div id="books">${books.length ? cards(books) : ""}</div><div id="posts">${posts.map(storyCard).join("")}</div></div>`;
+}
+function filterWriter(btn, k) {
+  for (const b of btn.parentElement.children)
+    b.classList.toggle("current", btn === b);
+  $("#books").hidden = k === "posts";
+  $("#posts").hidden = k === "books";
+}
+function promote(id) {
+  const w = works.find((x) => x.id === id);
+  const selection = window.getSelection().toString().trim();
+  if (w)
+    import("/social.js")
+      .then((m) =>
+        m.openStudio(w, selection, location.origin + url(w), money(w), popup),
+      )
+      .catch(() =>
+        popup("No se pudo abrir el diseñador. Vuelve a intentarlo."),
+      );
+}

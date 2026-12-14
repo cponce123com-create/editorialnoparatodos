@@ -90,6 +90,8 @@ app.use(
   helmet({
     contentSecurityPolicy: {
       directives: {
+        "frame-src": ["https://www.youtube-nocookie.com"],
+        "media-src": ["'self'", "https:"],
         "script-src": ["'self'"],
         "script-src-attr": ["'unsafe-inline'"],
         "img-src": ["'self'", "https://res.cloudinary.com", "data:", "blob:"],
@@ -112,7 +114,15 @@ const limit = (limit) =>
     legacyHeaders: false,
     message: { error: "Demasiadas solicitudes. Intenta más tarde." },
   });
-const safeUser = { id: true, name: true, bio: true, photo: true };
+const safeUser = {
+  website: true,
+  city: true,
+  banner: true,
+  id: true,
+  name: true,
+  bio: true,
+  photo: true,
+};
 const publicWork = { state: "PUBLISHED" };
 const signed = (r, s, next) =>
   r.user ? next() : s.status(401).json({ error: "Inicia sesión" });
@@ -284,13 +294,32 @@ app.post("/api/illustrations", editorial, limit(45), upload, async (r, s) => {
   const src = await image(r.file);
   s.json({ src });
 });
-app.post("/api/profile", editorial, upload, async (r, s) => {
+const profileFiles = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5000000, files: 2, fields: 6 },
+}).fields([
+  { name: "image", maxCount: 1 },
+  { name: "banner", maxCount: 1 },
+]);
+app.post("/api/profile", editorial, profileFiles, async (r, s) => {
+  const site = r.body.website?.trim() || "";
+  check(
+    !site ||
+      (site.length < 500 &&
+        URL.canParse(site) &&
+        new URL(site).protocol === "https:"),
+    400,
+    "Utiliza un enlace https válido",
+  );
   await db.user.update({
     where: { id: r.user.id },
     data: {
       name: field(r.body.name),
       bio: field(r.body.bio, 1500),
-      photo: await image(r.file),
+      photo: await image(r.files?.image?.[0]),
+      banner: await image(r.files?.banner?.[0]),
+      website: site,
+      city: r.body.city ? field(r.body.city, 100) : "",
     },
   });
   s.json({ ok: true });
@@ -302,7 +331,7 @@ const workFiles = multer({
   { name: "image", maxCount: 1 },
   { name: "gallery", maxCount: 4 },
 ]);
-app.post("/api/works", editorial, limit(30), workFiles, async (r, s) => {
+app.post("/api/works", editorial, limit(240), workFiles, async (r, s) => {
   let b = r.body,
     kind = field(b.kind),
     cents = Math.round(Number(b.price) * 100);
@@ -320,6 +349,10 @@ app.post("/api/works", editorial, limit(30), workFiles, async (r, s) => {
       ? cleanArticle(field(b.articleHtml, 200000))
       : null;
   const optional = (x, n) => (x ? field(x, n) : "");
+  const auto = b.action === "auto";
+  const draftField = (v, n = 120) =>
+    auto && (!v || !String(v).trim()) ? "" : field(v, n);
+  if (b.newKey) check(/^draft[a-f0-9]{32}$/.test(b.newKey));
   let data = {
     articleHtml,
     coverCaption: optional(b.coverCaption, 300),
@@ -327,10 +360,13 @@ app.post("/api/works", editorial, limit(30), workFiles, async (r, s) => {
     coverAlt: optional(b.coverAlt, 300),
     kind,
     cents,
-    title: field(b.title),
-    genre: field(b.genre),
-    summary: field(b.summary, 1500),
-    content: field(articleHtml ? plainArticle(articleHtml) : b.content, 80000),
+    title: draftField(b.title),
+    genre: draftField(b.genre),
+    summary: draftField(b.summary, 1500),
+    content: draftField(
+      articleHtml ? plainArticle(articleHtml) : b.content,
+      80000,
+    ),
     state: b.action === "review" ? "REVIEW" : "DRAFT",
   };
   data.minutes = Math.max(1, Math.ceil(data.content.split(/\s+/).length / 210));
@@ -354,21 +390,35 @@ app.post("/api/works", editorial, limit(30), workFiles, async (r, s) => {
     for (const file of r.files?.gallery || [])
       data.gallery.push(await image(file));
   }
-  if (where)
-    check(
-      (await db.work.updateMany({ where, data })).count,
-      409,
-      "El borrador cambió en otra pestaña",
-    );
-  else
-    await db.work.create({
+  const select = { id: true, updated: true, cover: true };
+  let saved;
+  if (where) {
+    const rows = await db.work.updateManyAndReturn({
+      where,
       data: {
         ...data,
+        updated: new Date(Math.max(Date.now(), where.updated.getTime() + 1)),
+      },
+      select,
+    });
+    check(
+      rows.length,
+      409,
+      "Otra pestaña guardó cambios. Copia tu texto y vuelve a abrir la publicación.",
+    );
+    saved = rows[0];
+  } else {
+    saved = await db.work.create({
+      data: {
+        ...data,
+        id: b.newKey || undefined,
         authorId: r.user.id,
         cover: data.cover || "/hills.webp",
       },
+      select,
     });
-  s.json({ ok: true });
+  }
+  s.json({ ok: true, ...saved });
 });
 app.post("/api/review/:id", admin, async (r, s) => {
   let { state, score, featured } = r.body;
@@ -383,6 +433,15 @@ app.post("/api/review/:id", admin, async (r, s) => {
       include: { author: { select: { name: true } } },
     });
     check(previous, 409, "Actualiza el panel");
+    if (state === "PUBLISHED")
+      check(
+        previous.title &&
+          previous.summary &&
+          previous.genre &&
+          previous.content,
+        400,
+        "Completa el borrador antes de publicarlo",
+      );
     if (featured)
       await tx.work.updateMany({
         where: { featured: true, id: { not: r.params.id } },
@@ -628,11 +687,16 @@ app.post("/api/reset/:id", admin, limit(12), async (r, s) => {
 app.get("/sitemap.xml", async (r, s) => {
   const list = await db.work.findMany({
     where: publicWork,
-    select: { id: true },
+    select: { id: true, authorId: true },
   });
   s.type("application/xml").send(
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
-      ["/", "/revista", ...list.map((x) => "/obra/" + x.id)]
+      [
+        "/",
+        "/revista",
+        ...new Set(list.map((w) => "/autor/" + w.authorId)),
+        ...list.map((x) => "/obra/" + x.id),
+      ]
         .map((x) => "<url><loc>" + base + x + "</loc></url>")
         .join("") +
       "</urlset>",
@@ -759,7 +823,7 @@ app.post("/api/order/:id", admin, async (r, s) => {
 const template = readFileSync("template.html", "utf8");
 const escape = (x) =>
   x.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
-app.get(["/", "/revista", "/obra/:id"], async (r, s) => {
+app.get(["/", "/revista", "/autor/:author", "/obra/:id"], async (r, s) => {
   let w = r.params.id ? await published(r.params.id) : null;
   const meta = w
     ? {
@@ -770,21 +834,33 @@ app.get(["/", "/revista", "/obra/:id"], async (r, s) => {
         type: "article",
       }
     : {};
-  const pageTitle = w
-    ? w.title + " · No Para Todos"
-    : r.path === "/revista"
-      ? "Revista abierta · No Para Todos"
-      : "No Para Todos — Editorial independiente";
-  const description = w
-    ? w.summary
-    : "Libros, columnas de opinión y panfletos de autores independientes.";
+  const author = r.params.author
+    ? await db.user.findFirst({
+        where: { id: r.params.author, works: { some: publicWork } },
+        select: safeUser,
+      })
+    : null;
+  if (r.params.author) check(author, 404, "Autor no disponible");
+  const pageTitle = author
+    ? author.name + " · No Para Todos"
+    : w
+      ? w.title + " · No Para Todos"
+      : r.path === "/revista"
+        ? "Revista abierta · No Para Todos"
+        : "No Para Todos — Editorial independiente";
+  const description =
+    author?.bio ||
+    (w
+      ? w.summary
+      : "Libros, columnas de opinión y panfletos de autores independientes.");
   if (!w)
     Object.assign(meta, {
       title: pageTitle,
       description,
       type: "website",
       url: base + r.path,
-      image: base + "/revista0.jpg",
+      image: new URL(author?.banner || author?.photo || "/revista0.jpg", base)
+        .href,
     });
   const fallback = w
     ? "<article><h1>" +

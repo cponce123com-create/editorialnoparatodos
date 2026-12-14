@@ -48,7 +48,42 @@ const Photo = Node.create({
     ];
   },
 });
-export function mount(f, { api, esc, popup, formatText }) {
+const Card = Node.create({
+  name: "mediaCard",
+  group: "block",
+  atom: true,
+  draggable: true,
+  addAttributes() {
+    return {
+      kind: { default: "link" },
+      href: { default: "" },
+      title: { default: "" },
+    };
+  },
+  parseHTML() {
+    return [
+      {
+        tag: "section[data-block]",
+        getAttrs(el) {
+          const href = el.querySelector("a")?.getAttribute("href");
+          if (!/^(https:\/\/|\/obra\/[\w-]+$)/i.test(href)) return false;
+          return { kind: el.dataset.block, href, title: el.textContent };
+        },
+      },
+    ];
+  },
+  renderHTML({ node: { attrs: a } }) {
+    return [
+      "section",
+      { "data-block": a.kind },
+      ["a", { href: a.href }, a.title],
+    ];
+  },
+  renderText({ node }) {
+    return node.attrs.title;
+  },
+});
+export function mount(f, { api, esc, popup, formatText, works, hydrate }) {
   const find = (s) => f.querySelector(s),
     fields = f.elements;
   const rich = fields.articleHtml,
@@ -77,12 +112,28 @@ export function mount(f, { api, esc, popup, formatText }) {
         link: { openOnClick: false, autolink: false, defaultProtocol: "https" },
       }),
       Photo,
+      Card,
       Placeholder.configure({ placeholder: "Escribe tu historia…" }),
     ],
     content: rich.value || plain(body.value),
     editorProps: {
       attributes: { "aria-label": "Texto de la publicación", role: "textbox" },
+      handleKeyDown(view, event) {
+        if (
+          event.key === "/" &&
+          !view.state.selection.$from.parent.content.size
+        ) {
+          block();
+          return true;
+        }
+        return false;
+      },
       handleClickOn(view, pos, node, nodePos, event, direct) {
+        if (node.type.name === "mediaCard") {
+          event.preventDefault();
+          block(node.attrs, nodePos);
+          return true;
+        }
         if (direct && node.type.name === "photo") {
           photo(node.attrs, nodePos);
           return true;
@@ -194,6 +245,75 @@ export function mount(f, { api, esc, popup, formatText }) {
       }
     };
   }
+  function block(a = {}, pos = null) {
+    const catalog = works.filter((w) => w.kind === "Libro");
+    popup(`<h2>Insertar bloque</h2><form class="blockForm">
+ <select name="kind" aria-label="Bloque"><option value="video">YouTube</option><option value="audio">Audio</option><option value="link">Tarjeta de enlace</option><option value="book">Libro del catálogo</option></select>
+ <label>Dirección HTTPS<input type="url" name="href" value="${esc(a.href)}"></label>
+ <label>Texto visible<input name="caption" maxlength="160" value="${esc(a.title)}"></label>
+ <label>Libro<select name="book"><option value="">Elige un libro</option>${catalog.map((w) => `<option value="/obra/${w.id}">${esc(w.title)}</option>`).join("")}</select></label>
+ <button class="btn">Insertar</button><output></output></form>${pos === null ? "" : '<button id="removeBlock">Eliminar bloque</button>'}`);
+    const form = document.querySelector(".blockForm"),
+      { kind, href, caption, book } = form.elements;
+    kind.value = a.kind || "video";
+    book.value = a.href || "";
+    kind.onchange = () => {
+      book.parentElement.hidden = kind.value !== "book";
+      href.parentElement.hidden = caption.parentElement.hidden =
+        !book.parentElement.hidden;
+      href.disabled = !book.parentElement.hidden;
+      href.placeholder =
+        kind.value === "audio" ? "https://…/audio.mp3" : "https://…";
+    };
+    kind.onchange();
+    const close = () => form.closest("dialog").close();
+    if (pos !== null)
+      document.querySelector("#removeBlock").onclick = () => {
+        close();
+        editor
+          .chain()
+          .focus()
+          .deleteRange({ from: pos, to: pos + 1 })
+          .run();
+      };
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      let target = href.value.trim(),
+        title = caption.value.trim();
+      const error = (msg) => (form.querySelector("output").textContent = msg);
+      if (kind.value === "book") {
+        target = book.value;
+        title = catalog.find((x) => "/obra/" + x.id === target)?.title;
+        if (!title) return error("Selecciona un libro.");
+      } else {
+        if (!/^https:\/\//i.test(target) || !URL.canParse(target))
+          return error("Usa un enlace HTTPS válido.");
+        const u = new URL(target);
+        if (u.username || u.password) return error("Usa un enlace público.");
+        if (kind.value === "video") {
+          const id =
+            u.hostname === "youtu.be"
+              ? u.pathname.slice(1)
+              : /^(www\.|m\.)?youtube\.com$/.test(u.hostname)
+                ? u.searchParams.get("v") || u.pathname.split("/")[2]
+                : "";
+          if (!/^[\w-]{11}$/.test(id || ""))
+            return error("Revisa el enlace de YouTube.");
+          target = "https://youtu.be/" + id;
+        }
+        title = title || u.hostname;
+      }
+      close();
+      const node = {
+        type: "mediaCard",
+        attrs: { kind: kind.value, href: target, title },
+      };
+      const chain = editor.chain().focus();
+      if (pos === null) chain.insertContent(node).run();
+      else chain.insertContentAt({ from: pos, to: pos + 1 }, node).run();
+    };
+  }
   const actions = {
     B: (c) => c.toggleBold(),
     I: (c) => c.toggleItalic(),
@@ -208,6 +328,7 @@ export function mount(f, { api, esc, popup, formatText }) {
     "↷": (c) => c.redo(),
   };
   function command(name) {
+    if (name === "+ Bloque") return block();
     if (name === "+ Imagen") return photo();
     const chain = editor.chain().focus();
     if (name === "Enlace") {
@@ -226,7 +347,7 @@ export function mount(f, { api, esc, popup, formatText }) {
   for (const container of [bar, bubble]) {
     const names =
       container === bar
-        ? ["+ Imagen", ...Object.keys(actions), "Enlace"]
+        ? ["+ Imagen", "+ Bloque", ...Object.keys(actions), "Enlace"]
         : ["B", "I", "H2", "❝", "Enlace"];
     for (const name of names) {
       const btn = document.createElement("button");
@@ -263,6 +384,7 @@ export function mount(f, { api, esc, popup, formatText }) {
     popup(
       `<article class="articleBody"><h1>${esc(fields.title.value)}</h1><p>${esc(fields.summary.value)}</p>${cover.hidden ? "" : `<figure><img src="${esc(cover.src)}" alt="${esc(fields.coverAlt.value)}"><figcaption>${esc(fields.coverCaption.value)}<small>${esc(fields.coverCredit.value)}</small></figcaption></figure>`}${editor.getHTML()}</article>`,
     );
+    hydrate(document.querySelector("dialog"));
   };
   f.restoreColumn = () =>
     editor.commands.setContent(rich.value || plain(body.value));
