@@ -1,3 +1,4 @@
+import { cleanExpiredSessions } from "./sessions.js";
 import { totpCode } from "./totp.js";
 import { unzipSync, strFromU8 } from "fflate";
 import { releaseDue } from "./publishing.js";
@@ -1708,6 +1709,32 @@ test("editorial con PostgreSQL desechable", async (t) => {
       );
       assert.equal(await db.user.count({ where: { email } }), 0);
       await pending.get("/api/library").expect(401);
+    },
+  );
+
+  await t.test(
+    "La limpieza periódica conserva sesiones vigentes y elimina solo caducadas",
+    async () => {
+      const u = await db.user.findUnique({ where: { email: user.email } });
+      await db.session.createMany({
+        data: [
+          { hash: "caducada-auditoria", userId: u.id, expires: new Date(0) },
+          {
+            hash: "vigente-auditoria",
+            userId: u.id,
+            expires: new Date(Date.now() + 60000),
+          },
+        ],
+      });
+      await cleanExpiredSessions(db);
+      assert.equal(
+        await db.session.count({ where: { hash: "caducada-auditoria" } }),
+        0,
+      );
+      assert.equal(
+        await db.session.count({ where: { hash: "vigente-auditoria" } }),
+        1,
+      );
     },
   );
   await t.test("Cierre y revocación de sesiones", async () => {

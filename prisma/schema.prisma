@@ -61,6 +61,9 @@ model Session {
   user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   userId  String
   expires DateTime
+
+  @@index([userId])
+  @@index([expires])
 }
 
 model Work {

@@ -1,3 +1,4 @@
+import { cleanExpiredSessions } from "./sessions.js";
 import { equalCredential } from "./credentials.js";
 import { mfaRoutes } from "./mfa.js";
 import { totpKey } from "./totp.js";
@@ -307,7 +308,6 @@ app.post("/api/login", limit(10), async (r, s) => {
   );
   let id = token(),
     maxAge = 86400000;
-  await db.session.deleteMany({ where: { expires: { lt: new Date() } } });
   await db.session.create({
     data: {
       hash: digest(id),
@@ -1598,5 +1598,13 @@ async function planReleases() {
 if (import.meta.main) {
   await init();
   await planReleases();
+  await cleanExpiredSessions(db);
+  setInterval(
+    () =>
+      cleanExpiredSessions(db).catch((err) =>
+        console.error("Limpieza de sesiones", err),
+      ),
+    3600000,
+  ).unref();
   app.listen(Number(env.PORT || 3000), "0.0.0.0");
 }
