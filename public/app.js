@@ -1593,7 +1593,7 @@ function writersGrid() {
       .map((id, i) => {
         const list = works.filter((w) => w.authorId === id),
           a = list[0].author;
-        return `<article><a href="/autor/${id}"><img class="banner" alt="" src="${esc(a.banner || "/revista" + (i % 4) + ".jpg")}">${avatar(a)}<h2>${esc(a.name)}</h2><p>${esc(a.bio)}</p></a><div class="row between">${list.length} obra${list.length === 1 ? "" : "s"} ${followButton(id)}</div></article>`;
+        return `<article><a href="/autor/${id}"><img class="banner" alt="" src="${esc(a.banner || "/revista" + (i % 4) + ".webp")}">${avatar(a)}<h2>${esc(a.name)}</h2><p>${esc(a.bio)}</p></a><div class="row between">${list.length} obra${list.length === 1 ? "" : "s"} ${followButton(id)}</div></article>`;
       })
       .join("") +
     "</div>"
@@ -1605,7 +1605,7 @@ function writerPage(id) {
   if (!a) return "Autor no disponible";
   const books = list.filter((w) => w.kind === "Libro"),
     posts = list.filter((w) => w.kind !== "Libro");
-  return `<div class="writer"><img class="banner" src="${esc(a.banner || "/revista0.jpg")}" alt="">${avatar(a)}<div class="row between"><h1>${esc(a.name)}</h1>${followButton(id)}</div><div class="label">${esc([a.city, a.country].filter(Boolean).join(" · "))}</div><p>${esc(a.bio)}</p>${personalLinks(a)}${a.website ? `<a href="${esc(a.website)}" rel="noopener nofollow" target="_blank">Sitio del autor ↗</a>` : ""}
+  return `<div class="writer"><img class="banner" src="${esc(a.banner || "/revista0.webp")}" alt="">${avatar(a)}<div class="row between"><h1>${esc(a.name)}</h1>${followButton(id)}</div><div class="label">${esc([a.city, a.country].filter(Boolean).join(" · "))}</div><p>${esc(a.bio)}</p>${personalLinks(a)}${a.website ? `<a href="${esc(a.website)}" rel="noopener nofollow" target="_blank">Sitio del autor ↗</a>` : ""}
  <div class="tabs">${[
    ["all", "Todo", list],
    ["books", "Libros", books],

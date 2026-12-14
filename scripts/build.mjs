@@ -112,6 +112,9 @@ for (const name of await readdir("public")) {
     );
   }
 }
+for (let i = 0; i < 4; i++)
+  manifest.aliases["/revista" + i + ".jpg"] =
+    manifest.aliases["/revista" + i + ".webp"];
 manifest.aliases["/lora.woff2"] = await asset(
   "lora",
   "woff2",

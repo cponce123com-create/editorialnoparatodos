@@ -1831,6 +1831,19 @@ test("editorial con PostgreSQL desechable", async (t) => {
       assert.equal(active.user.role, "SUPERADMIN");
     },
   );
+
+  await t.test(
+    "Las portadas JPG antiguas resuelven a recursos WebP",
+    async () => {
+      for (let i = 0; i < 4; i++) {
+        await guest
+          .get("/revista" + i + ".jpg")
+          .redirects(1)
+          .expect(200)
+          .expect("content-type", /webp/);
+      }
+    },
+  );
   await t.test("Cierre y revocación de sesiones", async () => {
     const author = await db.user.findUnique({ where: { email: user.email } });
     await post(root, "reset/" + author.id, {}).expect(200);

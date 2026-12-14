@@ -1348,8 +1348,10 @@ app.get(
         description,
         type: "website",
         url: base + canonicalPath,
-        image: new URL(author?.banner || author?.photo || "/revista0.jpg", base)
-          .href,
+        image: new URL(
+          author?.banner || author?.photo || "/revista0.webp",
+          base,
+        ).href,
       });
     const entries = w
       ? []
