@@ -1844,6 +1844,51 @@ test("editorial con PostgreSQL desechable", async (t) => {
       }
     },
   );
+
+  await t.test(
+    "El cron externo requiere token y publica una entrega una sola vez",
+    async () => {
+      const u = await db.user.findUnique({ where: { email: user.email } });
+      const row = await db.work.create({
+        data: {
+          authorId: u.id,
+          title: "Programada por cron",
+          summary: "Prueba",
+          kind: "Opinión",
+          genre: "Opinión",
+          content: "Lectura",
+          cents: 0,
+          cover: "/0.webp",
+          state: "REVIEW",
+          scheduled: new Date(0),
+        },
+      });
+      env.PUBLICATION_TOKEN = "secreto-de-cron-exclusivo-de-prueba-123456789";
+      try {
+        await post(guest, "release-due", {}).expect(401);
+        await post(guest, "release-due", {})
+          .set("Authorization", "Bearer incorrecto")
+          .expect(401);
+        await Promise.all(
+          [1, 2].map(() =>
+            post(guest, "release-due", {})
+              .set("Authorization", "Bearer " + env.PUBLICATION_TOKEN)
+              .expect(200),
+          ),
+        );
+        assert.equal(
+          (await db.work.findUnique({ where: { id: row.id } })).state,
+          "PUBLISHED",
+        );
+        assert.equal(
+          await db.alert.count({ where: { workId: row.id, userId: u.id } }),
+          1,
+        );
+      } finally {
+        delete env.PUBLICATION_TOKEN;
+      }
+    },
+  );
   await t.test("Cierre y revocación de sesiones", async () => {
     const author = await db.user.findUnique({ where: { email: user.email } });
     await post(root, "reset/" + author.id, {}).expect(200);

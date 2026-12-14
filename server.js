@@ -772,6 +772,21 @@ function byline(w) {
     };
   return w;
 }
+app.post("/api/release-due", limit(12), async (r, s) => {
+  const secret = env.PUBLICATION_TOKEN;
+  check(
+    secret && secret.length >= 32,
+    503,
+    "La programación externa está pendiente de configuración",
+  );
+  check(
+    equalCredential(r.get("authorization") || "", "Bearer " + secret),
+    401,
+    "Token de programación inválido",
+  );
+  await releaseDue(db);
+  s.json({ ok: true });
+});
 app.get("/api/session", async (r, s) => {
   if (!r.cookies.visitor)
     s.cookie("visitor", issueVisitor(), { ...cookie, maxAge: 31536000000 });

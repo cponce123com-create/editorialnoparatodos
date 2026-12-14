@@ -246,3 +246,9 @@ Se añade compression porque la auditoría pide compresión HTTP mediante middle
 ## Auditoría · Punto 20
 
 /api/catalog solo devuelve información pública y permite s-maxage=60. No consulta sesiones ni emite cookies. /api/session devuelve la cuenta actual y emite visitor con Cache-Control private, no-store. El cliente consulta ambos recursos por separado. Una caché compartida puede tardar hasta un minuto en reflejar una nueva publicación o puntuación.
+
+## Auditoría · Punto 22
+
+POST /api/release-due ejecuta releaseDue con Authorization Bearer y PUBLICATION_TOKEN de al menos 32 caracteres aleatorios. Requiere también X-Editorial: 1. El cuerpo puede ser un JSON vacío. La ruta permanece desactivada sin configurar el token.
+
+El workflow release-due.yml se ejecuta cada 15 minutos y manualmente desde GitHub Actions. Configura el mismo token como secreto PUBLICATION_TOKEN en GitHub y Render. La variable de GitHub EDITORIAL_PUBLIC_URL permite cambiar el dominio. Los registros no incluyen el token. También puedes configurar cron-job.org con esa URL, método POST y las mismas cabeceras. El cron puede despertar un servicio suspendido y puede sufrir demoras del proveedor. Las publicaciones vencidas se procesan en lotes y su confirmación evita duplicados simultáneos.

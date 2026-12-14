@@ -32,3 +32,5 @@ services:
         sync: false
       - key: SENTRY_ENVIRONMENT
         value: production
+      - key: PUBLICATION_TOKEN
+        generateValue: true
