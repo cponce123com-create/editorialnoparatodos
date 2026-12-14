@@ -4,6 +4,7 @@
     name="viewport"
     content="width=device-width, initial-scale=1"
   /><title>No Para Todos — Editorial independiente</title>
+  <meta name="theme-color" content="#fbf9f3"><link rel="icon" href="/marca.svg" type="image/svg+xml">
   <style>
     * {
       box-sizing: border-box;
@@ -484,7 +485,7 @@
       >NO PARA TODOS<span class="red">.</span
       ><small>EDITORIAL INDEPENDIENTE</small></a
     >
-    <nav></nav>
+    <nav aria-label="Navegación principal"></nav>
     <div class="actions">
       <a href="#buscar" aria-label="Buscar"
         ><svg
@@ -506,7 +507,7 @@
       ><button class="pill" onclick="access()">Acceder ↗</button
       ><button
         class="mobile"
-        onclick="popup(nav.innerHTML + '<br><a href=#guardados>Guardados</a>')"
+        onclick="openNavigation()"
         aria-label="Menú"
       >
         ☰
@@ -519,7 +520,7 @@
     ><a href="#editorial">La editorial</a
     ><a href="#publicar">Publica con nosotros</a
     ><a href="#herramientas">Escribiendo · Lee.pe</a
-    ><button onclick="access()">Panel editorial ↗</button>
+    ><a href="/feed.xml">RSS ↗</a><button onclick="access()">Panel editorial ↗</button>
   </footer>
   <dialog></dialog>
   <script src="/press.js"></script>

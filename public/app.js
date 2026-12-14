@@ -12,7 +12,7 @@ function popup(html) {
   dlg.showModal();
 }
 function stage(i) {
-  return `<div class="stage"><div class="book"><div class="spine">${titles[i]} · NPT</div><div class="pages"></div><div class="back">${works[i].gallery?.length ? '<img class="rear" src="' + works[i].gallery[0] + '">' : ""}${esc(works[i].summary.slice(0, 130))}<b>NO PARA TODOS.</b></div><img src="${works[i].cover}" alt="${titles[i]}"><div class="edge"></div></div><div class="rotate"><button onclick="rotate(0)" aria-label="Portada">↶</button><input aria-label="Ángulo del libro" type="range" min="-180" max="180" oninput="rotate(+this.value)"><button onclick="rotate(angle===180?0:angle===90?180:90)" style="font-size:13px">Girar libro ⟳</button></div></div>`;
+  return `<div class="stage"><div class="book"><div class="spine">${titles[i]} · NPT</div><div class="pages"></div><div class="back">${works[i].gallery?.length ? '<img class="rear" src="' + works[i].gallery[0] + '">' : ""}${esc(works[i].summary.slice(0, 130))}<b>NO PARA TODOS.</b></div><img fetchpriority="high" src="${esc(works[i].cover)}" alt="${titles[i]}"><div class="edge"></div></div><div class="rotate"><button onclick="rotate(0)" aria-label="Portada">↶</button><input aria-label="Ángulo del libro" type="range" min="-180" max="180" oninput="rotate(+this.value)"><button onclick="rotate(angle===180?0:angle===90?180:90)" style="font-size:13px">Girar libro ⟳</button></div></div>`;
 }
 function rotate(n) {
   angle = Math.min(180, Math.max(-180, n));
@@ -40,47 +40,18 @@ function setup() {
     };
   };
 }
-function landscape() {
-  const c = $("canvas");
-  if (!c) return;
-  const ctx = c.getContext("2d"),
-    w = (c.width = 1600),
-    h = (c.height = 700),
-    im = new Image();
-  im.onload = () => {
-    ctx.globalAlpha = 0.55;
-    ctx.drawImage(im, 470, 190, 1180, 560);
-    ctx.globalAlpha = 1;
-    for (const g of [
-      ctx.createLinearGradient(730, 0, 1510, 0),
-      ctx.createLinearGradient(0, 215, 0, 610),
-    ]) {
-      g.addColorStop(0, "#eee6d7");
-      g.addColorStop(1, "#eee6d700");
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, w, h);
-    }
-    ctx.fillStyle = "#302b2420";
-    for (let k = 0; k < 80000; k++)
-      ctx.fillRect(Math.random() * w, Math.random() * h, 1, 1);
-    for (let [x, y, s] of [
-      [910, 180, 1],
-      [830, 231, 0.65],
-      [875, 208, 0.44],
-      [1400, 142, 0.7],
-      [1440, 119, 0.46],
-    ]) {
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.scale(s, s);
-      ctx.fillStyle = "#302b24";
-      ctx.fill(
-        new Path2D("M-22 -9 Q-6 -8 0 0 Q7 -9 21 -6 Q6 -5 0 5 Q-9 -5 -22 -9"),
-      );
-      ctx.restore();
-    }
-  };
-  im.src = "/hills.webp";
+function jacketSource(url) {
+  return url.replace(
+    /^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/)(?=v[0-9]+\/)/,
+    "$1c_limit,w_520,q_auto,f_auto/",
+  );
+}
+function openNavigation() {
+  popup(
+    '<div class="label">No Para Todos</div><div class="mobileMenu">' +
+      nav.innerHTML +
+      '<a href="#guardados">Guardados</a></div>',
+  );
 }
 function about() {
   return '<section class="section split"><h2>No todos los libros son para todos. <i class="red">Algunos son para ti.</i></h2><div><p>Somos una editorial independiente peruana. Acompañamos a nuevas voces a publicar sin costo y encontrar a sus primeros lectores.</p><a class="btn" href="#publicar">Publica con nosotros ↗</a></div></section>';
@@ -402,14 +373,14 @@ function cards(list) {
         list
           .map(
             (w) =>
-              `<a class="card" href="${url(w)}"><img loading="lazy" src="${w.cover}" alt="${esc(w.title)}"><h3>${esc(w.title)}</h3>${esc(w.author.name)}<p>${money(w)}</p></a>`,
+              `<a class="card" href="${url(w)}"><img loading="lazy" decoding="async" src="${esc(jacketSource(w.cover))}" alt="${esc(w.title)}"><span class="cardGenre">${esc(w.genre)}</span><h3>${esc(w.title)}</h3>${esc(w.author.name)}<p>${money(w)}</p></a>`,
           )
           .join("") +
         "</div>"
     : "<p>Todavía no hay publicaciones en esta selección.</p>";
 }
 function tile(w) {
-  return `<a class="story" href="${url(w)}"><figure><img loading="lazy" src="${w.cover}" alt=""></figure><span class="label">${esc(w.kind)}</span><h3>${esc(w.title)}</h3>${esc(w.author.name)} · Gratis ↗</a>`;
+  return `<a class="story" href="${url(w)}"><figure><img loading="lazy" decoding="async" src="${esc(jacketSource(w.cover))}" alt=""></figure><span class="label">${esc(w.kind)}</span><h3>${esc(w.title)}</h3>${esc(w.author.name)} · Gratis ↗</a>`;
 }
 const books = () => works.filter((w) => w.kind === "Libro"),
   mag = () => works.filter((w) => w.kind !== "Libro");
@@ -428,7 +399,14 @@ function home() {
         (x) => `<a href="${url(x)}">　✳　${esc(x.title)} · Lectura libre　</a>`,
       )
       .join("");
-  return `<section class="hero"><canvas></canvas><div class="copy"><div class="label">Destacado · ${esc(w.genre)}</div><h1>${titles[i]}</h1><a class="author" href="/autor/${w.authorId}">${esc(w.author.name)}</a><p>${esc(w.summary.slice(0, 200))}</p><div class="row"><a class="btn" href="${url(w)}#leer">${w.cents ? "Leer muestra" : "Leer gratis"}</a><a class="pill" href="${url(w)}">Ver ficha ↗</a></div><div class="row controls"><button class="circle" onclick="slide(-1)">←</button><button class="circle" onclick="slide(1)">→</button>${i + 1} / ${works.length}</div></div>${w.kind === "Libro" ? stage(i) : '<img style="width:100%;padding:25px" src="' + w.cover + '">'}</section>${links ? '<div class="rail"><span>' + links + "</span><span>" + links + "</span></div>" : ""}<section class="wrap"><div class="row between"><h2>Novedades</h2><a href="#catalogo">Catálogo completo →</a></div>${cards(list.slice(0, 6))}</section>${m.length ? '<section class="dark"><div class="row between"><h2>Revista abierta</h2><a href="/revista">Ver revista →</a></div><div class="stories">' + m.slice(0, 4).map(tile).join("") + "</div></section>" : ""}${about()}`;
+  return `<section class="hero"><div class="vista" aria-hidden="true"><svg viewBox="0 0 220 100"><path d="M7 60q15 2 22 11q3-8 18-12q-12 8-17 18Q16 64 7 60M58 25q23 0 34 13q9-13 36-16q-23 8-35 25Q79 30 58 25M142 65q13 1 18 9q8-8 21-8q-12 4-21 13q-6-9-18-14"/></svg></div><div class="copy"><div class="label">Selección editorial · ${esc(w.genre)}</div><h1>${titles[i]}</h1><a class="author" href="/autor/${w.authorId}">${esc(w.author.name)}</a><p>${esc(w.summary.slice(0, 200))}</p><div class="row"><a class="btn" href="${url(w)}#leer">${w.cents ? "Leer muestra" : "Leer gratis"}</a><a class="pill" href="${url(w)}">Ver ficha ↗</a></div><div class="row controls"><button class="circle" aria-label="Anterior destacado" onclick="slide(-1)">←</button><button class="circle" aria-label="Siguiente destacado" onclick="slide(1)">→</button><span aria-live="polite">${i + 1} / ${works.length}</span><div class="line"><div style="width:${(100 * (i + 1)) / works.length}%"></div></div></div></div>${w.kind === "Libro" ? stage(i) : '<img style="width:100%;padding:25px" src="' + w.cover + '">'}</section>${links ? '<div class="rail"><span>' + links + "</span><span>" + links + "</span></div>" : ""}<section class="wrap newBooks"><div class="row between"><h2>Novedades</h2><a href="/catalogo">Catálogo completo →</a></div><div class="genreTrail">${[
+    ...new Set(list.map((x) => x.genre)),
+  ]
+    .slice(0, 8)
+    .map((g) => `<a href="#catalogo/${encodeURIComponent(g)}">${esc(g)}</a>`)
+    .join(
+      "",
+    )}</div>${cards(list.slice(0, 6))}</section>${m.length ? '<section class="dark"><div class="row between"><h2>Revista abierta</h2><a href="/revista">Ver revista →</a></div><div class="stories">' + m.slice(0, 4).map(tile).join("") + "</div></section>" : ""}${about()}`;
 }
 function slide(d) {
   featured = (featured + d + works.length) % works.length;
@@ -1221,9 +1199,11 @@ async function render() {
         ? "ficha"
         : location.pathname.startsWith("/autor/")
           ? "autor/" + location.pathname.split("/")[2]
-          : location.pathname === "/revista"
-            ? "revista"
-            : "inicio")
+          : location.pathname === "/catalogo"
+            ? "catalogo"
+            : location.pathname === "/revista"
+              ? "revista"
+              : "inicio")
     ).split("/");
   const active = $('form[data-path="works"]');
   if (active && !active.completed && r === "panel") {
@@ -1240,13 +1220,21 @@ async function render() {
     publicar: "Publica con nosotros",
     herramientas: "Herramientas",
   })
-    .map(([k, v]) => `<a href="#${k}" class="${r === k ? "on" : ""}">${v}</a>`)
+    .map(
+      ([k, v]) =>
+        `<a href="${["catalogo", "revista"].includes(k) ? "/" + k : "#" + k}" ${r === k ? 'aria-current="page"' : ""} class="${r === k ? "on" : ""}">${v}</a>`,
+    )
     .join("");
   let inner = "",
     full = "";
   document.title =
-    (w && ["ficha", "leer"].includes(r) ? w.title : "Editorial independiente") +
-    " · No Para Todos";
+    (w && ["ficha", "leer"].includes(r)
+      ? w.title
+      : {
+          catalogo: "Catálogo",
+          revista: "Revista abierta",
+          autor: works.find((x) => x.authorId === id)?.author.name,
+        }[r] || "Editorial independiente") + " · No Para Todos";
   switch (r) {
     case "catalogo":
     case "buscar":
@@ -1403,7 +1391,14 @@ async function render() {
   monitorWork(w, r);
   tickLaunch();
   setup();
-  landscape();
+  if (
+    r === "catalogo" &&
+    id &&
+    works.some((x) => encodeURIComponent(x.genre) === id)
+  ) {
+    $("#genre").value = decodeURIComponent(id);
+    filter();
+  }
   if (r === "herramientas")
     document.querySelectorAll("main .section").forEach((el, i) => {
       if (toolLinks[i]) {

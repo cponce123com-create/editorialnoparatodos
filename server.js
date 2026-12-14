@@ -104,9 +104,20 @@ app.use(
     },
   }),
 );
+app.get("/lora.woff2", (_, s) =>
+  s.sendFile(
+    "node_modules/@fontsource/lora/files/lora-latin-400-normal.woff2",
+    { root: process.cwd(), maxAge: "7d" },
+  ),
+);
 app.get("/healthz", (_, res) => res.json({ ok: true }));
 app.use(
-  express.static("public"),
+  express.static("public", {
+    setHeaders(res, path) {
+      if (/\.(webp|jpg|woff2)$/.test(path))
+        res.set("Cache-Control", "public, max-age=86400");
+    },
+  }),
   cookieParser(),
   express.json({ limit: "400kb" }),
 );
@@ -144,7 +155,12 @@ function admin(r, s, next) {
 }
 const cookie = { httpOnly: true, secure: prod, sameSite: "lax", path: "/" };
 app.use("/api", async (r, s, next) => {
-  s.set("Cache-Control", "no-store");
+  s.set({
+    "Cache-Control": "private, no-store",
+    "X-Robots-Tag": "noindex, nofollow",
+  });
+  check(!r.is("application/json") || (r.body && !Array.isArray(r.body)), 400);
+  if (r.method !== "GET") check(r.get("sec-fetch-site") !== "cross-site", 403);
   if (r.method !== "GET")
     check(
       r.get("X-Editorial") === "1" &&
@@ -301,20 +317,31 @@ production({
 async function image(file) {
   if (!file) return undefined;
   check(env.CLOUDINARY_URL, 503, "Falta configurar Cloudinary");
-  const input = sharp(file.buffer, { limitInputPixels: 16000000 });
-  check(["jpeg", "png", "webp"].includes((await input.metadata()).format));
-  const buffer = await input
-    .rotate()
-    .resize(1200, 1800, { fit: "inside", withoutEnlargement: true })
-    .webp()
-    .toBuffer();
-  return new Promise((resolve, reject) =>
-    cloud.uploader
-      .upload_stream({ folder: "editorial" }, (err, out) =>
-        err ? reject(err) : resolve(out.secure_url),
-      )
-      .end(buffer),
-  );
+  const input = sharp(file.buffer, {
+    limitInputPixels: 16000000,
+    sequentialRead: true,
+  });
+  try {
+    check(["jpeg", "png", "webp"].includes((await input.metadata()).format));
+    const buffer = await input
+      .rotate()
+      .resize(1200, 1800, { fit: "inside", withoutEnlargement: true })
+      .webp()
+      .toBuffer();
+    return new Promise((resolve, reject) =>
+      cloud.uploader
+        .upload_stream({ folder: "editorial" }, (err, out) =>
+          err ? reject(err) : resolve(out.secure_url),
+        )
+        .end(buffer),
+    );
+  } catch {
+    check(
+      false,
+      400,
+      "Imagen no válida o demasiado grande. Usa JPEG, PNG o WebP de hasta 16 megapíxeles.",
+    );
+  }
 }
 app.post("/api/illustrations", editorial, limit(45), upload, async (r, s) => {
   check(r.file, 400, "Selecciona una imagen");
@@ -328,7 +355,7 @@ const profileFiles = multer({
   { name: "image", maxCount: 1 },
   { name: "banner", maxCount: 1 },
 ]);
-app.post("/api/profile", editorial, profileFiles, async (r, s) => {
+app.post("/api/profile", editorial, limit(30), profileFiles, async (r, s) => {
   const links = (r.body.links || "")
     .split("\n")
     .filter((x) => x.trim())
@@ -567,6 +594,7 @@ app.post("/api/review/:id", admin, async (r, s) => {
         "Vuelve a borrador · " + previous.title,
       );
   });
+  if (import.meta.main) planReleases();
   s.json({ ok: true });
 });
 app.get("/api/panel", editorial, async (r, s) => {
@@ -652,24 +680,26 @@ function byline(w) {
   return w;
 }
 app.get("/api/catalog", async (r, s) => {
-  let works = await db.work.findMany({
-    where: publicWork,
-    omit: { content: true, articleHtml: true },
-    include: {
-      edition: editionInfo,
-      series: { select: { title: true } },
-      author: { select: safeUser },
-      _count: {
-        select: { reactions: true, responses: { where: { approved: true } } },
+  let [works, ratings] = await Promise.all([
+    db.work.findMany({
+      where: publicWork,
+      omit: { content: true, articleHtml: true },
+      include: {
+        edition: editionInfo,
+        series: { select: { title: true } },
+        author: { select: safeUser },
+        _count: {
+          select: { reactions: true, responses: { where: { approved: true } } },
+        },
       },
-    },
-    orderBy: [{ featured: "desc" }, { created: "desc" }],
-  });
-  let ratings = await db.rating.groupBy({
-    by: ["workId"],
-    _avg: { stars: true },
-    _count: true,
-  });
+      orderBy: [{ featured: "desc" }, { created: "desc" }],
+    }),
+    db.rating.groupBy({
+      by: ["workId"],
+      _avg: { stars: true },
+      _count: true,
+    }),
+  ]);
   const map = new Map(ratings.map((x) => [x.workId, x]));
   if (!r.cookies.visitor)
     s.cookie("visitor", token(), { ...cookie, maxAge: 31536000000 });
@@ -839,17 +869,28 @@ app.post("/api/reset/:id", admin, limit(12), async (r, s) => {
 app.get("/sitemap.xml", async (r, s) => {
   const list = await db.work.findMany({
     where: publicWork,
-    select: { id: true, authorId: true },
+    select: { id: true, authorId: true, updated: true },
   });
+  const dates = new Map(
+    list.map((w) => ["/obra/" + w.id, w.updated.toISOString()]),
+  );
   s.type("application/xml").send(
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
       [
         "/",
         "/revista",
+        "/catalogo",
         ...new Set(list.map((w) => "/autor/" + w.authorId)),
         ...list.map((x) => "/obra/" + x.id),
       ]
-        .map((x) => "<url><loc>" + base + x + "</loc></url>")
+        .map(
+          (x) =>
+            "<url><loc>" +
+            escape(base + x) +
+            "</loc>" +
+            (dates.has(x) ? "<lastmod>" + dates.get(x) + "</lastmod>" : "") +
+            "</url>",
+        )
         .join("") +
       "</urlset>",
   );
@@ -1040,102 +1081,193 @@ app.post("/api/order/:id", admin, async (r, s) => {
 const template = readFileSync("template.html", "utf8");
 const escape = (x) =>
   x.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
-app.get(["/", "/revista", "/autor/:author", "/obra/:id"], async (r, s) => {
-  let w = r.params.id ? await published(r.params.id) : null;
-  const meta = w
-    ? {
-        title: w.title,
-        description: w.summary,
-        image: new URL(w.cover, base).href,
-        url: base + "/obra/" + w.id,
-        type: "article",
-      }
-    : {};
-  const author = r.params.author
-    ? await db.user.findFirst({
-        where: { id: r.params.author, works: { some: publicWork } },
-        select: safeUser,
+app.get("/feed.xml", async (_, s) => {
+  const works = await db.work.findMany({
+    where: publicWork,
+    orderBy: { created: "desc" },
+    take: 30,
+    select: {
+      id: true,
+      title: true,
+      summary: true,
+      created: true,
+      genre: true,
+    },
+  });
+  s.type("application/rss+xml").send(
+    `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>No Para Todos</title><language>es-PE</language><link>${escape(base)}/</link><description>Novedades de la editorial independiente peruana</description>${works
+      .map((w) => {
+        const link = escape(base + "/obra/" + w.id);
+        return `<item><title>${escape(w.title)}</title><link>${link}</link><guid>${link}</guid><category>${escape(w.genre)}</category><description>${escape(w.summary)}</description><pubDate>${w.created.toUTCString()}</pubDate></item>`;
       })
-    : null;
-  if (r.params.author) check(author, 404, "Autor no disponible");
-  const pageTitle = author
-    ? author.name + " · No Para Todos"
-    : w
-      ? w.title + " · No Para Todos"
-      : r.path === "/revista"
-        ? "Revista abierta · No Para Todos"
-        : "No Para Todos — Editorial independiente";
-  const description =
-    author?.bio ||
-    (w
-      ? w.summary
-      : "Libros, columnas de opinión y panfletos de autores independientes.");
-  if (!w)
-    Object.assign(meta, {
-      title: pageTitle,
-      description,
-      type: "website",
-      url: base + r.path,
-      image: new URL(author?.banner || author?.photo || "/revista0.jpg", base)
-        .href,
-    });
-  const fallback = w
-    ? "<article><h1>" +
-      escape(w.title) +
-      "</h1><p>" +
-      escape(w.author.name) +
-      "</p><p>" +
-      escape(w.summary) +
-      "</p>" +
-      (!w.cents
-        ? '<div style="white-space:pre-wrap">' +
-          (w.articleHtml || escape(w.content)) +
-          "</div>"
-        : "") +
-      "</article>"
-    : "";
-  const schema = w
-    ? JSON.stringify({
-        "@context": "https://schema.org",
-        "@type": w.kind === "Libro" ? "Book" : "Article",
-        name: w.title,
-        headline: w.title,
-        description: w.summary,
-        image: meta.image,
-        url: meta.url,
-        author: { "@type": "Person", name: w.author.name },
-        inLanguage: "es",
-        isAccessibleForFree: !w.cents,
-      }).replaceAll("<", "\\u003c")
-    : "";
-  const head =
-    (schema
-      ? '<script type="application/ld+json">' + schema + "</script>"
-      : "") +
-    '<link rel="canonical" href="' +
-    escape(base + r.path) +
-    '"><meta name="description" content="' +
-    escape(description.slice(0, 170)) +
-    '">';
-  s.send(
-    template
-      .replace(
-        "<title>No Para Todos — Editorial independiente</title>",
-        () => head + "<title>" + escape(pageTitle) + "</title>",
-      )
-      .replace("<main>", () => "<main><noscript>" + fallback + "</noscript>")
-      .replace(
-        "<title>",
-        () =>
-          Object.entries(meta)
-            .map(
-              ([k, v]) =>
-                '<meta property="og:' + k + '" content="' + escape(v) + '">',
-            )
-            .join("") + "<title>",
-      ),
+      .join("")}</channel></rss>`,
   );
 });
+app.get(
+  ["/", "/catalogo", "/revista", "/autor/:author", "/obra/:id"],
+  async (r, s) => {
+    if (r.path !== "/" && r.path.endsWith("/"))
+      return s.redirect(301, base + r.path.replace(/\/+$/, ""));
+    let w = r.params.id ? await published(r.params.id) : null;
+    const meta = w
+      ? {
+          title: w.title,
+          description: w.summary,
+          image: new URL(w.cover, base).href,
+          url: base + "/obra/" + w.id,
+          type: "article",
+        }
+      : {};
+    const author = r.params.author
+      ? await db.user.findFirst({
+          where: { id: r.params.author, works: { some: publicWork } },
+          select: safeUser,
+        })
+      : null;
+    if (r.params.author) check(author, 404, "Autor no disponible");
+    const pageTitle = author
+      ? author.name + " · No Para Todos"
+      : w
+        ? w.title + " · No Para Todos"
+        : r.path === "/catalogo"
+          ? "Catálogo de libros y lecturas · No Para Todos"
+          : r.path === "/revista"
+            ? "Revista abierta · No Para Todos"
+            : "No Para Todos — Editorial independiente";
+    const description =
+      author?.bio ||
+      (w
+        ? w.summary
+        : "Libros, columnas de opinión y panfletos de autores independientes.");
+    if (!w)
+      Object.assign(meta, {
+        title: pageTitle,
+        description,
+        type: "website",
+        url: base + r.path,
+        image: new URL(author?.banner || author?.photo || "/revista0.jpg", base)
+          .href,
+      });
+    const entries = w
+      ? []
+      : await db.work.findMany({
+          where: {
+            ...publicWork,
+            ...(author
+              ? { authorId: author.id }
+              : r.path === "/revista"
+                ? { kind: { not: "Libro" } }
+                : {}),
+          },
+          take: r.path === "/" ? 12 : 60,
+          orderBy: { created: "desc" },
+          select: {
+            id: true,
+            title: true,
+            authorId: true,
+            author: { select: { name: true } },
+            edition: { select: { authorName: true } },
+          },
+        });
+    const fallback = `<section class="wrap"><a href="/">Inicio</a> · <a href="/catalogo">Catálogo</a> · <a href="/revista">Revista</a>
+ <h1>${escape(w?.title || author?.name || pageTitle)}</h1>
+ ${w ? `<a href="/autor/${w.authorId}">${escape(w.author.name)}</a>` : ""}
+ <p>${escape(description)}</p>
+ ${w ? (w.cents ? "" : `<article style="white-space:pre-wrap">${escape(w.content)}</article>`) : `<ul>${entries.map((x) => `<li><a href="/obra/${x.id}">${escape(x.title)}</a> · <a href="/autor/${x.authorId}">${escape(x.edition?.authorName || x.author.name)}</a></li>`).join("")}</ul>`}
+ </section>`;
+    const publisher = {
+      "@type": "Organization",
+      name: "Editorial No Para Todos",
+      url: base + "/",
+    };
+    const schema = JSON.stringify({
+      "@context": "https://schema.org",
+      url: meta.url,
+      description,
+      image: meta.image,
+      inLanguage: "es-PE",
+      publisher,
+      ...(w
+        ? {
+            "@type": w.kind === "Libro" ? "Book" : "Article",
+            name: w.title,
+            headline: w.title,
+            author: {
+              "@type": "Person",
+              name: w.author.name,
+              url: base + "/autor/" + w.authorId,
+            },
+            datePublished: w.created,
+            dateModified: w.updated,
+            genre: w.genre,
+            isAccessibleForFree: !w.cents,
+            ...(w.cents
+              ? {
+                  offers: {
+                    "@type": "Offer",
+                    priceCurrency: "PEN",
+                    price: (w.cents / 100).toFixed(2),
+                    url: meta.url,
+                  },
+                }
+              : {}),
+          }
+        : author
+          ? {
+              "@type": "ProfilePage",
+              name: author.name,
+              mainEntity: {
+                "@type": "Person",
+                name: author.name,
+                description: author.bio,
+              },
+            }
+          : {
+              "@type": r.path === "/" ? "WebSite" : "CollectionPage",
+              name: pageTitle,
+              mainEntity: {
+                "@type": "ItemList",
+                itemListElement: entries.map((x, i) => ({
+                  "@type": "ListItem",
+                  position: i + 1,
+                  name: x.title,
+                  url: base + "/obra/" + x.id,
+                })),
+              },
+            }),
+    }).replaceAll("<", "\\u003c");
+    meta.locale = "es_PE";
+    meta.site_name = "Editorial No Para Todos";
+    const head =
+      `<link rel="alternate" type="application/rss+xml" title="Novedades" href="${escape(base)}/feed.xml"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${escape(meta.image)}"><meta name="twitter:title" content="${escape(pageTitle)}">` +
+      (schema
+        ? '<script type="application/ld+json">' + schema + "</script>"
+        : "") +
+      '<link rel="canonical" href="' +
+      escape(base + r.path) +
+      '"><meta name="description" content="' +
+      escape(description.slice(0, 170)) +
+      '">';
+    s.send(
+      template
+        .replace(
+          "<title>No Para Todos — Editorial independiente</title>",
+          () => head + "<title>" + escape(pageTitle) + "</title>",
+        )
+        .replace(/<main>.*?<\/main>/s, () => "<main>" + fallback + "</main>")
+        .replace(
+          "<title>",
+          () =>
+            Object.entries(meta)
+              .map(
+                ([k, v]) =>
+                  '<meta property="og:' + k + '" content="' + escape(v) + '">',
+              )
+              .join("") + "<title>",
+        ),
+    );
+  },
+);
 app.use((err, r, s, next) => {
   if (s.headersSent) return next(err);
   if (err.code === "P2002" && String(err.meta?.target).includes("episode"))
@@ -1143,6 +1275,7 @@ app.use((err, r, s, next) => {
       error: "Esa entrega ya existe. Elige otro número de entrega o temporada.",
     });
   let code =
+    (err.status === 413 ? 413 : null) ||
     err.codeHttp ||
     (err.code === "P2002"
       ? 409
@@ -1151,20 +1284,41 @@ app.use((err, r, s, next) => {
         : 500);
   if (code === 500) console.error(err.name, err.code);
   s.status(code).json({
-    error: err.codeHttp
-      ? err.message
-      : code === 409
-        ? "Registro duplicado"
-        : "No se pudo procesar la solicitud",
+    error:
+      code === 413
+        ? "Solicitud demasiado grande"
+        : err.codeHttp
+          ? err.message
+          : code === 409
+            ? "Registro duplicado"
+            : "No se pudo procesar la solicitud",
   });
 });
+let releaseTimer,
+  generation = 0;
+async function planReleases() {
+  const current = ++generation;
+  clearTimeout(releaseTimer);
+  let delay = 0;
+  try {
+    await releaseDue(db);
+    const next = await db.work.findFirst({
+      where: { state: "REVIEW", scheduled: { not: null } },
+      orderBy: { scheduled: "asc" },
+      select: { scheduled: true },
+    });
+    if (!next) return;
+    delay = Math.max(250, Math.min(2147483647, +next.scheduled - Date.now()));
+  } catch (err) {
+    delay = 60000;
+    console.error("Programación", err.code);
+  } finally {
+    if (current === generation && delay)
+      releaseTimer = setTimeout(planReleases, delay).unref();
+  }
+}
 if (import.meta.main) {
   await init();
-  await releaseDue(db);
-  setInterval(
-    () =>
-      releaseDue(db).catch((err) => console.error("Programación", err.code)),
-    30000,
-  ).unref();
+  await planReleases();
   app.listen(Number(env.PORT || 3000), "0.0.0.0");
 }

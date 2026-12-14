@@ -160,3 +160,11 @@ El catálogo busca dentro de obras gratuitas publicadas mediante PostgreSQL en e
 En /#herramientas, accede como escritor e importa un EPUB exportado por Escribiendo. Revisa el índice y pulsa Usar este manuscrito. El archivo se procesa en el navegador y se guarda el texto al crear el expediente privado. Se importan el título y los capítulos en orden de lectura. Revisa las notas, imágenes y formato por separado. El autor del archivo se muestra como referencia y no cambia la cuenta. Se admiten hasta 5 MB y 80 000 caracteres. DOCX y TXT importan texto plano.
 
 Las obras gratuitas ofrecen PDF y EPUB. Si no existe una edición maquetada, el EPUB se genera con el texto público y una cubierta de colección. En Android, importa el archivo desde Descargas en Lee.pe. Los libros de pago siguen entregándose por WhatsApp. El intercambio es manual y no sincroniza cuentas ni posiciones. ESCRIBIENDO_URL y LEE_URL siguen siendo opcionales.
+
+## Lote E · Descubrimiento y operación
+
+La portada, /catalogo, /revista, los autores y las obras ofrecen HTML público, URL canónica y datos JSON-LD. /sitemap.xml incluye fechas de actualización de obras. /feed.xml distribuye las últimas 30 publicaciones con su sinopsis y enlace. Usa PUBLIC_URL con la dirección pública definitiva si conectas un dominio propio. El posicionamiento y el rastreo dependen del buscador.
+
+La programación se comprueba al arrancar, al revisar una obra y al vencer el siguiente plazo. Si Render suspende el servicio, las entregas vencidas se procesan cuando vuelva a arrancar. La agenda está pensada para una instancia. El catálogo usa variantes de hasta 520 px para las miniaturas de Cloudinary con versión. La primera transformación de cada recurso puede consumir cuota.
+
+Para validar un despliegue, comprueba /healthz, /catalogo, /revista, /sitemap.xml y /feed.xml. Verifica que la API del panel requiera sesión, que las descargas comerciales permanezcan privadas y que una lectura gratuita abra desde un dispositivo móvil.

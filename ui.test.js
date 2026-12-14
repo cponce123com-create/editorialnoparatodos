@@ -214,3 +214,15 @@ test("Escribiendo conserva el orden del EPUB y rechaza capítulos faltantes", as
   delete files["EPUB/a.xhtml"];
   await assert.rejects(read(), /Falta un capítulo/);
 });
+test("Catálogo directo y cubiertas ligeras de Cloudinary", async () => {
+  const w = await view("/catalogo");
+  try {
+    assert(w.document.querySelector("#genre"));
+    const url =
+      "https://res.cloudinary.com/editorial/image/upload/v100/obra.webp";
+    assert.match(w.jacketSource(url), /w_520,q_auto,f_auto\/v100/);
+    assert.equal(w.jacketSource("/0.webp"), "/0.webp");
+  } finally {
+    w.close();
+  }
+});

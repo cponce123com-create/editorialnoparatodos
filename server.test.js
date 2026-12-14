@@ -71,6 +71,63 @@ test("editorial con PostgreSQL desechable", async (t) => {
       );
     },
   );
+  await t.test(
+    "Páginas públicas navegables y datos estructurados sin JavaScript",
+    async () => {
+      const work = await db.work.findUnique({ where: { id: "demo6" } });
+      for (const [route, type] of [
+        ["/", "WebSite"],
+        ["/catalogo", "CollectionPage"],
+        ["/revista", "CollectionPage"],
+        ["/autor/" + work.authorId, "ProfilePage"],
+        ["/obra/demo0", "Book"],
+        ["/obra/demo6", "Article"],
+      ]) {
+        const { text } = await guest.get(route).expect(200);
+        const schema = JSON.parse(
+          text.match(/<script type="application\/ld\+json">(.+?)<\/script>/)[1],
+        );
+        assert.equal(schema["@type"], type);
+        assert(schema.url.endsWith(route));
+        assert(!text.includes("Cargando la editorial"));
+        assert(text.includes('name="twitter:card"'));
+        if (type === "Book") assert.equal(schema.offers.priceCurrency, "PEN");
+        else assert(text.includes(work.title));
+      }
+      await guest.get("/catalogo/").expect(301);
+      await guest
+        .get("/sitemap.xml")
+        .expect(/<lastmod>/)
+        .expect(/\/catalogo</);
+      await guest
+        .get("/feed.xml")
+        .expect(200)
+        .expect("Content-Type", /rss/)
+        .expect(/demo6/)
+        .expect((r) =>
+          assert(
+            r.text.includes(work.summary) &&
+              !r.text.includes(work.content.slice(-70)),
+          ),
+        );
+    },
+  );
+  await t.test(
+    "API privada, orígenes, límites de entrada y caché estática",
+    async () => {
+      await guest
+        .get("/api/catalog")
+        .expect("Cache-Control", /no-store/)
+        .expect("X-Robots-Tag", /noindex/);
+      await guest.get("/0.webp").expect("Cache-Control", /max-age=86400/);
+      await guest.get("/lora.woff2").expect(200);
+      await post(guest, "login", {})
+        .set("Sec-Fetch-Site", "cross-site")
+        .expect(403);
+      await post(guest, "login", []).expect(400);
+      await post(guest, "login", { data: "x".repeat(420000) }).expect(413);
+    },
+  );
   await t.test("sesiones, permisos y origen", async () => {
     await guest.get("/api/panel").expect(401);
     await post(root, "login", {
@@ -738,7 +795,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
       assert.equal(read.author.name, editionData.authorName);
       assert.equal(read.content, "La arena");
       assert(!JSON.stringify(read).includes("FINAL PRIVADO"));
-      for (const url of ["/api/catalog", "/obra/" + id])
+      for (const url of ["/api/catalog", "/feed.xml", "/obra/" + id])
         assert(!(await guest.get(url)).text.includes("FINAL PRIVADO"));
       for (const type of ["pdf", "epub"])
         await guest.get(files + type).expect(403);
