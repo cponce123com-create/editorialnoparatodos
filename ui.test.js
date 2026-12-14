@@ -471,3 +471,15 @@ test("Las imágenes de autor y galería tienen alternativas descriptivas y disti
     w.close();
   }
 });
+test("El subtítulo del logo tiene al menos 12 píxeles", async () => {
+  const w = await view("/");
+  try {
+    assert(
+      parseFloat(
+        w.getComputedStyle(w.document.querySelector(".logo small")).fontSize,
+      ) >= 12,
+    );
+  } finally {
+    w.close();
+  }
+});
