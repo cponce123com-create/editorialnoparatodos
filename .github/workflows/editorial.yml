@@ -42,7 +42,7 @@ jobs:
             echo 'exec docker exec -i -e PGDATABASE -e PGPASSWORD "$PG_CONTAINER" '"$tool"' "$@"' >> "$RUNNER_TEMP/pg-tools/$tool"
             chmod +x "$RUNNER_TEMP/pg-tools/$tool"
           done
-          export PATH="$RUNNER_TEMP/pg-tools:$PATH" 
+          export PATH="$RUNNER_TEMP/pg-tools:$PATH"
           export BACKUP_KEY="$(openssl rand -hex 32)"
           node scripts/backup.mjs save "$RUNNER_TEMP/editorial.nptbackup"
           PGDATABASE="$DIRECT_URL" psql -c 'CREATE DATABASE restore_check'

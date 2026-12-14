@@ -17,12 +17,22 @@ function command(exe, args, input) {
     });
     const chunks = [];
     child.stdout.on("data", (b) => chunks.push(b));
-    child.stderr.resume();
+    let diagnostic = "";
+    child.stderr.on("data", (b) => (diagnostic += b.toString().slice(0, 800)));
+
     child.on("error", reject);
     child.on("close", (code) =>
       code === 0
         ? resolve(Buffer.concat(chunks))
-        : reject(Error(exe + " terminó con error")),
+        : reject(
+            Error(
+              exe +
+                " terminó con error: " +
+                diagnostic
+                  .replaceAll(url, "[conexión]")
+                  .replace(/postgres(?:ql)?:\/\/[^\s]+/g, "[conexión]"),
+            ),
+          ),
     );
     child.stdin.on("error", () => {});
     child.stdin.end(input);
