@@ -1452,7 +1452,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
         assert(text.includes('href="' + path + '"'));
         assert(!text.includes('src="/app.js"'));
         assert(!text.includes('src="/boot.js"'));
-        assert.match(text, /<main><article/);
+        assert.match(text, /<main[^>]*><article/);
       }
       assert((await guest.get("/privacidad")).text.includes("29733"));
       assert(

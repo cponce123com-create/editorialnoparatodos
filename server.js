@@ -1556,7 +1556,10 @@ app.get(
           "<title>No Para Todos — Editorial independiente</title>",
           () => head + "<title>" + escape(pageTitle) + "</title>",
         )
-        .replace(/<main>.*?<\/main>/s, () => "<main>" + fallback + "</main>")
+        .replace(
+          /<main[^>]*>.*?<\/main>/s,
+          () => '<main id="contenido" tabindex="-1">' + fallback + "</main>",
+        )
         .replace(
           "<title>",
           () =>

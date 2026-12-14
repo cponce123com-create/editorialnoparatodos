@@ -2335,3 +2335,17 @@ footer {
   background: transparent;
   cursor: pointer;
 }
+.skipLink {
+  position: absolute;
+  top: 8px;
+  left: 6%;
+  z-index: 1000;
+  transform: translateY(-200%);
+  background: #fff8df;
+  color: #183d34;
+  padding: 14px;
+  border: 2px solid #183d34;
+}
+.skipLink:focus {
+  transform: none;
+}

@@ -1,4 +1,10 @@
 const uiActions = {
+  "skip-content": function (event) {
+    event.preventDefault();
+    const main = document.getElementById("contenido");
+    main?.focus();
+    main?.scrollIntoView({ block: "start" });
+  },
   aabdb74506dc1: function (event, args) {
     this.select();
   },

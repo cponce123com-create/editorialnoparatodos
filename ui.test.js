@@ -384,3 +384,15 @@ test("Las direcciones de portadas y galería no pueden introducir atributos HTML
     w.close();
   }
 });
+test("Saltar al contenido mueve el foco sin cambiar la ruta", async () => {
+  const w = await view("/");
+  try {
+    w.HTMLElement.prototype.scrollIntoView = function () {};
+    const url = w.location.href;
+    w.document.querySelector(".skipLink").click();
+    assert.equal(w.document.activeElement.id, "contenido");
+    assert.equal(w.location.href, url);
+  } finally {
+    w.close();
+  }
+});
