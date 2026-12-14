@@ -464,14 +464,16 @@ function detail(w) {
   const i = works.indexOf(w);
   return `<section class="section split"><div>${stage(i)}${gallery(w)}</div><div><div class="label">${esc(w.genre)} · ${w.cents ? "PDF + EPUB" : "PDF"}</div><h1>${titles[i]}</h1>${author(w.author)}<p>${esc(w.summary)}</p>${countdown(w)}<div class="row"><a class="pill" href="#leer">${w.cents ? "Leer muestra" : "Leer completo"}</a>${buy(w)}</div>${share(w)}${shelving(w)}${episodeNav(w)}<br><button data-action="a69d2f04d40db" data-click-args="${esc(JSON.stringify([w.id]))}">${item("fav", w.id) ? "♥ Guardado" : "♡ Guardar"}</button></div></section><section class="wrap split"><div><h2>Sobre el autor</h2><p>${esc(w.author.bio)}</p></div>${rating(w)}</section>`;
 }
+const myVotes = new Map();
 function rating(w) {
-  return `<div><p>Editorial ★ ${w.score ?? "Sin valorar"} · Lectores ★ ${w.average?.toFixed(1) ?? "—"} (${w.count})</p>Tu valoración<div class="stars">${[1, 2, 3, 4, 5].map((n) => `<button aria-label="${n} estrellas" data-action="a799c318bda95" data-click-args="${esc(JSON.stringify([w.id, n]))}">☆</button>`).join("")}</div></div>`;
+  return `<div><p>Editorial ★ ${w.score ?? "Sin valorar"} · Lectores ★ ${w.average?.toFixed(1) ?? "—"} (${w.count})</p><p id="ratingScale-${esc(w.id)}">Escala de 1 a 5 estrellas. 1 es la valoración mínima y 5 la máxima.</p><div class="stars" role="group" aria-label="Tu valoración" aria-describedby="ratingScale-${esc(w.id)}">${[1, 2, 3, 4, 5].map((n) => `<button type="button" aria-label="${n} ${n === 1 ? "estrella" : "estrellas"}" aria-pressed="${myVotes.get(w.id) === n}" data-action="a799c318bda95" data-click-args="${esc(JSON.stringify([w.id, n]))}">☆</button>`).join("")}</div></div>`;
 }
 function favorite(id) {
   return changeItem("fav", id, !item("fav", id));
 }
 async function vote(id, stars) {
   await api("vote/" + id, { stars });
+  myVotes.set(id, stars);
   await load();
   await render();
   popup("Tu valoración se guardó.");

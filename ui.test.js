@@ -436,3 +436,22 @@ test("Los campos públicos con placeholder tienen nombre accesible", async () =>
     }
   }
 });
+test("Las estrellas describen la escala y anuncian el botón seleccionado", async () => {
+  const w = await view("/obra/demo6");
+  try {
+    w.HTMLDialogElement.prototype.showModal = function () {};
+    const group = w.document.querySelector(".stars");
+    assert.equal(group.getAttribute("role"), "group");
+    assert(
+      w.document
+        .getElementById(group.getAttribute("aria-describedby"))
+        .textContent.includes("1 a 5"),
+    );
+    assert.equal(group.querySelectorAll('[aria-pressed="false"]').length, 5);
+    await w.vote("demo6", 4);
+    const selected = w.document.querySelector('.stars [aria-pressed="true"]');
+    assert.equal(selected.getAttribute("aria-label"), "4 estrellas");
+  } finally {
+    w.close();
+  }
+});
