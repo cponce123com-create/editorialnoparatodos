@@ -1,5 +1,5 @@
 import { publicPages } from "./public-pages.js";
-import { legalRoutes } from "./legal.js";
+import { legalRoutes, staticPage } from "./legal.js";
 import { publicText, readingFields, validateSample } from "./samples.js";
 import { launchRoutes, mailReady } from "./operations.js";
 import { management, currentFront } from "./management.js";
@@ -1421,7 +1421,27 @@ app.get(
     );
   },
 );
+function notFound(r, s) {
+  if (r.path === "/api" || r.path.startsWith("/api/"))
+    return s.status(404).json({ error: "Ruta no encontrada" });
+  return staticPage(
+    template,
+    {
+      title: "Página no encontrada",
+      body: '<p>La dirección no existe o la publicación ya no está disponible.</p><nav aria-label="Volver a la editorial"><a href="/">Inicio</a><a href="/catalogo">Catálogo</a><a href="/revista">Revista</a><a href="/autores">Autores</a></nav>',
+      path: r.path,
+      base,
+      escape,
+      status: 404,
+    },
+    s,
+  );
+}
+app.use((r, s) => notFound(r, s));
 app.use((err, r, s, next) => {
+  if (err.codeHttp === 404 && !r.path.startsWith("/api/"))
+    return notFound(r, s);
+
   if (s.headersSent) return next(err);
   if (err.code === "P2002" && String(err.meta?.target).includes("paymentRef"))
     return s

@@ -22,7 +22,7 @@ export function staticPage(
     .replace(
       "<title>No Para Todos — Editorial independiente</title>",
       () =>
-        `<title>${escape(title)} · No Para Todos</title><link rel="canonical" href="${escape(base + path)}"><meta name="robots" content="noindex"><meta name="description" content="${escape(title)} de Editorial No Para Todos. Borrador pendiente de revisión.">`,
+        `<title>${escape(title)} · No Para Todos</title><link rel="canonical" href="${escape(base + path)}"><meta name="robots" content="noindex"><meta name="description" content="${escape(title)} de Editorial No Para Todos.">`,
     )
     .replace(
       /<nav\b[^>]*><\/nav>/,

@@ -1424,6 +1424,32 @@ test("editorial con PostgreSQL desechable", async (t) => {
       assert((await guest.get("/herramientas")).text.includes("Escribiendo"));
     },
   );
+
+  await t.test(
+    "Las rutas inexistentes usan HTML o JSON según su área",
+    async () => {
+      for (const path of [
+        "/no-existe",
+        "/obra/no-existe",
+        "/autor/no-existe",
+      ]) {
+        const { text } = await guest
+          .get(path)
+          .expect(404)
+          .expect("content-type", /html/);
+        assert(text.includes("Página no encontrada"));
+        assert(text.includes('href="/catalogo"'));
+        assert(!text.includes('src="/app.js"'));
+      }
+      for (const path of ["/api/no-existe", "/api/read/no-existe"]) {
+        const { body } = await guest
+          .get(path)
+          .expect(404)
+          .expect("content-type", /json/);
+        assert(body.error);
+      }
+    },
+  );
   await t.test("Cierre y revocación de sesiones", async () => {
     const author = await db.user.findUnique({ where: { email: user.email } });
     await post(root, "reset/" + author.id, {}).expect(200);
