@@ -22,6 +22,9 @@ enum State {
 }
 
 model User {
+  publicShelf Boolean  @default(false)
+  series      Series[]
+
   website     String       @default("")
   city        String       @default("")
   banner      String       @default("")
@@ -51,6 +54,15 @@ model Session {
 }
 
 model Work {
+  revisions Revision[]
+  notes     EditorialNote[]
+  preview   Preview?
+  scheduled DateTime?
+  series    Series?         @relation(fields: [seriesId], references: [id])
+  seriesId  String?
+  season    Int             @default(1)
+  episode   Int             @default(1)
+
   articleHtml  String?
   coverCredit  String     @default("")
   coverAlt     String     @default("")
@@ -78,6 +90,8 @@ model Work {
   ratings      Rating[]
   orders       Order[]
 
+  @@unique([seriesId, season, episode])
+  @@index([scheduled])
   @@index([state, created])
   @@index([authorId])
 }
@@ -111,6 +125,12 @@ model Reaction {
 }
 
 model Response {
+  spoiler  Boolean    @default(false)
+  review   Boolean    @default(false)
+  parentId String?
+  parent   Response?  @relation("thread", fields: [parentId], references: [id], onDelete: Cascade)
+  children Response[] @relation("thread")
+
   readerId String?
   id       String   @id @default(cuid())
   work     Work     @relation(fields: [workId], references: [id], onDelete: Cascade)
@@ -162,4 +182,45 @@ model GoogleAttempt {
   hash    String   @id
   expires DateTime
   session String?
+}
+
+model Series {
+  id       String @id @default(cuid())
+  title    String
+  authorId String
+  author   User   @relation(fields: [authorId], references: [id])
+  works    Work[]
+
+  @@unique([authorId, title])
+}
+
+model Revision {
+  id       String   @id @default(cuid())
+  workId   String
+  work     Work     @relation(fields: [workId], references: [id], onDelete: Cascade)
+  snapshot Json
+  created  DateTime @default(now())
+
+  @@index([workId, created])
+}
+
+model EditorialNote {
+  id      String   @id @default(cuid())
+  workId  String
+  work    Work     @relation(fields: [workId], references: [id], onDelete: Cascade)
+  quote   String
+  body    String
+  name    String
+  done    Boolean  @default(false)
+  created DateTime @default(now())
+
+  @@index([workId])
+}
+
+model Preview {
+  workId   String   @id
+  work     Work     @relation(fields: [workId], references: [id], onDelete: Cascade)
+  hash     String   @unique
+  expires  DateTime
+  snapshot Json
 }

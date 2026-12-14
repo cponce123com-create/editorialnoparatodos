@@ -23,7 +23,11 @@ async function view(path) {
         ? works.find((x) => x.id === url.split("/").pop())
         : { works },
   });
-  await w.eval(readFileSync("public/app.js", "utf8"));
+  await w.eval(
+    readFileSync("public/features.js", "utf8") +
+      "\n" +
+      readFileSync("public/app.js", "utf8"),
+  );
   return w;
 }
 test("Inicio, giro lateral y contraportada", async () => {
@@ -108,5 +112,29 @@ test("La vista previa muestra un reproductor por audio y espera para cargar YouT
     dialog.querySelector("iframe").src,
     "https://www.youtube-nocookie.com/embed/abcdefghijk",
   );
+  w.close();
+});
+test("Índice y notas al pie conservan el texto y evitan enlaces duplicados", async () => {
+  const w = await view("/revista");
+  const article = w.document.createElement("article");
+  article.className = "articleBody";
+  article.innerHTML =
+    "<h2>La orilla</h2><p>Una frase[1]</p><p>[1] Referencia</p>";
+  w.document.body.append(article);
+  w.contents(w.document);
+  w.contents(w.document);
+  assert.equal(article.querySelectorAll(".toc button").length, 1);
+  assert.equal(article.querySelectorAll(".footlink").length, 1);
+  assert.equal(article.querySelector(".footlink").textContent, "[1]");
+  w.close();
+});
+test("Las colecciones no muestran citas ni interpretan HTML del lector", async () => {
+  const w = await view("/revista");
+  const html = w.stacks([
+    { kind: "notes", target: "demo1", value: "Secreto" },
+    { kind: "collection", target: "demo1", value: "<b>Mar</b>" },
+  ]);
+  assert.match(html, /&lt;b&gt;Mar/);
+  assert.doesNotMatch(html, /Secreto|<b>/);
   w.close();
 });

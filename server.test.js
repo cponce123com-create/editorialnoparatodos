@@ -1,3 +1,4 @@
+import { releaseDue } from "./publishing.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import request from "supertest";
@@ -284,6 +285,210 @@ test("editorial con PostgreSQL desechable", async (t) => {
       await publish("HIDDEN");
       await publish("PUBLISHED");
       assert.equal((await b.get("/api/library")).body.alerts.length, 2);
+    },
+  );
+  const baseWork = {
+    kind: "Opinión",
+    title: "Crónicas del río",
+    content: "La orilla",
+    price: "0",
+    genre: "Crónica",
+    summary: "Una tarde",
+  };
+  await t.test(
+    "Historial privado, restauración con versión y revocación de enlace",
+    async () => {
+      const { body: d } = await post(writer, "works", baseWork).expect(200);
+      const path = "history/" + d.id;
+      await guest.get("/api/" + path).expect(401);
+      await a.get("/api/" + path).expect(403);
+      const { body: link } = await post(writer, "preview/" + d.id, {}).expect(
+        200,
+      );
+      const { body: later } = await post(writer, "works", {
+        ...baseWork,
+        id: d.id,
+        updated: d.updated,
+        content: "Texto posterior",
+      }).expect(200);
+      assert.equal(
+        (await post(guest, "preview-open", link).expect(200)).body.content,
+        baseWork.content,
+      );
+      await post(writer, "preview/" + d.id, { revoke: true }).expect(200);
+      await post(guest, "preview-open", link).expect(404);
+      const { versions } = (await writer.get("/api/" + path)).body;
+      assert.equal(versions.length, 1);
+      const version = versions[0].id;
+      const old = await writer.get("/api/" + path + "/" + version).expect(200);
+      assert.equal(old.body.content, baseWork.content);
+      await post(writer, "restore/" + d.id, {
+        version,
+        updated: d.updated,
+      }).expect(409);
+      await post(writer, "restore/" + d.id, {
+        version,
+        updated: later.updated,
+      }).expect(200);
+      assert.equal(
+        (await db.work.findUnique({ where: { id: d.id } })).content,
+        baseWork.content,
+      );
+      await guest.get("/api/read/" + d.id).expect(404);
+    },
+  );
+  await t.test(
+    "Notas de selección privadas y resolución de observaciones",
+    async () => {
+      const {
+        body: { id },
+      } = await post(writer, "works", baseWork).expect(200);
+      const path = "notes/" + id;
+      await post(root, path, { quote: "inexistente", body: "texto" }).expect(
+        400,
+      );
+      await post(root, path, { quote: "orilla", body: "Revisar" }).expect(200);
+      await a.get("/api/" + path).expect(403);
+      const {
+        body: [note],
+      } = await writer.get("/api/" + path).expect(200);
+      await post(writer, path, { id: note.id, done: true }).expect(200);
+      assert.equal((await root.get("/api/" + path)).body[0].done, true);
+    },
+  );
+  await t.test(
+    "Serie propia, numeración única, calendario, publicación única y compilación",
+    async () => {
+      const {
+        body: { id: seriesId },
+      } = await post(writer, "series", { title: "Cuadernos" }).expect(200);
+      const create = {
+        ...baseWork,
+        seriesId,
+        season: "1",
+        episode: "1",
+        action: "review",
+      };
+      await post(root, "works", create).expect(400);
+      await post(a, "series", { title: "Otra" }).expect(403);
+      const { body: first } = await post(writer, "works", create).expect(200);
+      await post(writer, "works", create).expect(422);
+      await guest.get("/api/series/" + seriesId).expect(404);
+      const publish = { state: "PUBLISHED", score: null };
+      await post(root, "review/" + first.id, {
+        ...publish,
+        updated: first.updated,
+      }).expect(200);
+      const otherId = (await other.get("/api/library")).body.userId;
+      await post(other, "library", {
+        kind: "series",
+        target: seriesId,
+        on: true,
+        userId: otherId,
+      }).expect(200);
+      const { body: next } = await post(writer, "works", {
+        ...create,
+        episode: "2",
+        title: "Segundo",
+        content: "Segunda parte",
+      }).expect(200);
+      await post(root, "review/" + next.id, {
+        ...publish,
+        updated: next.updated,
+        scheduled: "2020-01-01",
+      }).expect(400);
+      await post(root, "review/" + next.id, {
+        ...publish,
+        updated: next.updated,
+        scheduled: new Date(Date.now() + 600000),
+      }).expect(200);
+      const list = (await guest.get("/api/series/" + seriesId)).body;
+      assert.equal(list.upcoming.length, 1);
+      assert(!JSON.stringify(list).includes("Segunda parte"));
+      await guest.get("/api/read/" + next.id).expect(404);
+      await db.work.update({
+        where: { id: next.id },
+        data: { scheduled: new Date(0) },
+      });
+      await Promise.all([releaseDue(db), releaseDue(db)]);
+      await guest.get("/api/read/" + next.id).expect(200);
+      assert.equal(
+        await db.alert.count({ where: { workId: next.id, userId: otherId } }),
+        1,
+      );
+      await post(root, "compile/" + seriesId, {}).expect(400);
+      const {
+        body: { id },
+      } = await post(writer, "compile/" + seriesId, {}).expect(200);
+      const compiled = await db.work.findUnique({ where: { id } });
+      assert.equal(compiled.state, "DRAFT");
+      assert.equal(compiled.kind, "Libro");
+      assert.match(compiled.content, /orilla[\s\S]*Segunda parte/);
+    },
+  );
+  await t.test(
+    "Perfil voluntario, colecciones, retos y recomendaciones con seguimiento",
+    async () => {
+      const action = (kind, target, value) =>
+        post(a, "library", { userId, kind, target, value, on: true });
+      await action("status", "demo2", "inválido").expect(400);
+      await action("status", "demo2", "Terminado").expect(200);
+      await action("collection", "demo2", "Perú").expect(200);
+      await action("goal", "2027", "30").expect(200);
+      await action("finished", "demo2", "2025").expect(400);
+      const items = (await b.get("/api/library")).body.items;
+      assert(items.some((x) => x.kind === "finished"));
+      const path = "readers/" + userId;
+      await guest.get("/api/" + path).expect(404);
+      await post(a, "visibility", { visible: true }).expect(200);
+      const profile = (await guest.get("/api/" + path)).body;
+      assert(!profile.email);
+      assert(
+        profile.items.every((x) =>
+          ["status", "collection", "fav"].includes(x.kind),
+        ),
+      );
+      assert(profile.items.some((x) => x.value === "Perú"));
+      await post(other, "recommend/" + userId, { workId: "demo1" }).expect(403);
+      await post(other, "visibility", { visible: true }).expect(200);
+      await action(
+        "reader",
+        (await other.get("/api/library")).body.userId,
+        "",
+      ).expect(200);
+      await post(other, "recommend/" + userId, { workId: "demo1" }).expect(200);
+      await post(a, "visibility", { visible: false }).expect(200);
+      await guest.get("/api/" + path).expect(404);
+    },
+  );
+  await t.test(
+    "Reseñas, spoilers y respuestas respetan moderación y obra",
+    async () => {
+      const review = { review: true, spoiler: true, body: "El desenlace" };
+      await post(guest, "comments/demo1", review)
+        .set("X-Forwarded-For", "192.0.2.10")
+        .expect(403);
+      await post(a, "comments/demo1", review).expect(200);
+      const { id } = await db.response.findFirstOrThrow({
+        where: { body: review.body },
+      });
+      const reply = { parentId: id, body: "Opino igual" };
+      await post(a, "comments/demo1", reply).expect(400);
+      await post(root, "moderate/" + id, { action: "approve" }).expect(200);
+      await post(a, "comments/demo2", reply).expect(400);
+      await post(a, "comments/demo1", reply).expect(200);
+      const { responses } = (await guest.get("/api/read/demo1")).body;
+      assert.equal(responses.length, 1);
+      assert(responses[0].spoiler && responses[0].review);
+      const child = await db.response.findFirst({ where: { parentId: id } });
+      await post(root, "moderate/" + child.id, { action: "approve" }).expect(
+        200,
+      );
+      const approved = (await guest.get("/api/read/demo1")).body.responses;
+      assert.equal(approved[1].parentId, id);
+      assert(!("readerId" in approved[1]));
+      await post(root, "moderate/" + id, { action: "remove" }).expect(200);
+      assert.equal(await db.response.count({ where: { parentId: id } }), 0);
     },
   );
   await t.test(

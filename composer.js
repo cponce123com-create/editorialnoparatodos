@@ -1,3 +1,5 @@
+import { TableKit } from "@tiptap/extension-table";
+import { extras } from "./studio.js";
 import { Editor, Node } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
@@ -99,9 +101,19 @@ export function mount(f, { api, esc, popup, formatText, works }) {
     rich.value = editor.getHTML();
     body.value = editor.getText({ blockSeparator: "\n\n" });
     body.dispatchEvent(new Event("input", { bubbles: true }));
-    find(".wordcount").textContent =
-      body.value.trim().split(/\s+/).filter(Boolean).length + " palabras";
+    stats();
   };
+  function stats() {
+    const n = body.value.trim().split(/\s+/).filter(Boolean).length;
+    find(".wordcount").textContent =
+      n +
+      " palabras · " +
+      body.value.length +
+      " caracteres · " +
+      Math.max(1, Math.ceil(n / 210)) +
+      " min";
+  }
+  stats();
   let photoPos = null;
   const editor = new Editor({
     element: find(".paper"),
@@ -111,13 +123,31 @@ export function mount(f, { api, esc, popup, formatText, works }) {
         heading: { levels: [2, 3] },
         link: { openOnClick: false, autolink: false, defaultProtocol: "https" },
       }),
+      TableKit,
+      Node.create({
+        name: "gallery",
+        group: "block",
+        content: "photo+",
+        draggable: true,
+        parseHTML() {
+          return [{ tag: "section[data-block=gallery]" }];
+        },
+        renderHTML() {
+          return ["section", { "data-block": "gallery" }, 0];
+        },
+      }),
       Photo,
       Card,
       Placeholder.configure({ placeholder: "Escribe tu historia…" }),
     ],
     content: rich.value || plain(body.value),
     editorProps: {
-      attributes: { "aria-label": "Texto de la publicación", role: "textbox" },
+      attributes: {
+        spellcheck: "true",
+        lang: "es",
+        "aria-label": "Texto de la publicación",
+        role: "textbox",
+      },
       handleKeyDown(view, event) {
         if (
           event.key === "/" &&
@@ -368,6 +398,7 @@ export function mount(f, { api, esc, popup, formatText, works }) {
       container.append(btn);
     }
   }
+  extras(editor, f, { api, popup, esc });
   const hide = () => (bubble.hidden = true);
   window.addEventListener("scroll", hide, { passive: true });
   const cover = find(".coverPreview");
@@ -382,7 +413,7 @@ export function mount(f, { api, esc, popup, formatText, works }) {
   };
   find(".previewColumn").onclick = () => {
     popup(
-      `<article class="articleBody"><h1>${esc(fields.title.value)}</h1><p>${esc(fields.summary.value)}</p>${cover.hidden ? "" : `<figure><img src="${esc(cover.src)}" alt="${esc(fields.coverAlt.value)}"><figcaption>${esc(fields.coverCaption.value)}<small>${esc(fields.coverCredit.value)}</small></figcaption></figure>`}${editor.getHTML()}</article>`,
+      `<div class="row"><button onclick="this.parentElement.nextElementSibling.style.maxWidth='360px'">Celular</button><button onclick="this.parentElement.nextElementSibling.style.maxWidth='100%'">Escritorio</button></div><article class="articleBody"><h1>${esc(fields.title.value)}</h1><p>${esc(fields.summary.value)}</p>${cover.hidden ? "" : `<figure><img src="${esc(cover.src)}" alt="${esc(fields.coverAlt.value)}"><figcaption>${esc(fields.coverCaption.value)}<small>${esc(fields.coverCredit.value)}</small></figcaption></figure>`}${editor.getHTML()}</article>`,
     );
   };
   f.restoreColumn = () =>

@@ -118,3 +118,17 @@ Desde el panel puedes añadir ciudad, web HTTPS y banner. La página /autor/ID e
 En una obra publicada pulsa Crear para redes. Puedes seleccionar una cita antes de abrir el diseñador, editar el texto, elegir formato cuadrado o historia y descargar un PNG o un ZIP con tres piezas. El QR lleva al enlace público de la obra. Para un carrusel usa un fragmento en la segunda pieza. Revisa los permisos de uso de imágenes antes de compartir.
 
 El comando de compilación genera también public/social.js. El inicio aplica automáticamente la migración 202612140005_profiles. No se requieren nuevas variables en Render.
+
+## Lote A · Edición, comunidad y series
+
+En el panel, abre una columna y despliega **Herramientas de escritura**. El modo enfoque oculta los metadatos. El diccionario del navegador proporciona la corrección ortográfica. El importador de Word agrega el texto de un .docx local de hasta 5 MB, sin estilos ni archivos incrustados. La galería acepta de dos a seis imágenes. Revisa los créditos y descripciones al pulsar cada foto. El índice se genera a partir de los subtítulos. Las notas al pie se agregan al final, con llamadas numeradas.
+
+**Edición, historial y publicación por entregas** permite comparar el texto actual con las últimas 30 versiones y restaurar el borrador. Los enlaces de lectura privada comparten una instantánea con quien tenga el enlace durante siete días. Al generar otro, revocarlo, publicar u ocultar la obra se invalida el anterior. El autor y la dirección editorial ven las observaciones privadas por fragmento. En la revisión selecciona texto y pulsa **Anotar selección**. El autor puede resolver o reabrir cada observación.
+
+En **Mi biblioteca** se pueden organizar lecturas por estado y colección, fijar el reto anual y descargar su resumen. El año se calcula con la hora de Perú. Marcar una obra como terminada cuenta una vez por año. Los minutos son estimaciones de las obras terminadas. El perfil público es opcional y muestra nombre, estados, favoritos y colecciones. Las citas, el avance y las metas son privados. Solo se puede recomendar una obra a alguien que siga al remitente y tenga perfil público. Las reseñas y sus respuestas requieren aprobación y se pueden marcar como spoiler.
+
+Crea la serie desde la edición de una obra. Asigna temporada y entrega únicas. Las entregas son gratuitas y cada una conserva sus comentarios y progreso. Al aprobar una entrega en revisión, la dirección puede programar una fecha y hora local. El servidor procesa pendientes cada 30 segundos y al arrancar. Si Render está suspendido, se publican al despertar y no se garantiza el minuto exacto. Los avisos son internos y respetan las preferencias de la cuenta.
+
+**Compilar libro** crea un borrador gratuito con el texto de las entregas publicadas en orden. El límite es de 80 000 caracteres. Revisa la edición antes de publicar. Para vender el libro reemplaza el texto íntegro por una muestra autorizada y conserva los originales fuera de la web.
+
+Render mantiene los comandos actuales. La migración 202612140006_lote_a se aplica al iniciar. No se requieren variables nuevas.

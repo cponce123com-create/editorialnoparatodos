@@ -36,10 +36,20 @@ export function cleanArticle(raw) {
       "small",
       "code",
       "pre",
+      "table",
+      "tr",
+      "th",
+      "td",
+      "tbody",
+      "thead",
+      "sup",
     ],
     allowedAttributes: {
       section: [
-        { name: "data-block", values: ["video", "audio", "link", "book"] },
+        {
+          name: "data-block",
+          values: ["video", "audio", "link", "book", "gallery"],
+        },
       ],
       a: ["href", "rel", "target"],
       img: ["src", "alt"],
@@ -77,7 +87,7 @@ export function plainArticle(html) {
   return clean(
     html
       .replace(/<br\s*\/?>/g, "\n")
-      .replace(/<\/(p|h2|h3|li|figcaption|section|blockquote)>/g, "\n\n"),
+      .replace(/<\/(p|h2|h3|li|td|th|figcaption|section|blockquote)>/g, "\n\n"),
     { allowedTags: [], allowedAttributes: {} },
   )
     .replaceAll("&lt;", "<")

@@ -1,3 +1,4 @@
+import { publishing, remember, releaseDue } from "./publishing.js";
 import { googleReady, googleRoutes } from "./google.js";
 import { cleanArticle, plainArticle } from "./article.js";
 import { readerRoutes, alertUsers, onPublication } from "./readers.js";
@@ -172,6 +173,7 @@ app.use("/api", async (r, s, next) => {
   }
   next();
 });
+publishing({ app, db, editorial, limit, field, check, token, digest, signed });
 googleRoutes({
   app,
   base,
@@ -269,7 +271,7 @@ app.post("/api/users", admin, async (r, s) => {
 });
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 5000000, files: 1, fields: 16, fieldSize: 350000 },
+  limits: { fileSize: 5000000, files: 1, fields: 24, fieldSize: 350000 },
 }).single("image");
 async function image(file) {
   if (!file) return undefined;
@@ -326,7 +328,7 @@ app.post("/api/profile", editorial, profileFiles, async (r, s) => {
 });
 const workFiles = multer({
   storage: multer.memoryStorage(),
-  limits: { files: 5, fileSize: 5000000, fields: 16, fieldSize: 350000 },
+  limits: { files: 5, fileSize: 5000000, fields: 24, fieldSize: 350000 },
 }).fields([
   { name: "image", maxCount: 1 },
   { name: "gallery", maxCount: 4 },
@@ -336,9 +338,15 @@ app.post("/api/works", editorial, limit(240), workFiles, async (r, s) => {
     kind = field(b.kind),
     cents = Math.round(Number(b.price) * 100);
   check(
-    ["Libro", "Opinión", "Panfleto", "Ensayo", "Relato", "Poema"].includes(
-      kind,
-    ) &&
+    [
+      "Libro",
+      "Opinión",
+      "Panfleto",
+      "Ensayo",
+      "Relato",
+      "Poema",
+      "Capítulo",
+    ].includes(kind) &&
       Number.isInteger(cents) &&
       cents >= 0 &&
       cents <= 1000000 &&
@@ -378,12 +386,28 @@ app.post("/api/works", editorial, limit(240), workFiles, async (r, s) => {
         updated: new Date(field(b.updated)),
       }
     : null;
-  if (where)
+  if (b.seriesId !== undefined) {
+    const seriesId = b.seriesId || null,
+      season = Number(b.season || 1),
+      episode = Number(b.episode || 1);
+    if (seriesId)
+      check(
+        !cents &&
+          (await db.series.findFirst({
+            where: { id: field(seriesId), authorId: r.user.id },
+          })),
+        400,
+        "Elige una serie propia y una entrega gratuita",
+      );
     check(
-      await db.work.findFirst({ where }),
-      409,
-      "Borrador modificado o bloqueado",
+      [season, episode].every(
+        (n) => Number.isInteger(n) && n >= 1 && n <= 9999,
+      ),
     );
+    Object.assign(data, { seriesId, season, episode });
+  }
+  const prior = where ? await db.work.findFirst({ where }) : null;
+  if (where) check(prior, 409, "Borrador modificado o bloqueado");
   data.cover = await image(r.files?.image?.[0]);
   if (r.files?.gallery || b.clearGallery) {
     data.gallery = [];
@@ -393,20 +417,23 @@ app.post("/api/works", editorial, limit(240), workFiles, async (r, s) => {
   const select = { id: true, updated: true, cover: true };
   let saved;
   if (where) {
-    const rows = await db.work.updateManyAndReturn({
-      where,
-      data: {
-        ...data,
-        updated: new Date(Math.max(Date.now(), where.updated.getTime() + 1)),
-      },
-      select,
+    saved = await db.$transaction(async (tx) => {
+      const rows = await tx.work.updateManyAndReturn({
+        where,
+        data: {
+          ...data,
+          updated: new Date(Math.max(Date.now(), where.updated.getTime() + 1)),
+        },
+        select,
+      });
+      check(
+        rows.length,
+        409,
+        "Otra pestaña guardó cambios. Copia tu texto y vuelve a abrir la publicación.",
+      );
+      await remember(tx, prior);
+      return rows[0];
     });
-    check(
-      rows.length,
-      409,
-      "Otra pestaña guardó cambios. Copia tu texto y vuelve a abrir la publicación.",
-    );
-    saved = rows[0];
   } else {
     saved = await db.work.create({
       data: {
@@ -442,6 +469,19 @@ app.post("/api/review/:id", admin, async (r, s) => {
         400,
         "Completa el borrador antes de publicarlo",
       );
+    const scheduled =
+      state === "PUBLISHED" && r.body.scheduled
+        ? new Date(r.body.scheduled)
+        : null;
+    if (scheduled) {
+      check(
+        scheduled > new Date() && previous.state === "REVIEW",
+        400,
+        "Solo puedes programar entregas en revisión para una fecha futura",
+      );
+      state = "REVIEW";
+      featured = false;
+    }
     if (featured)
       await tx.work.updateMany({
         where: { featured: true, id: { not: r.params.id } },
@@ -451,12 +491,19 @@ app.post("/api/review/:id", admin, async (r, s) => {
       (
         await tx.work.updateMany({
           where,
-          data: { state, score, featured: !!featured && state === "PUBLISHED" },
+          data: {
+            state,
+            scheduled,
+            score,
+            featured: !!featured && state === "PUBLISHED",
+          },
         })
       ).count,
       409,
       "Actualiza el panel",
     );
+    if (["PUBLISHED", "HIDDEN"].includes(state))
+      await tx.preview.deleteMany({ where: { workId: previous.id } });
     if (state === "PUBLISHED" && previous.state !== "PUBLISHED")
       await onPublication(tx, previous);
     if (state === "DRAFT" && previous.state !== "DRAFT")
@@ -523,13 +570,28 @@ app.get("/api/panel", editorial, async (r, s) => {
     orderBy: { day: "desc" },
     _sum: { reads: true, downloads: true },
   });
-  s.json({ works, orders, stats, sales, comments, writers, pending, month });
+  const series = await db.series.findMany({
+    where: { authorId: r.user.id },
+    orderBy: { title: "asc" },
+  });
+  s.json({
+    series,
+    works,
+    orders,
+    stats,
+    sales,
+    comments,
+    writers,
+    pending,
+    month,
+  });
 });
 app.get("/api/catalog", async (r, s) => {
   let works = await db.work.findMany({
     where: publicWork,
     omit: { content: true, articleHtml: true },
     include: {
+      series: { select: { title: true } },
       author: { select: safeUser },
       _count: {
         select: { reactions: true, responses: { where: { approved: true } } },
@@ -612,11 +674,28 @@ app.post("/api/applause/:id", limit(45), async (r, s) => {
 });
 app.post("/api/comments/:id", limit(6), async (r, s) => {
   const w = await published(r.params.id);
+  const parentId = r.body.parentId || null;
+  if (parentId)
+    check(
+      await db.response.findFirst({
+        where: {
+          id: field(parentId),
+          approved: true,
+          workId: w.id,
+          parentId: null,
+        },
+      }),
+      400,
+    );
+  if (r.body.review) check(r.user && !parentId, 403);
   await db.response.create({
     data: {
       workId: w.id,
       readerId: r.user?.id,
-      name: field(r.body.name, 60),
+      parentId,
+      spoiler: !!r.body.spoiler,
+      review: !!r.body.review,
+      name: r.user?.name || field(r.body.name, 60),
       body: field(r.body.body, 1200),
     },
   });
@@ -629,7 +708,10 @@ app.post("/api/moderate/:id", admin, async (r, s) => {
     await db.$transaction(async (tx) => {
       const response = await tx.response.findUniqueOrThrow({
         where,
-        include: { work: { select: { title: true, authorId: true } } },
+        include: {
+          parent: { select: { readerId: true } },
+          work: { select: { title: true, authorId: true } },
+        },
       });
       const change = await tx.response.updateMany({
         where: { ...where, approved: false },
@@ -639,7 +721,11 @@ app.post("/api/moderate/:id", admin, async (r, s) => {
         await alertUsers(
           tx,
           response.workId,
-          [response.readerId, response.work.authorId],
+          [
+            response.readerId,
+            response.work.authorId,
+            response.parent?.readerId,
+          ],
           "Respuesta publicada · " + response.work.title,
         );
     });
@@ -710,8 +796,29 @@ app.get("/robots.txt", (r, s) =>
 app.get("/api/read/:id", async (r, s) => {
   const w = await published(r.params.id);
   const responses = await db.response.findMany({
-    where: { workId: w.id, approved: true },
-    select: { id: true, created: true, body: true, name: true },
+    where: { workId: w.id, approved: true, parentId: null },
+    select: {
+      id: true,
+      created: true,
+      body: true,
+      name: true,
+      review: true,
+      spoiler: true,
+      parentId: true,
+      children: {
+        where: { approved: true },
+        orderBy: { created: "asc" },
+        take: 50,
+        select: {
+          id: true,
+          created: true,
+          body: true,
+          name: true,
+          spoiler: true,
+          parentId: true,
+        },
+      },
+    },
     orderBy: { created: "desc" },
     take: 100,
   });
@@ -723,7 +830,11 @@ app.get("/api/read/:id", async (r, s) => {
       },
     },
   }));
-  s.json({ ...w, responses, applauded });
+  s.json({
+    ...w,
+    responses: responses.flatMap(({ children, ...row }) => [row, ...children]),
+    applauded,
+  });
 });
 app.get("/api/pdf/:id", limit(40), async (r, s) => {
   let w = await published(r.params.id);
@@ -921,6 +1032,13 @@ app.get(["/", "/revista", "/autor/:author", "/obra/:id"], async (r, s) => {
 });
 app.use((err, r, s, next) => {
   if (s.headersSent) return next(err);
+  if (err.code === "P2002" && String(err.meta?.target).includes("episode"))
+    return s
+      .status(422)
+      .json({
+        error:
+          "Esa entrega ya existe. Elige otro número de entrega o temporada.",
+      });
   let code =
     err.codeHttp ||
     (err.code === "P2002"
@@ -939,5 +1057,11 @@ app.use((err, r, s, next) => {
 });
 if (import.meta.main) {
   await init();
+  await releaseDue(db);
+  setInterval(
+    () =>
+      releaseDue(db).catch((err) => console.error("Programación", err.code)),
+    30000,
+  ).unref();
   app.listen(Number(env.PORT || 3000), "0.0.0.0");
 }

@@ -8,6 +8,7 @@ function popup(html) {
     html +
     "</div>";
   hydrate(dlg);
+  contents(dlg);
   dlg.showModal();
 }
 function stage(i) {
@@ -310,7 +311,7 @@ function libraryView() {
     .filter(Boolean);
   const citations = works.filter((w) => JSON.parse(item("notes", w.id)).length);
   const unread = shelf.alerts.filter((x) => !x.seen).length;
-  return `<div class="shelf"><div class="row between"><div class="label">Mi biblioteca</div><div class="row"><button onclick="refreshLibrary()">↻ Sincronizar</button>${user.role !== "READER" ? '<a href="#panel">Panel editorial</a>' : ""}<button onclick="logout()">Cerrar sesión</button></div></div><h1>Hola, ${esc(user.name)}</h1>
+  return `<div class="shelf"><div class="row between"><div class="label">Mi biblioteca</div><div class="row"><button onclick="refreshLibrary()">↻ Sincronizar</button>${user.role !== "READER" ? '<a href="#panel">Panel editorial</a>' : ""}<button onclick="logout()">Cerrar sesión</button></div></div><h1>Hola, ${esc(user.name)}</h1>${libraryPlus()}
  <div class="columns"><section><h2>Para ti</h2><p>Elige tus temas. También usamos tus guardados, citas, lecturas y autores seguidos para ordenar las sugerencias.</p><div class="row interests">${topics.map((t, i) => `<button class="pill" aria-pressed="${!!item("topic", t)}" onclick="chooseTopic(${i})">${item("topic", t) ? "✓ " : ""}${esc(t)}</button>`).join("")}</div>
  ${recs.length ? cards(recs) : "<p>Ya exploraste el catálogo. Pronto habrá nuevas lecturas.</p>"}
  <h3>Continuar leyendo</h3>${reading.map((w) => `<a class="row item between" href="${url(w)}#continuar">${esc(w.title)} <small>${item("progress", w.id).split(":")[1]} % →</small></a>`).join("") || "<p>Tu avance aparecerá al leer.</p>"}
@@ -465,7 +466,7 @@ function author(a) {
 }
 function detail(w) {
   const i = works.indexOf(w);
-  return `<section class="section split"><div>${stage(i)}${gallery(w)}</div><div><div class="label">${esc(w.genre)} · ${w.cents ? "PDF + EPUB" : "PDF"}</div><h1>${titles[i]}</h1>${author(w.author)}<p>${esc(w.summary)}</p><div class="row"><a class="pill" href="#leer">${w.cents ? "Leer muestra" : "Leer completo"}</a>${buy(w)}</div>${share(w)}<br><button onclick="favorite('${w.id}')">${item("fav", w.id) ? "♥ Guardado" : "♡ Guardar"}</button></div></section><section class="wrap split"><div><h2>Sobre el autor</h2><p>${esc(w.author.bio)}</p></div>${rating(w)}</section>`;
+  return `<section class="section split"><div>${stage(i)}${gallery(w)}</div><div><div class="label">${esc(w.genre)} · ${w.cents ? "PDF + EPUB" : "PDF"}</div><h1>${titles[i]}</h1>${author(w.author)}<p>${esc(w.summary)}</p><div class="row"><a class="pill" href="#leer">${w.cents ? "Leer muestra" : "Leer completo"}</a>${buy(w)}</div>${share(w)}${shelving(w)}${episodeNav(w)}<br><button onclick="favorite('${w.id}')">${item("fav", w.id) ? "♥ Guardado" : "♡ Guardar"}</button></div></section><section class="wrap split"><div><h2>Sobre el autor</h2><p>${esc(w.author.bio)}</p></div>${rating(w)}</section>`;
 }
 function rating(w) {
   return `<div><p>Editorial ★ ${w.score ?? "Sin valorar"} · Lectores ★ ${w.average?.toFixed(1) ?? "—"} (${w.count})</p>Tu valoración<div class="stars">${[1, 2, 3, 4, 5].map((n) => `<button aria-label="${n} estrellas" onclick="vote('${w.id}',${n})">☆</button>`).join("")}</div></div>`;
@@ -564,7 +565,9 @@ function magazine() {
       (w, j) =>
         `<a class="pick" href="${url(w)}"><i>0${j + 1}</i><strong>${esc(w.title)}<small>${esc(w.author.name)}</small></strong></a>`,
     )
-    .join("")}<h3>Voces para seguir</h3>${writers
+    .join(
+      "",
+    )}<h3>Voces para seguir</h3><a class="pill" href="#lectores">Comunidad lectora →</a>${writers
     .slice(0, 6)
     .map(
       (w) =>
@@ -572,7 +575,7 @@ function magazine() {
     )
     .join(
       "",
-    )}<small>${user ? "Biblioteca sincronizada con tu cuenta." : "Seguimientos y guardados en este dispositivo."}</small></aside></div></div>`;
+    )}<small>${user ? "Biblioteca sincronizada con tu cuenta." : "Seguimientos y guardados en este dispositivo."}</small></aside></div>${seriesGrid()}</div>`;
 }
 function formatText(text) {
   return esc(text)
@@ -630,9 +633,6 @@ async function clap(btn, id, on) {
 function community(w, d) {
   return `<div class="row interactions"><button onclick="clap(this,'${w.id}',${!d.applauded})">${d.applauded ? "♥" : "♡"} ${w._count?.reactions || 0} aplausos</button>${bookmark(w)}<button onclick="highlight('${w.id}')">Guardar cita</button><button onclick="$('#discussion').scrollIntoView()">Respuestas (${w._count?.responses || 0})</button></div>`;
 }
-function discussion(w, d) {
-  return `<section id="discussion"><h2>Respuestas</h2><form data-path="comments/${w.id}"><input name="name" required maxlength="60" placeholder="Nombre público"><textarea required name="body" maxlength="1200" placeholder="Comparte tu opinión sobre el texto"></textarea><small>La editorial revisará tu respuesta antes de publicarla.</small><button class="btn">Enviar respuesta</button></form>${(d.responses || []).map((c) => `<div class="item"><b>${esc(c.name)}</b> · ${dateLabel(c)}<p>${esc(c.body)}</p></div>`).join("")}</section>`;
-}
 async function read(w) {
   const d = await api("read/" + w.id),
     parts = d.content.split("\n---\n");
@@ -654,7 +654,7 @@ async function read(w) {
         (x.authorId === w.authorId || x.genre === w.genre || x.kind === w.kind),
     )
     .slice(0, 3);
-  return `<section class="${theme}"><progress id="readingProgress" max="100" value="0"></progress><article class="read essay"><div class="row between"><a href="${w.kind === "Libro" ? url(w) : "/revista"}">← Volver</a><button onclick="size=Math.max(16,size-2);render()">A−</button><button onclick="size=Math.min(34,size+2);render()">A+</button><button onclick="theme=theme===''?'sepia':theme==='sepia'?'night':'';render()">◐ Fondo</button></div><br><span class="label">${esc(w.kind)} · ${esc(w.genre)}</span><h1>${esc(w.title)}</h1><p class="dek">${esc(w.summary)}</p><div class="row">${byline(w)}${followButton(w.authorId)}<small>${short(w)}</small></div>${community(w, d)}${w.kind === "Libro" ? "" : coverFigure(w)}<p>${w.cents ? "Muestra · Fragmento " + (step + 1) + " de " + parts.length : "Lectura íntegra"}</p><div class="prose ${d.articleHtml ? "articleBody" : ""}" style="font:${size}px/1.75 Georgia">${d.articleHtml || formatText(w.cents ? parts[step] : parts.join("\n\n"))}</div>${gallery(w)}<div class="row interactions">${w.cents && step ? '<button onclick="step--;render();scrollTo(0,0)">← Anterior</button>' : ""}${w.cents && step + 1 < parts.length ? '<button class="pill" onclick="step++;render();scrollTo(0,0)">Siguiente fragmento →</button>' : ""}${buy(w)}<button onclick="highlight('${w.id}')">Guardar cita</button></div>${notes(w.id)}${share(w)}${rating(w)}<div class="item">${author(w.author)}<p>${esc(w.author.bio)}</p></div>${discussion(w, d)}${related.length ? "<h3>Para seguir leyendo</h3>" + related.map(storyCard).join("") : ""}</article></section>`;
+  return `<section class="${theme}"><progress id="readingProgress" max="100" value="0"></progress><article class="read essay"><div class="row between"><a href="${w.kind === "Libro" ? url(w) : "/revista"}">← Volver</a><button onclick="size=Math.max(16,size-2);render()">A−</button><button onclick="size=Math.min(34,size+2);render()">A+</button><button onclick="theme=theme===''?'sepia':theme==='sepia'?'night':'';render()">◐ Fondo</button></div><br><span class="label">${esc(w.kind)} · ${esc(w.genre)}</span><h1>${esc(w.title)}</h1><p class="dek">${esc(w.summary)}</p><div class="row">${byline(w)}${followButton(w.authorId)}<small>${short(w)}</small></div>${community(w, d)}${episodeNav(w)}${w.kind === "Libro" ? "" : coverFigure(w)}<p>${w.cents ? "Muestra · Fragmento " + (step + 1) + " de " + parts.length : "Lectura íntegra"}</p><div class="prose ${d.articleHtml ? "articleBody" : ""}" style="font:${size}px/1.75 Georgia">${d.articleHtml || formatText(w.cents ? parts[step] : parts.join("\n\n"))}</div>${gallery(w)}<div class="row interactions">${w.cents && step ? '<button onclick="step--;render();scrollTo(0,0)">← Anterior</button>' : ""}${w.cents && step + 1 < parts.length ? '<button class="pill" onclick="step++;render();scrollTo(0,0)">Siguiente fragmento →</button>' : ""}${buy(w)}<button onclick="highlight('${w.id}')">Guardar cita</button></div>${notes(w.id)}${episodeNav(w)}${shelving(w)}${share(w)}${rating(w)}<div class="item">${author(w.author)}<p>${esc(w.author.bio)}</p></div>${thread(w, d)}${related.length ? "<h3>Para seguir leyendo</h3>" + related.map(storyCard).join("") : ""}</article></section>`;
 }
 window.addEventListener(
   "scroll",
@@ -783,6 +783,9 @@ function protectDraft(f, status) {
     const draft = { imported: f.dataset.imported };
     for (const field of [
       "updated",
+      "seriesId",
+      "season",
+      "episode",
       "title",
       "genre",
       "kind",
@@ -846,7 +849,8 @@ function protectDraft(f, status) {
           ? "Cambios pendientes…"
           : "Guardado en el servidor · " +
             new Date().toLocaleTimeString("es-PE") +
-            (f.elements.gallery?.files.length
+            (f.elements.gallery?.files.length ||
+            f.elements.clearGallery?.checked
               ? " · Guarda la galería manualmente"
               : "");
       })
@@ -892,6 +896,7 @@ function protectDraft(f, status) {
     status.textContent = "Cambios pendientes…";
     schedule();
   };
+  f.synced = () => !blocked && !dirty && !inFlight;
   f.flush = () => {
     clearTimeout(timer);
     return save();
@@ -929,8 +934,7 @@ function activateEditor() {
   const isColumn = f.classList.contains("columnStudio");
   if (isColumn)
     import("/composer.js").then((m) => {
-      if (f.isConnected)
-        m.mount(f, { api, esc, popup, formatText, works });
+      if (f.isConnected) m.mount(f, { api, esc, popup, formatText, works });
     });
   const key =
     "draft:" +
@@ -949,6 +953,8 @@ function activateEditor() {
     restore.onclick = () => {
       for (let k of ["title", "content", "summary", "price", "genre", "kind"])
         f.elements[k].value = data[k];
+      for (const k of ["seriesId", "season", "episode"])
+        if (data[k]) f.elements[k].value = data[k];
       f.dataset.imported = data.imported || "";
       if (isColumn) {
         for (const key of [
@@ -988,7 +994,7 @@ function insights(root) {
  <details><summary>Liquidaciones pendientes · ${pending.length}</summary><p>Registra el monto efectivamente pagado al autor según su acuerdo. El registro no transfiere dinero.</p>${pending.map((o) => `<div class="row item"><strong>${esc(o.work.title)} · ${esc(o.work.author.name)}<br>${o.id}</strong>${money(o)} ${root ? `<button class="pill" onclick="settle('${o.id}')">Registrar liquidación</button>` : ""}</div>`).join("")}</details>
  ${
    root
-     ? `<details><summary>Respuestas por revisar · ${comments.filter((c) => !c.approved).length}</summary>${comments.map((c) => `<section class="item"><strong>${esc(c.work.title)} · ${esc(c.name)}</strong><p>${esc(c.body)}</p>${c.approved ? "Visible" : `<button class="pill" onclick="moderate('${c.id}','approve')">Aprobar</button>`} <button onclick="moderate('${c.id}','remove')">Eliminar</button></section>`).join("")}</details>
+     ? `<details><summary>Respuestas por revisar · ${comments.filter((c) => !c.approved).length}</summary>${comments.map((c) => `<section class="item"><strong>${esc(c.work.title)} · ${esc(c.name)}</strong>${c.review ? " · Reseña" : c.parentId ? " · Réplica" : ""}${c.spoiler ? " · Spoiler" : ""}<p>${esc(c.body)}</p>${c.approved ? "Visible" : `<button class="pill" onclick="moderate('${c.id}','approve')">Aprobar</button>`} <button onclick="moderate('${c.id}','remove')">Eliminar</button></section>`).join("")}</details>
  <details><summary>Acceso de escritores · ${writers.length}</summary>${writers.map((u) => `<div class="row item"><strong>${esc(u.name)} · ${esc(u.email)}</strong><button class="pill" onclick="resetWriter('${u.id}')">Restablecer clave</button></div>`).join("")}</details>`
      : ""
  }`;
@@ -1033,7 +1039,7 @@ function column(w = {}) {
     `<label>${label}<input name="${key}" maxlength="${max}" value="${esc(w[key])}"></label>`;
   return `<form class="columnStudio" data-path="works"><input type="hidden" name="id" value="${w.id || ""}"><input type="hidden" name="updated" value="${w.updated || ""}"><input type="hidden" name="price" value="0"><textarea hidden name="content">${esc(w.content)}</textarea><textarea hidden name="articleHtml">${esc(w.articleHtml)}</textarea>
  <div class="row between desk"><a href="#panel">← Panel</a><span class="wordcount"></span><button type="button" class="previewColumn">Vista previa ↗</button><button type="submit" value="draft" disabled class="pill">Guardar borrador</button><button type="submit" value="review" disabled class="btn">Enviar a revisión</button></div>
- <div class="row"><select name="kind" aria-label="Formato">${["Opinión", "Panfleto", "Ensayo", "Relato", "Poema"].map((k) => "<option " + (w.kind === k ? "selected" : "") + ">" + k + "</option>").join("")}</select><input name="genre" placeholder="Tema de la publicación" aria-label="Tema" required maxlength="120" value="${esc(w.genre)}"></div>
+ ${drafts(w)}<div class="row"><select name="kind" aria-label="Formato">${["Opinión", "Panfleto", "Ensayo", "Relato", "Poema", "Capítulo"].map((k) => "<option " + (w.kind === k ? "selected" : "") + ">" + k + "</option>").join("")}</select><input name="genre" placeholder="Tema de la publicación" aria-label="Tema" required maxlength="120" value="${esc(w.genre)}"></div>
  <input name="title" class="headline" required maxlength="120" placeholder="Título" aria-label="Título" value="${esc(w.title)}">
  <textarea name="summary" class="subtitle" placeholder="Subtítulo o bajada…" aria-label="Subtítulo" required maxlength="1500">${esc(w.summary)}</textarea>
  <label class="coverDrop"><img class="coverPreview" data-original="${esc(w.cover)}" ${w.cover ? 'src="' + esc(w.cover) + '"' : "hidden"} alt="Portada"><span>＋ Añadir o cambiar portada</span><input type="file" name="image" accept="image/jpeg,image/png,image/webp"></label>
@@ -1043,18 +1049,18 @@ function column(w = {}) {
 }
 function editor(w = {}) {
   if (w.kind && w.kind !== "Libro") return column(w);
-  return `<a href="#panel">← Mi panel</a><h1>Editar publicación</h1><form class="studio" data-path="works"><input type="hidden" name="id" value="${w.id || ""}"><input type="hidden" name="updated" value="${w.updated || ""}">${input("title", "Título", w.title)}<label>Formato<select name="kind">${["Libro"].map((x) => "<option " + (w.kind === x ? "selected" : "") + ">" + x + "</option>").join("")}</select></label>${input("genre", "Género o tema", w.genre)}${input("price", "Precio en soles · 0 para acceso libre. Solo se venden libros.", (w.cents || 0) / 100)}${imageField}<label>Sinopsis<textarea name="summary" required maxlength="1500">${esc(w.summary)}</textarea></label>${studio()}<label>Texto público · En libros de pago pega SOLO fragmentos autorizados. Sepáralos con una línea que contenga --- . En obras gratuitas pega el texto completo.<textarea name="content" required maxlength="80000">${esc(w.content)}</textarea></label><button class="pill" value="draft">Guardar borrador</button><button class="btn" value="review">Enviar a revisión</button></form>`;
+  return `<a href="#panel">← Mi panel</a><h1>Editar publicación</h1><form class="studio" data-path="works"><input type="hidden" name="id" value="${w.id || ""}"><input type="hidden" name="updated" value="${w.updated || ""}">${drafts(w)}${input("title", "Título", w.title)}<label>Formato<select name="kind">${["Libro"].map((x) => "<option " + (w.kind === x ? "selected" : "") + ">" + x + "</option>").join("")}</select></label>${input("genre", "Género o tema", w.genre)}${input("price", "Precio en soles · 0 para acceso libre. Solo se venden libros.", (w.cents || 0) / 100)}${imageField}<label>Sinopsis<textarea name="summary" required maxlength="1500">${esc(w.summary)}</textarea></label>${studio()}<label>Texto público · En libros de pago pega SOLO fragmentos autorizados. Sepáralos con una línea que contenga --- . En obras gratuitas pega el texto completo.<textarea name="content" required maxlength="80000">${esc(w.content)}</textarea></label><button class="pill" value="draft">Guardar borrador</button><button class="btn" value="review">Enviar a revisión</button></form>`;
 }
 async function panel() {
   panelData = await api("panel");
   const root = user.role === "SUPERADMIN",
     { works: items, orders } = panelData;
-  return `<div class="row between"><span class="label">${root ? "Superadmin" : "Escritor"}</span><a class="pill" href="#biblioteca">Mi biblioteca y avisos</a><button onclick="logout()">Cerrar sesión</button></div><h1>${esc(user.name)}</h1><div class="row"><a href="#columna" class="btn">+ Escribir columna</a><a href="#editar" class="pill">+ Libro</a><button onclick="profile()">Mi perfil</button><button onclick="passwordForm()">Cambiar contraseña</button>${root ? '<button class="pill" onclick="newUser()">Crear escritor</button>' : ""}</div><div class="stats"><div>Publicaciones<b>${items.length}</b></div><div>En revisión<b>${items.filter((w) => w.state === "REVIEW").length}</b></div><div>Pedidos recientes<b>${orders.length}</b></div></div>${insights(root)}<h2>Obras</h2>${items.map((w, j) => `<div class="row item"><img src="${w.cover}"><strong>${esc(w.title || "Sin título")} · ${esc(w.author.name)}</strong>${{ REVIEW: "En revisión", DRAFT: "Borrador", PUBLISHED: "Publicado", HIDDEN: "Oculto" }[w.state]}${w.state === "DRAFT" && w.authorId === user.id ? '<a href="#editar/' + w.id + '">Editar</a>' : ""}${w.state === "PUBLISHED" ? `<button class="pill" onclick="promote('${w.id}')">Crear para redes</button>` : ""}${root ? '<button class="pill" onclick="review(' + j + ')">Revisar</button>' : ""}</div>`).join("")}<h3>Últimos pedidos (hasta 100)</h3>${orders.map((o) => `<div class="row item"><strong>${esc(o.work.title)} · ${money(o)}<br><small>${o.id}</small></strong>${o.status}${root ? (o.status === "Iniciado" ? ["Pagado", "Cancelado"] : o.status === "Pagado" ? ["Entregado"] : []).map((v) => `<button class="pill" onclick="order('${o.id}','${v}')">${v}</button>`).join("") : ""}</div>`).join("")}`;
+  return `<div class="row between"><span class="label">${root ? "Superadmin" : "Escritor"}</span><a class="pill" href="#biblioteca">Mi biblioteca y avisos</a><button onclick="logout()">Cerrar sesión</button></div><h1>${esc(user.name)}</h1><div class="row"><a href="#columna" class="btn">+ Escribir columna</a><a href="#editar" class="pill">+ Libro</a><button onclick="profile()">Mi perfil</button><button onclick="passwordForm()">Cambiar contraseña</button>${root ? '<button class="pill" onclick="newUser()">Crear escritor</button>' : ""}</div><div class="stats"><div>Publicaciones<b>${items.length}</b></div><div>En revisión<b>${items.filter((w) => w.state === "REVIEW").length}</b></div><div>Pedidos recientes<b>${orders.length}</b></div></div>${insights(root)}${sagaPanel()}<h2>Obras</h2>${items.map((w, j) => `<div class="row item"><img src="${w.cover}"><strong>${esc(w.title || "Sin título")} · ${esc(w.author.name)}</strong>${{ REVIEW: "En revisión", DRAFT: "Borrador", PUBLISHED: "Publicado", HIDDEN: "Oculto" }[w.state]}${w.seriesId ? " · T" + w.season + " / " + w.episode : ""}${w.state === "REVIEW" && w.authorId === user.id ? `<button onclick="editorialNotes('${w.id}').catch(notify)">Notas privadas</button>` : ""}${w.scheduled ? " · " + localDate(w.scheduled) : ""}${w.state === "DRAFT" && w.authorId === user.id ? '<a href="#editar/' + w.id + '">Editar</a>' : ""}${w.state === "PUBLISHED" ? `<button class="pill" onclick="promote('${w.id}')">Crear para redes</button>` : ""}${root ? '<button class="pill" onclick="review(' + j + ')">Revisar</button>' : ""}</div>`).join("")}<h3>Últimos pedidos (hasta 100)</h3>${orders.map((o) => `<div class="row item"><strong>${esc(o.work.title)} · ${money(o)}<br><small>${o.id}</small></strong>${o.status}${root ? (o.status === "Iniciado" ? ["Pagado", "Cancelado"] : o.status === "Pagado" ? ["Entregado"] : []).map((v) => `<button class="pill" onclick="order('${o.id}','${v}')">${v}</button>`).join("") : ""}</div>`).join("")}`;
 }
 function review(j) {
   const w = panelData.works[j];
   popup(
-    `<h2>${esc(w.title)}</h2>${money(w)} · ${esc(w.kind)}${coverFigure(w)}<p>${esc(w.summary)}</p><div class="articleBody">${w.articleHtml || formatText(w.content)}</div>${gallery(w)}<form data-path="review/${w.id}"><input type="hidden" name="updated" value="${w.updated}"><label>Puntuación editorial<input name="score" type="number" step="0.1" min="1" max="5" value="${w.score ?? ""}"></label><label>Destacar en inicio<input type="checkbox" name="featured" ${w.featured ? "checked" : ""}></label><button class="btn" value="PUBLISHED">Publicar</button><button class="pill" value="DRAFT">Devolver a borrador</button><button value="HIDDEN">Ocultar</button></form>`,
+    `<h2>${esc(w.title)}</h2>${money(w)} · ${esc(w.kind)}${coverFigure(w)}<p>${esc(w.summary)}</p><div class="articleBody">${w.articleHtml || formatText(w.content)}</div>${gallery(w)}<button class="pill" onmousedown="event.preventDefault()" onclick="editorialNotes('${w.id}',window.getSelection().toString()).catch(notify)">Anotar selección · Notas privadas</button><form data-path="review/${w.id}">${w.state === "REVIEW" ? '<label>Programar publicación · hora local (opcional)<input type="datetime-local" name="scheduled"></label><small>Deja la fecha vacía para publicar ahora. La programación se activa al pulsar Publicar.</small>' : ""}<input type="hidden" name="updated" value="${w.updated}"><label>Puntuación editorial<input name="score" type="number" step="0.1" min="1" max="5" value="${w.score ?? ""}"></label><label>Destacar en inicio<input type="checkbox" name="featured" ${w.featured ? "checked" : ""}></label><button class="btn" value="PUBLISHED">Publicar</button><button class="pill" value="DRAFT">Devolver a borrador</button><button value="HIDDEN">Ocultar</button></form>`,
   );
 }
 function passwordForm() {
@@ -1125,6 +1131,7 @@ document.onsubmit = async (e) => {
       updated: body.updated,
       score: body.score ? Number(body.score) : null,
       featured: !!body.featured,
+      scheduled: body.scheduled ? new Date(body.scheduled).toISOString() : null,
       state: a,
     };
   if (path === "works") {
@@ -1186,6 +1193,7 @@ document.onsubmit = async (e) => {
     }
     if (path.startsWith("comments/")) {
       f.reset();
+      replyTo("");
       return popup("Gracias. Tu respuesta está pendiente de moderación.");
     }
 
@@ -1284,6 +1292,18 @@ async function render() {
       inner = "Recuperar acceso";
       await recover();
       break;
+    case "lectores":
+      inner = await readerPage();
+      break;
+    case "lector":
+      inner = await readerPage(id);
+      break;
+    case "privado":
+      inner = await privateView(id);
+      break;
+    case "serie":
+      inner = await seriesPage(id);
+      break;
     case "biblioteca":
       if (user) {
         await syncShelf();
@@ -1330,6 +1350,7 @@ async function render() {
   $(".columnStudio")?.dispose?.();
   main.innerHTML = full || '<section class="wrap">' + inner + "</section>";
   hydrate(main);
+  contents(main);
   if (r === "continuar" && w && item("progress", w.id) && $(".essay .prose")) {
     const text = $(".essay .prose"),
       percent = Number(item("progress", w.id).split(":")[1]);

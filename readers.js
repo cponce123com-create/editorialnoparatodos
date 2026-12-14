@@ -16,7 +16,12 @@ export async function alertUsers(tx, workId, ids, message) {
 }
 export async function onPublication(tx, w) {
   const list = await tx.readerItem.findMany({
-    where: { kind: "follow", target: w.authorId },
+    where: {
+      OR: [
+        { kind: "follow", target: w.authorId },
+        ...(w.seriesId ? [{ kind: "series", target: w.seriesId }] : []),
+      ],
+    },
     select: { userId: true },
   });
   await alertUsers(
@@ -120,17 +125,33 @@ export function readerRoutes({
       }),
       db.user.findUniqueOrThrow({
         where: { id: userId },
-        select: { notify: true },
+        select: { notify: true, publicShelf: true },
       }),
     ]);
-    s.json({ items, alerts, notify: account.notify, userId });
+    s.json({
+      items,
+      alerts,
+      notify: account.notify,
+      publicShelf: account.publicShelf,
+      userId,
+    });
   });
   app.post("/api/library", signed, limit(300), async (r, s) => {
     const { kind, target, on } = r.body,
       userId = r.user.id;
     check(
-      ["fav", "follow", "notes", "topic", "progress"].includes(kind) &&
-        typeof on === "boolean",
+      [
+        "fav",
+        "follow",
+        "notes",
+        "topic",
+        "progress",
+        "status",
+        "collection",
+        "reader",
+        "goal",
+        "series",
+      ].includes(kind) && typeof on === "boolean",
     );
     field(target, 120);
     check(
@@ -138,13 +159,25 @@ export function readerRoutes({
       409,
       "Cambió la sesión. Actualiza la página.",
     );
-    if (on) {
+    if (on && kind === "reader")
+      check(
+        target !== userId &&
+          (await db.user.findFirst({
+            where: { id: target, publicShelf: true },
+          })),
+        404,
+      );
+    else if (on && kind === "goal")
+      check(/^20\d{2}$/.test(target) && /^[1-9]\d{0,3}$/.test(r.body.value));
+    else if (on) {
       const match =
-        kind === "follow"
-          ? { authorId: target }
-          : kind === "topic"
-            ? { genre: target }
-            : { id: target };
+        kind === "series"
+          ? { seriesId: target }
+          : kind === "follow"
+            ? { authorId: target }
+            : kind === "topic"
+              ? { genre: target }
+              : { id: target };
       check(
         await db.work.findFirst({
           where: { ...match, state: "PUBLISHED" },
@@ -153,23 +186,51 @@ export function readerRoutes({
         404,
       );
     }
+    if (on && kind === "status")
+      check(
+        [
+          "Quiero leer",
+          "Leyendo",
+          "Terminado",
+          "En pausa",
+          "Abandonado",
+        ].includes(r.body.value),
+      );
     const value =
-      on && kind === "notes"
-        ? field(r.body.value, 400)
-        : on && kind === "progress"
-          ? field(r.body.value, 50)
-          : "";
+      on && ["status", "goal", "collection"].includes(kind)
+        ? field(r.body.value, 60)
+        : on && kind === "notes"
+          ? field(r.body.value, 400)
+          : on && kind === "progress"
+            ? field(r.body.value, 50)
+            : "";
     if (kind === "progress" && on)
       check(/^\d{1,4}:(?:\d{1,2}|100)$/.test(value));
+
     const where = { userId, kind, target };
-    if (on) {
-      const id = { ...where, key: kind === "notes" ? digest(value) : "" };
-      await db.readerItem.upsert({
-        where: { userId_kind_target_key: id },
-        create: { ...id, value },
-        update: { value, updated: new Date() },
-      });
-    } else await db.readerItem.deleteMany({ where });
+    await db.$transaction(async (tx) => {
+      if (kind === "status" && value === "Terminado") {
+        const id = {
+          userId,
+          kind: "finished",
+          target,
+          key: new Date(Date.now() - 18000000).getUTCFullYear().toString(),
+        };
+        await tx.readerItem.upsert({
+          where: { userId_kind_target_key: id },
+          create: { ...id, value: id.key },
+          update: {},
+        });
+      }
+      if (on) {
+        const id = { ...where, key: kind === "notes" ? digest(value) : "" };
+        await tx.readerItem.upsert({
+          where: { userId_kind_target_key: id },
+          create: { ...id, value },
+          update: { value, updated: new Date() },
+        });
+      } else await tx.readerItem.deleteMany({ where });
+    });
     s.json({ ok: true });
   });
   app.post("/api/alerts", signed, async (r, s) => {
