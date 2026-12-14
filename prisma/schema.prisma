@@ -22,6 +22,7 @@ enum State {
 }
 
 model User {
+  craft       String   @default("AUTHOR")
   publicShelf Boolean  @default(false)
   series      Series[]
 
@@ -54,6 +55,7 @@ model Session {
 }
 
 model Work {
+  edition   Edition?
   revisions Revision[]
   notes     EditorialNote[]
   preview   Preview?
@@ -223,4 +225,54 @@ model Preview {
   hash     String   @unique
   expires  DateTime
   snapshot Json
+}
+
+model Edition {
+  excerpt    String   @default("")
+  earlier    Json     @default("[]")
+  workId     String   @id
+  work       Work     @relation(fields: [workId], references: [id], onDelete: Cascade)
+  stage      String   @default("DRAFT")
+  revision   Int      @default(1)
+  manuscript String   @db.Text
+  authorName String
+  biography  String   @default("")
+  collection String   @default("originales")
+  credits    String   @default("")
+  rights     String   @default("")
+  dedication String   @default("")
+  art        Bytes?
+  editorId   String?
+  copyId     String?
+  designId   String?
+  history    Json     @default("[]")
+  updated    DateTime @updatedAt
+
+  @@index([stage])
+}
+
+model OpenCall {
+  id       String       @id @default(cuid())
+  title    String
+  kind     String
+  rules    String
+  deadline DateTime
+  closed   Boolean      @default(false)
+  result   String?
+  entries  Submission[]
+  created  DateTime     @default(now())
+}
+
+model Submission {
+  id         String   @id @default(cuid())
+  callId     String
+  call       OpenCall @relation(fields: [callId], references: [id])
+  userId     String
+  title      String
+  byline     String
+  manuscript String
+  selected   Boolean  @default(false)
+  created    DateTime @default(now())
+
+  @@unique([callId, userId])
 }

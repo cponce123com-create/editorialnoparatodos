@@ -311,14 +311,14 @@ function libraryView() {
     .filter(Boolean);
   const citations = works.filter((w) => JSON.parse(item("notes", w.id)).length);
   const unread = shelf.alerts.filter((x) => !x.seen).length;
-  return `<div class="shelf"><div class="row between"><div class="label">Mi biblioteca</div><div class="row"><button onclick="refreshLibrary()">↻ Sincronizar</button>${user.role !== "READER" ? '<a href="#panel">Panel editorial</a>' : ""}<button onclick="logout()">Cerrar sesión</button></div></div><h1>Hola, ${esc(user.name)}</h1>${libraryPlus()}
+  return `<div class="shelf"><div class="row between"><div class="label">Mi biblioteca</div><div class="row"><a href="#mesa">Mis manuscritos</a><a href="#convocatorias">Convocatorias</a><button onclick="refreshLibrary()">↻ Sincronizar</button>${user.role !== "READER" ? '<a href="#panel">Panel editorial</a>' : ""}<button onclick="logout()">Cerrar sesión</button></div></div><h1>Hola, ${esc(user.name)}</h1>${libraryPlus()}
  <div class="columns"><section><h2>Para ti</h2><p>Elige tus temas. También usamos tus guardados, citas, lecturas y autores seguidos para ordenar las sugerencias.</p><div class="row interests">${topics.map((t, i) => `<button class="pill" aria-pressed="${!!item("topic", t)}" onclick="chooseTopic(${i})">${item("topic", t) ? "✓ " : ""}${esc(t)}</button>`).join("")}</div>
  ${recs.length ? cards(recs) : "<p>Ya exploraste el catálogo. Pronto habrá nuevas lecturas.</p>"}
  <h3>Continuar leyendo</h3>${reading.map((w) => `<a class="row item between" href="${url(w)}#continuar">${esc(w.title)} <small>${item("progress", w.id).split(":")[1]} % →</small></a>`).join("") || "<p>Tu avance aparecerá al leer.</p>"}
  <h3>Guardados · ${saved.length}</h3>${saved.length ? cards(saved) : '<a href="/revista">Explorar la revista →</a>'}
  <h3>Mis citas</h3>${citations.map((w) => '<a href="' + url(w) + '">' + esc(w.title) + "</a>" + notes(w.id)).join("") || "<p>Selecciona un fragmento al leer y pulsa Guardar cita.</p>"}</section>
  <aside><h3>Avisos · ${unread}</h3><button class="follow" onclick="alerts({notify:${!shelf.notify}})">${shelf.notify ? "Pausar avisos" : "Activar avisos"}</button> ${unread ? '<button class="mark" onclick="alerts({})">Marcar como leídos</button>' : ""}
- ${shelf.alerts.map((x) => `<a class="notice" href="${works.some((w) => w.id === x.workId) ? "/obra/" + x.workId : "#panel"}">${x.seen ? "" : "● "}${esc(x.message)}<small>${dateLabel(x)}</small></a>`).join("") || "<p>Aquí verás nuevas publicaciones de los autores que sigues y respuestas aprobadas.</p>"}
+ ${shelf.alerts.map((x) => `<a class="notice" href="${works.some((w) => w.id === x.workId) ? "/obra/" + x.workId : "#mesa"}">${x.seen ? "" : "● "}${esc(x.message)}<small>${dateLabel(x)}</small></a>`).join("") || "<p>Aquí verás nuevas publicaciones de los autores que sigues y respuestas aprobadas.</p>"}
  <h3>Siguiendo</h3>${follows.map((w) => '<div class="row voices">' + byline(w) + followButton(w.authorId) + "</div>").join("") || '<a href="#autores">Descubrir autores →</a>'}
  <h3>Cuenta</h3><div class="accountTools">${user.googleLinked ? "Google vinculado ✓" : googleEnabled ? '<button onclick="linkGoogle()">Vincular Google</button>' : ""}${user.googleOnly ? "<small>Gestiona tu acceso desde Google.</small>" : '<button onclick="passwordForm()">Cambiar contraseña</button><button onclick="newBackup()">Nuevo código de respaldo</button>'}<button onclick="importGuest()">Importar lecturas de este navegador</button></div></aside></div></div>`;
 }
@@ -452,7 +452,7 @@ function share(w) {
 const buy = (w) =>
   w.cents
     ? `<button class="btn" onclick="purchase(this,'${w.id}')">Comprar por WhatsApp · ${money(w)}</button>`
-    : `<a class="btn" href="/api/pdf/${w.id}" download>↓ Descargar PDF gratis</a>`;
+    : `<a class="btn" href="/api/pdf/${w.id}" download>↓ Descargar PDF gratis</a>${w.edition ? `<a class="pill" href="/api/edition-file/${w.id}/epub" download>↓ EPUB gratis</a>` : ""}`;
 async function purchase(btn, id) {
   btn.disabled = true;
   try {
@@ -1055,7 +1055,7 @@ async function panel() {
   panelData = await api("panel");
   const root = user.role === "SUPERADMIN",
     { works: items, orders } = panelData;
-  return `<div class="row between"><span class="label">${root ? "Superadmin" : "Escritor"}</span><a class="pill" href="#biblioteca">Mi biblioteca y avisos</a><button onclick="logout()">Cerrar sesión</button></div><h1>${esc(user.name)}</h1><div class="row"><a href="#columna" class="btn">+ Escribir columna</a><a href="#editar" class="pill">+ Libro</a><button onclick="profile()">Mi perfil</button><button onclick="passwordForm()">Cambiar contraseña</button>${root ? '<button class="pill" onclick="newUser()">Crear escritor</button>' : ""}</div><div class="stats"><div>Publicaciones<b>${items.length}</b></div><div>En revisión<b>${items.filter((w) => w.state === "REVIEW").length}</b></div><div>Pedidos recientes<b>${orders.length}</b></div></div>${insights(root)}${sagaPanel()}<h2>Obras</h2>${items.map((w, j) => `<div class="row item"><img src="${w.cover}"><strong>${esc(w.title || "Sin título")} · ${esc(w.author.name)}</strong>${{ REVIEW: "En revisión", DRAFT: "Borrador", PUBLISHED: "Publicado", HIDDEN: "Oculto" }[w.state]}${w.seriesId ? " · T" + w.season + " / " + w.episode : ""}${w.state === "REVIEW" && w.authorId === user.id ? `<button onclick="editorialNotes('${w.id}').catch(notify)">Notas privadas</button>` : ""}${w.scheduled ? " · " + localDate(w.scheduled) : ""}${w.state === "DRAFT" && w.authorId === user.id ? '<a href="#editar/' + w.id + '">Editar</a>' : ""}${w.state === "PUBLISHED" ? `<button class="pill" onclick="promote('${w.id}')">Crear para redes</button>` : ""}${root ? '<button class="pill" onclick="review(' + j + ')">Revisar</button>' : ""}</div>`).join("")}<h3>Últimos pedidos (hasta 100)</h3>${orders.map((o) => `<div class="row item"><strong>${esc(o.work.title)} · ${money(o)}<br><small>${o.id}</small></strong>${o.status}${root ? (o.status === "Iniciado" ? ["Pagado", "Cancelado"] : o.status === "Pagado" ? ["Entregado"] : []).map((v) => `<button class="pill" onclick="order('${o.id}','${v}')">${v}</button>`).join("") : ""}</div>`).join("")}`;
+  return `<div class="row between"><span class="label">${root ? "Superadmin" : "Escritor"}</span><a class="pill" href="#mesa">Mesa editorial</a><a class="pill" href="#convocatorias">Convocatorias</a><a class="pill" href="#biblioteca">Mi biblioteca y avisos</a><button onclick="logout()">Cerrar sesión</button></div><h1>${esc(user.name)}</h1><div class="row"><a href="#columna" class="btn">+ Escribir columna</a><a href="#editar" class="pill">+ Libro</a><button class="btn" onclick="newEdition()">+ Original privado</button><button onclick="profile()">Mi perfil</button><button onclick="passwordForm()">Cambiar contraseña</button>${root ? '<button class="pill" onclick="newUser()">Crear escritor</button>' : ""}</div><div class="stats"><div>Publicaciones<b>${items.length}</b></div><div>En revisión<b>${items.filter((w) => w.state === "REVIEW").length}</b></div><div>Pedidos recientes<b>${orders.length}</b></div></div>${root ? staffPanel() : ""}${insights(root)}${sagaPanel()}<h2>Obras</h2>${items.map((w, j) => `<div class="row item"><img src="${w.cover}"><strong>${esc(w.title || "Sin título")} · ${esc(w.author.name)}</strong>${{ REVIEW: "En revisión", DRAFT: "Borrador", PUBLISHED: "Publicado", HIDDEN: "Oculto" }[w.state]}${w.seriesId ? " · T" + w.season + " / " + w.episode : ""}${w.state === "REVIEW" && w.authorId === user.id ? `<button onclick="editorialNotes('${w.id}').catch(notify)">Notas privadas</button>` : ""}${w.scheduled ? " · " + localDate(w.scheduled) : ""}${w.state === "DRAFT" && w.kind === "Libro" && w.authorId === user.id ? `<button class="pill" onclick="newEdition('${w.id}')">Copiar a mesa</button>` : ""}${w.state === "DRAFT" && w.authorId === user.id ? '<a href="#editar/' + w.id + '">Editar</a>' : ""}${w.state === "PUBLISHED" ? `<button class="pill" onclick="promote('${w.id}')">Crear para redes</button>` : ""}${root ? '<button class="pill" onclick="review(' + j + ')">Revisar</button>' : ""}</div>`).join("")}<h3>Últimos pedidos (hasta 100)</h3>${orders.map((o) => `<div class="row item"><strong>${esc(o.work.title)} · ${money(o)}<br><small>${o.id}</small></strong>${o.status}${root ? (o.status === "Iniciado" ? ["Pagado", "Cancelado"] : o.status === "Pagado" ? ["Entregado"] : []).map((v) => `<button class="pill" onclick="order('${o.id}','${v}')">${v}</button>`).join("") : ""}</div>`).join("")}`;
 }
 function review(j) {
   const w = panelData.works[j];
@@ -1097,7 +1097,9 @@ function newUser() {
       input("name", "Nombre") +
       input("email", "Correo", "", "email") +
       input("password", "Contraseña · mínimo 14 caracteres", "", "password") +
-      '<button class="btn">Crear cuenta</button></form>',
+      '<label>Especialidad<select name="craft">' +
+      options(crafts) +
+      '</select></label><button class="btn">Crear cuenta</button></form>',
   );
 }
 async function order(id, status) {
@@ -1275,9 +1277,24 @@ async function render() {
     case "editorial":
       full = about();
       break;
+    case "mesa":
+      if (!user) {
+        access();
+        inner = "Acceso reservado";
+      } else if (!id || /^[a-z0-9_-]+$/i.test(id)) {
+        try {
+          inner = await pressPage(id);
+        } catch (err) {
+          inner = esc(err.message);
+        }
+      }
+      break;
+    case "convocatorias":
+      inner = await callsPage();
+      break;
     case "publicar":
       inner =
-        '<h1>Publica con nosotros</h1><p>La publicación es gratuita. Solicita tu cuenta al equipo editorial. Con tu acceso podrás enviar libros, columnas, panfletos y otros textos para revisión.</p><button class="btn" onclick="access()">Acceder</button>' +
+        '<h1>Publica con nosotros</h1><a class="btn" href="#convocatorias">Ver convocatorias y concursos →</a><p>La publicación es gratuita. Solicita tu cuenta al equipo editorial. Con tu acceso podrás enviar libros, columnas, panfletos y otros textos para revisión.</p><button class="btn" onclick="access()">Acceder</button>' +
         (contact
           ? '<p><a class="pill" href="https://wa.me/' +
             contact +

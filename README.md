@@ -132,3 +132,17 @@ Crea la serie desde la edición de una obra. Asigna temporada y entrega únicas.
 **Compilar libro** crea un borrador gratuito con el texto de las entregas publicadas en orden. El límite es de 80 000 caracteres. Revisa la edición antes de publicar. Para vender el libro reemplaza el texto íntegro por una muestra autorizada y conserva los originales fuera de la web.
 
 Render mantiene los comandos actuales. La migración 202612140006_lote_a se aplica al iniciar. No se requieren variables nuevas.
+
+## Lote B · Mesa editorial
+
+Desde **Mi panel → Mesa editorial** crea un original privado o copia un borrador de libro. Para libros de pago importa el original en la mesa, nunca en el campo de lectura pública del editor anterior. La publicación rápida de columnas y libros sigue disponible. La mesa usa guardado explícito. Conserva los últimos cinco textos anteriores y comprueba la versión del expediente en cada escritura. Mantén una copia independiente del original.
+
+1. Importa texto de Word o TXT o pega el contenido. Usa líneas que comiencen con `## ` para cada capítulo. Límite de 80 000 caracteres y 150 capítulos.
+2. Configura firma, créditos, licencia, biografía, dedicatoria, colección, portada y precio. Guarda la edición. Un precio de cero publica el texto completo y habilita ambas descargas. Para las ventas, revisa la muestra generada o escribe una selección autorizada de hasta 4 500 caracteres y el 22 % del original.
+3. Envía a evaluación. El superadministrador asigna especialidades en **Equipo editorial** y responsables en cada expediente. Conservan los permisos de escritor y solo acceden a las obras propias o asignadas. La dirección cubre los puestos vacantes. La conformidad final corresponde a la cuenta autora.
+4. El editor puede pedir cambios, rechazar o aprobar. El corrector revisa el original y el diseñador prepara la presentación. Revisa el PDF antes de dar conformidad. El editor publica la versión aprobada. La dirección puede retirarla.
+5. Descarga PDF, EPUB 3, portada, contraportada, QR, muestra y ficha comercial. En libros de pago entrega manualmente los archivos al comprador después de verificar el pago. Los archivos se generan bajo demanda. Los originales y las ilustraciones de la mesa se guardan en PostgreSQL. Los libros se maquetan a partir de texto, sin trasladar estilos ni ilustraciones interiores del DOCX. El QR abre la ficha cuando el libro se publica.
+
+En **Publica con nosotros → Convocatorias** la dirección puede abrir convocatorias, concursos y antologías. Cada cuenta envía una propuesta por convocatoria y confirma las bases. Solo la dirección ve los originales enviados. El cierre anuncia títulos y firmas. Un concurso o convocatoria individual genera un expediente privado para la cuenta seleccionada sin darle permisos generales de escritor. En una antología la dirección se encarga de la compilación, validación y gestión de permisos con los autores. La selección no publica automáticamente el libro.
+
+La migración 202612140007_production es aditiva. Se mantienen los comandos de Render. Para comprobar un EPUB descargado con EPUBCheck instalado usa `java -jar epubcheck.jar libro.epub`. El servidor de producción no requiere Java.

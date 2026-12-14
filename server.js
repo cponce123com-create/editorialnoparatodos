@@ -1,3 +1,5 @@
+import { production } from "./production.js";
+import { pdf as editionPDF } from "./books.js";
 import { publishing, remember, releaseDue } from "./publishing.js";
 import { googleReady, googleRoutes } from "./google.js";
 import { cleanArticle, plainArticle } from "./article.js";
@@ -155,6 +157,7 @@ app.use("/api", async (r, s, next) => {
             select: {
               ...safeUser,
               role: true,
+              craft: true,
               googleSub: true,
               password: true,
             },
@@ -260,8 +263,13 @@ app.post("/api/password", signed, limit(8), async (r, s) => {
 });
 app.post("/api/users", admin, async (r, s) => {
   let b = r.body;
+  check(
+    b.craft === undefined ||
+      ["AUTHOR", "COPY", "DESIGN", "EDITOR"].includes(b.craft),
+  );
   await db.user.create({
     data: {
+      craft: b.craft || "AUTHOR",
       email: email(b.email),
       name: field(b.name),
       password: await hash(pass(b.password)),
@@ -273,6 +281,19 @@ const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 5000000, files: 1, fields: 24, fieldSize: 350000 },
 }).single("image");
+production({
+  app,
+  db,
+  signed,
+  admin,
+  editorial,
+  check,
+  limit,
+  field,
+  base,
+  upload,
+  metric,
+});
 async function image(file) {
   if (!file) return undefined;
   check(env.CLOUDINARY_URL, 503, "Falta configurar Cloudinary");
@@ -460,6 +481,14 @@ app.post("/api/review/:id", admin, async (r, s) => {
       include: { author: { select: { name: true } } },
     });
     check(previous, 409, "Actualiza el panel");
+    check(
+      !(await tx.edition.findUnique({
+        where: { workId: previous.id },
+        select: { workId: true },
+      })),
+      403,
+      "Utiliza la mesa editorial",
+    );
     if (state === "PUBLISHED")
       check(
         previous.title &&
@@ -519,7 +548,7 @@ app.post("/api/review/:id", admin, async (r, s) => {
 app.get("/api/panel", editorial, async (r, s) => {
   let root = r.user.role === "SUPERADMIN";
   let works = await db.work.findMany({
-    where: root ? {} : { authorId: r.user.id },
+    where: { edition: null, ...(root ? {} : { authorId: r.user.id }) },
     include: { author: { select: safeUser } },
     orderBy: { updated: "desc" },
   });
@@ -550,7 +579,7 @@ app.get("/api/panel", editorial, async (r, s) => {
   const writers = root
     ? await db.user.findMany({
         where: { role: "ADMIN", password: { not: "disabled" } },
-        select: { id: true, email: true, name: true },
+        select: { id: true, email: true, name: true, craft: true },
       })
     : [];
   const pending = await db.order.findMany({
@@ -586,11 +615,24 @@ app.get("/api/panel", editorial, async (r, s) => {
     month,
   });
 });
+const editionInfo = {
+  select: { authorName: true, biography: true, collection: true },
+};
+function byline(w) {
+  if (w.edition)
+    w.author = {
+      ...w.author,
+      name: w.edition.authorName,
+      bio: w.edition.biography,
+    };
+  return w;
+}
 app.get("/api/catalog", async (r, s) => {
   let works = await db.work.findMany({
     where: publicWork,
     omit: { content: true, articleHtml: true },
     include: {
+      edition: editionInfo,
       series: { select: { title: true } },
       author: { select: safeUser },
       _count: {
@@ -619,7 +661,7 @@ app.get("/api/catalog", async (r, s) => {
       : null,
     user: r.user,
     works: works.map((w) => ({
-      ...w,
+      ...byline(w),
       average: map.get(w.id)?._avg.stars,
       count: map.get(w.id)?._count || 0,
     })),
@@ -628,10 +670,10 @@ app.get("/api/catalog", async (r, s) => {
 async function published(id) {
   let w = await db.work.findFirst({
     where: { id, ...publicWork },
-    include: { author: { select: safeUser } },
+    include: { edition: editionInfo, author: { select: safeUser } },
   });
   check(w, 404, "Publicación no disponible");
-  return w;
+  return byline(w);
 }
 for (const [name, path] of Object.entries({
   "zip.mjs": "fflate/esm/browser.js",
@@ -840,6 +882,16 @@ app.get("/api/pdf/:id", limit(40), async (r, s) => {
   let w = await published(r.params.id);
   check(!w.cents, 403);
   await metric(w.id, "downloads");
+  if (w.edition) {
+    const e = await db.edition.findUnique({
+      where: { workId: w.id },
+      include: { work: true },
+    });
+    return s
+      .attachment(w.id + ".pdf")
+      .type("pdf")
+      .send(await editionPDF(e, base + "/obra/" + w.id));
+  }
   let doc = new PDF({ size: "A4", margin: 56 });
   s.attachment(w.id + ".pdf");
   doc.pipe(s);
@@ -1033,12 +1085,9 @@ app.get(["/", "/revista", "/autor/:author", "/obra/:id"], async (r, s) => {
 app.use((err, r, s, next) => {
   if (s.headersSent) return next(err);
   if (err.code === "P2002" && String(err.meta?.target).includes("episode"))
-    return s
-      .status(422)
-      .json({
-        error:
-          "Esa entrega ya existe. Elige otro número de entrega o temporada.",
-      });
+    return s.status(422).json({
+      error: "Esa entrega ya existe. Elige otro número de entrega o temporada.",
+    });
   let code =
     err.codeHttp ||
     (err.code === "P2002"

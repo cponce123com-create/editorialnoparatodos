@@ -621,6 +621,195 @@ test("editorial con PostgreSQL desechable", async (t) => {
         .expect(401);
     },
   );
+  const original = {
+    title: "Mar & luz",
+    genre: "Relato",
+    summary: "Un puerto del Perú.",
+    manuscript:
+      "## Prólogo\nLa arena caía en mis manos.\n## El puerto\nEl detalle que nadie supo.\n## Fin\nFINAL PRIVADO",
+  };
+  const editionData = {
+    ...original,
+    authorName: "María Ñáñez",
+    biography: "Escritora peruana",
+    rights: "© Autora",
+    credits: "Foto de Ana",
+    dedication: "Para ti",
+    price: "17.50",
+    collection: "poesia",
+  };
+  await t.test(
+    "Mesa privada, asignación por obra, cambios y conformidad del autor",
+    async () => {
+      const operators = {};
+      const assignment = {};
+      for (const [key, craft] of Object.entries({
+        editorId: "EDITOR",
+        copyId: "COPY",
+        designId: "DESIGN",
+      })) {
+        const data = {
+          name: craft,
+          email: "team-" + craft.toLowerCase() + "@example.test",
+          craft,
+          password: randomUUID(),
+        };
+        await post(root, "users", data).expect(200);
+        const agent = request.agent(app);
+        await post(agent, "login", data).expect(200);
+        operators[craft] = agent;
+        assignment[key] = (await agent.get("/api/catalog")).body.user.id;
+      }
+      const { EDITOR, COPY, DESIGN } = operators;
+      const {
+        body: { id },
+      } = await post(writer, "editions", original).expect(200);
+      const path = "editions/" + id,
+        files = "/api/edition-file/" + id + "/";
+      const act = (agent, action, revision, values = {}) =>
+        post(agent, path, { ...values, action, revision });
+      await guest.get("/api/" + path).expect(401);
+      await other.get("/api/" + path).expect(403);
+      await EDITOR.get("/api/" + path).expect(403);
+      await guest.get(files + "cover").expect(403);
+      await act(writer, "assign", 1, assignment).expect(403);
+      await act(writer, "save", 1, {
+        ...editionData,
+        excerpt: original.manuscript,
+      }).expect(400);
+      await act(writer, "save", 1, {
+        ...editionData,
+        excerpt: "La arena",
+        manuscript: original.manuscript + " Revisado.",
+      }).expect(200);
+      assert.equal(
+        (await writer.get("/api/" + path)).body.earlier[0].manuscript,
+        original.manuscript,
+      );
+      await act(root, "assign", 2, assignment).expect(200);
+      await act(writer, "submit", 3).expect(200);
+      await act(COPY, "approve", 4).expect(403);
+      await act(EDITOR, "changes", 4, { note: "Revisar final" }).expect(200);
+      await act(writer, "submit", 4).expect(409);
+      await act(writer, "submit", 5).expect(200);
+      await act(EDITOR, "approve", 6).expect(200);
+      await act(COPY, "layout", 7).expect(200);
+      await act(DESIGN, "proof", 8).expect(200);
+      await act(root, "accept", 9).expect(403);
+      await act(writer, "accept", 9).expect(200);
+      const w = await db.work.findUnique({ where: { id } });
+      await post(root, "review/" + id, {
+        state: "PUBLISHED",
+        score: 5,
+        updated: w.updated,
+      }).expect(403);
+      const results = await Promise.all([
+        act(EDITOR, "publish", 10),
+        act(EDITOR, "publish", 10),
+      ]);
+      assert.deepEqual(results.map((x) => x.status).sort(), [200, 409]);
+      const { body: read } = await guest.get("/api/read/" + id).expect(200);
+      assert.equal(read.author.name, editionData.authorName);
+      assert.equal(read.content, "La arena");
+      assert(!JSON.stringify(read).includes("FINAL PRIVADO"));
+      for (const url of ["/api/catalog", "/obra/" + id])
+        assert(!(await guest.get(url)).text.includes("FINAL PRIVADO"));
+      for (const type of ["pdf", "epub"])
+        await guest.get(files + type).expect(403);
+      await guest.get("/api/pdf/" + id).expect(403);
+      await writer
+        .get(files + "epub")
+        .expect(200)
+        .expect("content-type", /epub/);
+      await guest
+        .get(files + "sample")
+        .expect(200)
+        .expect("content-type", /pdf/);
+      await guest
+        .get(files + "cover")
+        .expect(200)
+        .expect("content-type", /jpeg/);
+      await act(root, "hide", 11, { note: "Retirar" }).expect(200);
+      await guest.get(files + "sample").expect(403);
+      await guest.get("/api/read/" + id).expect(404);
+    },
+  );
+  await t.test(
+    "Libro gratuito con PDF y EPUB, portada y ficha comercial",
+    async () => {
+      const {
+        body: { id },
+      } = await post(root, "editions", original).expect(200);
+      let revision = 1;
+      for (const action of [
+        "submit",
+        "approve",
+        "layout",
+        "proof",
+        "accept",
+        "publish",
+      ])
+        await post(root, "editions/" + id, {
+          action,
+          revision: revision++,
+        }).expect(200);
+      assert.equal(
+        (await guest.get("/api/read/" + id)).body.content,
+        original.manuscript,
+      );
+      await guest
+        .get("/api/pdf/" + id)
+        .expect(200)
+        .expect("content-type", /pdf/);
+      for (const f of ["epub", "sheet", "back", "qr"])
+        await guest.get("/api/edition-file/" + id + "/" + f).expect(200);
+    },
+  );
+  await t.test(
+    "Convocatorias, concurso y antología con originales protegidos",
+    async () => {
+      const call = {
+        title: "Nuevas voces",
+        kind: "ANTHOLOGY",
+        rules: "Solo relatos.",
+        deadline: new Date(Date.now() + 86400000),
+      };
+      await post(writer, "calls", call).expect(403);
+      const {
+        body: { id },
+      } = await post(root, "calls", call).expect(200);
+      const submit = "calls/" + id + "/submit";
+      const entry = { ...original, byline: "Seudónimo", consent: true };
+      await post(other, submit, { ...entry, consent: false }).expect(400);
+      await post(other, submit, entry).expect(200);
+      await post(other, submit, entry).expect(409);
+      await post(writer, submit, { ...entry, title: "En el mar" }).expect(200);
+      const entries = (await root.get("/api/calls")).body[0].entries;
+      assert.equal(entries.length, 2);
+      assert.equal((await guest.get("/api/calls")).body[0].entries.length, 0);
+      await other.get("/api/submissions/" + entries[0].id).expect(403);
+      const ids = entries.map((x) => x.id);
+      const decision = "calls/" + id + "/decision";
+      await post(root, decision, { ids: ["unknown"] }).expect(400);
+      const { body: book } = await post(root, decision, { ids }).expect(200);
+      await post(root, decision, { ids }).expect(409);
+      const anthology = (await root.get("/api/editions/" + book.id)).body;
+      assert.match(anthology.manuscript, /En el mar/);
+      assert.equal(anthology.stage, "DRAFT");
+      await guest.get("/api/read/" + book.id).expect(404);
+      const contest = (await post(root, "calls", { ...call, kind: "CONTEST" }))
+        .body;
+      await post(other, "calls/" + contest.id + "/submit", entry).expect(200);
+      const winner = (await root.get("/api/calls")).body[0].entries[0];
+      const award = (
+        await post(root, "calls/" + contest.id + "/decision", {
+          ids: [winner.id],
+        }).expect(200)
+      ).body;
+      await other.get("/api/editions/" + award.id).expect(200);
+      await other.get("/api/panel").expect(403);
+    },
+  );
   await t.test("voto reemplazable y compra manual", async () => {
     for (let stars of [3, 5])
       await post(guest, "vote/demo0", { stars }).expect(200);
