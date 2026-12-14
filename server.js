@@ -1,3 +1,4 @@
+import { sitemapEntries, sitemapXML } from "./sitemap.js";
 import { publicPages } from "./public-pages.js";
 import { legalRoutes, staticPage } from "./legal.js";
 import { publicText, readingFields, validateSample } from "./samples.js";
@@ -18,7 +19,7 @@ import { rateLimit } from "express-rate-limit";
 import { PrismaClient } from "@prisma/client";
 import { randomBytes, createHash, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import multer from "multer";
 import sharp from "sharp";
 import { v2 as cloud } from "cloudinary";
@@ -934,34 +935,25 @@ app.post("/api/reset/:id", admin, limit(12), async (r, s) => {
   ]);
   s.json({ temporary });
 });
+const fixedModified = statSync("template.html").mtime.toISOString();
 app.get("/sitemap.xml", async (r, s) => {
   const list = await db.work.findMany({
     where: publicWork,
     select: { id: true, authorId: true, updated: true },
+    orderBy: [{ updated: "desc" }, { id: "asc" }],
+    take: 50000,
   });
-  const dates = new Map(
-    list.map((w) => ["/obra/" + w.id, w.updated.toISOString()]),
-  );
+  const fixed = [
+    "/",
+    "/catalogo",
+    "/revista",
+    ...Object.keys(publicPages),
+    "/privacidad",
+    "/terminos",
+    "/cookies",
+  ];
   s.type("application/xml").send(
-    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
-      [
-        "/",
-        "/revista",
-        "/catalogo",
-        ...Object.keys(publicPages),
-        ...new Set(list.map((w) => "/autor/" + w.authorId)),
-        ...list.map((x) => "/obra/" + x.id),
-      ]
-        .map(
-          (x) =>
-            "<url><loc>" +
-            escape(base + x) +
-            "</loc>" +
-            (dates.has(x) ? "<lastmod>" + dates.get(x) + "</lastmod>" : "") +
-            "</url>",
-        )
-        .join("") +
-      "</urlset>",
+    sitemapXML(sitemapEntries(list, fixed, fixedModified), base, escape),
   );
 });
 app.get("/robots.txt", (r, s) =>
@@ -1224,6 +1216,17 @@ app.get(
       : null;
     if (r.params.author) check(author, 404, "Autor no disponible");
     const fixed = publicPages[r.path];
+    if (author) {
+      const shown = await db.work.findFirst({
+        where: { ...publicWork, authorId: author.id },
+        orderBy: [{ created: "desc" }, { id: "asc" }],
+        select: { edition: { select: { authorName: true, biography: true } } },
+      });
+      if (shown?.edition) {
+        author.name = shown.edition.authorName;
+        author.bio = shown.edition.biography;
+      }
+    }
     const pageTitle = fixed
       ? fixed.title + " · No Para Todos"
       : author
