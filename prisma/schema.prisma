@@ -22,6 +22,8 @@ enum State {
 }
 
 model User {
+  country     String   @default("")
+  links       Json     @default("[]")
   craft       String   @default("AUTHOR")
   publicShelf Boolean  @default(false)
   series      Series[]
@@ -55,6 +57,11 @@ model Session {
 }
 
 model Work {
+  tags      String[]        @default([])
+  mood      String          @default("")
+  launch    DateTime?
+  campaigns Campaign[]
+  activity  Activity[]
   edition   Edition?
   revisions Revision[]
   notes     EditorialNote[]
@@ -108,14 +115,16 @@ model Rating {
 }
 
 model Order {
-  royalty Int?
-  settled DateTime?
-  id      String    @id @default(cuid())
-  work    Work      @relation(fields: [workId], references: [id])
-  workId  String
-  cents   Int
-  status  String    @default("Iniciado")
-  created DateTime  @default(now())
+  campaign String?
+  preorder Boolean   @default(false)
+  royalty  Int?
+  settled  DateTime?
+  id       String    @id @default(cuid())
+  work     Work      @relation(fields: [workId], references: [id])
+  workId   String
+  cents    Int
+  status   String    @default("Iniciado")
+  created  DateTime  @default(now())
 }
 
 model Reaction {
@@ -275,4 +284,40 @@ model Submission {
   created    DateTime @default(now())
 
   @@unique([callId, userId])
+}
+
+model Campaign {
+  id      String   @id @default(cuid())
+  workId  String
+  work    Work     @relation(fields: [workId], references: [id], onDelete: Cascade)
+  label   String
+  created DateTime @default(now())
+
+  @@unique([workId, label])
+}
+
+model Activity {
+  workId   String
+  work     Work    @relation(fields: [workId], references: [id], onDelete: Cascade)
+  visit    String
+  visitor  String
+  day      String
+  source   String
+  campaign String?
+  progress Int     @default(0)
+  seconds  Int     @default(0)
+  reading  Boolean @default(false)
+  shares   Int     @default(0)
+
+  @@id([workId, visit])
+  @@index([day, workId])
+}
+
+model Audience {
+  authorId String
+  day      String
+  gained   Int    @default(0)
+  lost     Int    @default(0)
+
+  @@id([authorId, day])
 }

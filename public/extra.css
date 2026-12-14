@@ -1510,3 +1510,277 @@ body:has(.focused) {
     grid-template-columns: 1fr;
   }
 }
+.discover,
+.reachPlot,
+.linksPage,
+.countdown {
+  border-radius: 9px;
+  background: #143e3b;
+  color: #fff3da;
+  padding: clamp(20px, 4vw, 50px);
+}
+.discover h1,
+.linksPage h1,
+.reach h1 {
+  font: normal clamp(36px, 5vw, 72px)/1.04 Georgia;
+  letter-spacing: -0.04em;
+  margin: 19px 0 28px;
+}
+.discover h1,
+.linksPage h1,
+.linksPage p,
+.discover .label,
+.reachPlot h2,
+.countdown small {
+  color: inherit;
+}
+.discoverQuery {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+}
+.discoverQuery input,
+.discoverFilters select,
+.reach select {
+  background: #fffdf6;
+  color: #183331;
+  border: 1px solid #bdaf94;
+  border-radius: 5px;
+  min-width: 0;
+  width: 100%;
+}
+.discoverQuery input {
+  padding: 16px;
+  font: 20px Georgia;
+}
+.discoverQuery .btn,
+.moods .pill[aria-pressed="true"] {
+  background: #ffca95;
+  color: #123332;
+  border-color: transparent;
+}
+.moods {
+  margin: 22px 0;
+}
+.moods .pill {
+  color: inherit;
+  border-color: #fff7dc77;
+}
+.discoverFilters {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) auto;
+  gap: 10px;
+}
+.discoverFilters select {
+  font-size: 14px;
+  padding: 10px 6px;
+}
+.discoverFilters button {
+  color: inherit;
+  text-decoration: underline;
+}
+#hitCount {
+  margin: 24px 0;
+}
+#results .card small {
+  display: block;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.countdown {
+  padding: 20px;
+  margin-bottom: 20px;
+}
+.countdown b {
+  display: block;
+  font: 32px Georgia;
+  margin: 10px 0;
+  font-variant-numeric: tabular-nums;
+}
+.linksPage {
+  max-width: 620px;
+  margin: auto;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.linksPage .face {
+  display: inline-flex;
+  width: 95px;
+  height: 95px;
+  font-size: 34px;
+}
+.linksPage .row {
+  display: grid;
+  gap: 10px;
+}
+.linksPage a,
+.linksPage .pill {
+  display: block;
+  background: #fff3da;
+  color: #163932;
+  padding: 15px;
+  margin-bottom: 12px;
+  border-radius: 28px;
+}
+.reach {
+  margin: 30px auto;
+  overflow-wrap: anywhere;
+}
+.reach select {
+  width: auto;
+  max-width: 100%;
+  padding: 12px;
+}
+.reach h2,
+.reach h3 {
+  font: normal 32px/1.1 Georgia;
+  margin: 18px 0;
+}
+.reachStats,
+.reachSplit {
+  display: grid;
+  gap: 14px;
+  margin: 24px 0;
+}
+.reachStats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.reachStats > div,
+.reachSplit > section {
+  background: #f0e9db;
+  border-radius: 8px;
+  padding: clamp(15px, 2vw, 26px);
+  min-width: 0;
+}
+.reachStats strong {
+  display: block;
+  font: normal clamp(23px, 3vw, 42px) Georgia;
+  color: #173c37;
+  margin-top: 10px;
+}
+.reachSplit {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.reachSplit blockquote {
+  margin: 8px 0;
+  border-left: 3px solid #993921;
+  padding: 12px;
+  font: 20px Georgia;
+}
+.reachSplit blockquote small {
+  display: block;
+  font: 14px system-ui;
+}
+.promotion > section {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+}
+.promotion label,
+.campaign,
+.promotion input,
+.promotion select {
+  width: 100%;
+  min-width: 0;
+}
+.campaign {
+  border-top: 1px solid #b8a587;
+  padding-top: 16px;
+}
+.campaign input {
+  margin: 10px 0;
+}
+.dailyBars {
+  height: 156px;
+  display: flex;
+  align-items: end;
+  gap: clamp(1px, 0.35vw, 6px);
+  margin: 14px 0 8px;
+}
+.dailyBars button {
+  flex: 1;
+  padding: 0;
+  min-width: 0;
+  background: #ffbd83;
+  border: 0;
+  min-height: 3px;
+  border-radius: 2px;
+}
+.dailyBars button:hover,
+.dailyBars button:focus {
+  background: white;
+}
+.barRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40% auto;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0;
+}
+.barRow meter {
+  width: 100%;
+}
+.barRow meter::-webkit-meter-optimum-value {
+  background: #18605c;
+}
+.reachTable {
+  max-width: 100%;
+  overflow: auto;
+}
+.reachTable table {
+  border-collapse: collapse;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.reachTable td,
+.reachTable th {
+  text-align: right;
+  padding: 15px;
+  border-bottom: 1px solid #c7bda8;
+  white-space: nowrap;
+}
+.reachTable tr th:first-child {
+  min-width: 175px;
+  text-align: left;
+  white-space: normal;
+}
+@media (max-width: 880px) {
+  .discoverFilters {
+    grid-template-columns: 1fr 1fr;
+  }
+  .reachStats {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 640px) {
+  .discoverQuery,
+  .reachSplit {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .discoverQuery input {
+    font-size: 16px;
+  }
+  .moods {
+    gap: 7px;
+  }
+  .moods .pill {
+    font-size: 13px;
+    padding: 8px;
+  }
+  .discoverFilters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .reachStats {
+    gap: 8px;
+  }
+  .reachStats small {
+    font-size: 12px;
+  }
+  .reachStats strong {
+    font-size: 24px;
+  }
+  .reach .row > * {
+    max-width: 100%;
+  }
+}

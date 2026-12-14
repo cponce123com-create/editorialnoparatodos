@@ -24,7 +24,11 @@ async function view(path) {
         : { works },
   });
   await w.eval(
-    readFileSync("public/features.js", "utf8") +
+    readFileSync("public/explore.js", "utf8") +
+      "\n" +
+      readFileSync("public/audience.js", "utf8") +
+      "\n" +
+      readFileSync("public/features.js", "utf8") +
       "\n" +
       readFileSync("public/app.js", "utf8"),
   );
@@ -136,5 +140,22 @@ test("Las colecciones no muestran citas ni interpretan HTML del lector", async (
   ]);
   assert.match(html, /&lt;b&gt;Mar/);
   assert.doesNotMatch(html, /Secreto|<b>/);
+  w.close();
+});
+test("Catálogo tolera tildes, transposiciones y filtros combinados", async () => {
+  const w = await view("/#catalogo");
+  const q = w.document.querySelector("#q");
+  q.value = "Herbaroi";
+  w.filter();
+  assert.equal(
+    w.document.querySelector("#results .card").getAttribute("href"),
+    "/obra/demo1",
+  );
+  q.value = "Rios";
+  w.filter();
+  assert.match(w.document.querySelector("#results").textContent, /Elena/);
+  w.document.querySelector("#discoverType").value = "free";
+  w.filter();
+  assert.equal(w.document.querySelectorAll("#results .card").length, 0);
   w.close();
 });

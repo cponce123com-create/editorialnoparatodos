@@ -810,17 +810,154 @@ test("editorial con PostgreSQL desechable", async (t) => {
       await other.get("/api/panel").expect(403);
     },
   );
+  await t.test(
+    "Texto completo solo en obras gratuitas publicadas",
+    async () => {
+      const search = (q) => guest.get("/api/search").query({ q }).expect(200);
+      assert(
+        (await search("municipalidad")).body.some(
+          (x) => x.id === "demo6" && x.snippet.includes("municipalidad"),
+        ),
+      );
+      assert(!(await search("maleta azul")).body.some((x) => x.id === "demo0"));
+      const hidden = (
+        await post(writer, "editions", {
+          ...original,
+          manuscript: "Tortugas secretísimas de marzo",
+        }).expect(200)
+      ).body;
+      assert.equal((await search("tortugas secretísimas")).body.length, 0);
+      assert(
+        !(await search("FINAL PRIVADO")).body.some((x) => x.id === hidden.id),
+      );
+      await guest.get("/api/search?q=").expect(400);
+    },
+  );
+  await t.test("Permisos de campañas, perfil y preventa", async () => {
+    const data = {
+      tags: ["Emilia", "Regreso"],
+      mood: "Intriga",
+      launch: new Date(Date.now() + 86400000),
+    };
+    await post(root, "promotion/demo6", data).expect(400);
+    await post(writer, "promotion/demo0", data).expect(404);
+    await post(root, "promotion/demo0", data).expect(200);
+    await post(writer, "campaign/demo0", { label: "Campaña" }).expect(404);
+    await post(writer, "profile", {
+      name: "Susana",
+      bio: "Autora",
+      links: "Bio | javascript:prueba",
+    }).expect(400);
+    await post(writer, "profile", {
+      name: "Susana",
+      bio: "Autora",
+      country: "Perú",
+      city: "Lima",
+      links: "Mi blog | https://example.test/",
+    }).expect(200);
+    const account = (await writer.get("/api/catalog")).body.user;
+    assert.equal(account.links[0].label, "Mi blog");
+    assert.equal(account.country, "Perú");
+    await guest.get("/api/insights").expect(401);
+    await other.get("/api/insights").expect(403);
+    await writer.get("/api/insights?work=demo0").expect(404);
+    await root.get("/api/insights?days=1000").expect(400);
+  });
+  await t.test(
+    "Métricas sin identidades y avance que no retrocede entre envíos",
+    async () => {
+      const { body: c } = await post(root, "campaign/demo0", {
+        label: "Lima",
+      }).expect(200);
+      const event = {
+        campaign: c.id,
+        progress: 98,
+        reading: true,
+        seconds: 60,
+        session: randomUUID(),
+        source: "Facebook",
+      };
+      await post(guest, "activity/demo0", event).expect(200);
+      await post(guest, "activity/demo0", {
+        ...event,
+        progress: 30,
+        seconds: 2,
+        share: true,
+      }).expect(200);
+      await post(guest, "activity/demo0", { ...event, progress: 110 }).expect(
+        400,
+      );
+      const summary = (
+        await root.get("/api/insights?days=7&work=demo0").expect(200)
+      ).body;
+      assert.equal(summary.daily.length, 7);
+      assert.equal(summary.unique, 1);
+      assert.equal(summary.works[0].shares, 1);
+      assert.equal(summary.works[0].seconds, 60);
+      assert.equal(summary.works[0].completed, 1);
+      assert.equal(summary.campaigns[0].visits, 1);
+      assert.equal(summary.sources[0].source, "Facebook");
+      assert(!JSON.stringify(summary).includes(event.session));
+      assert(
+        !(await writer.get("/api/insights").expect(200)).body.campaigns.length,
+      );
+    },
+  );
+  await t.test(
+    "Las citas privadas no aparecen en informes sin tres lectores",
+    async () => {
+      const work = await db.work.findUnique({ where: { id: "demo6" } });
+      const value = work.content.slice(0, 30);
+      const users = await db.user.findMany({ take: 3 });
+      const add = (u, text) =>
+        db.readerItem.create({
+          data: {
+            userId: u.id,
+            kind: "notes",
+            target: "demo6",
+            key: text,
+            value: text,
+          },
+        });
+      await add(users[0], value);
+      const quotes = async () =>
+        (await root.get("/api/insights?work=demo6").expect(200)).body.quotes;
+      assert.equal((await quotes()).length, 0);
+      await add(users[1], value);
+      await add(users[2], value);
+      for (const u of users) await add(u, "Texto privado fuera de la obra");
+      assert.deepEqual(await quotes(), [{ value, total: 3, target: "demo6" }]);
+    },
+  );
   await t.test("voto reemplazable y compra manual", async () => {
     for (let stars of [3, 5])
       await post(guest, "vote/demo0", { stars }).expect(200);
     assert.equal(await db.rating.count(), 1);
-    let { body } = await post(guest, "buy/demo0", {}).expect(200);
+    const camp = await db.campaign.findFirst({ where: { workId: "demo0" } });
+    let { body } = await post(guest, "buy/demo0", { campaign: camp.id }).expect(
+      200,
+    );
+    assert.match(decodeURIComponent(body.url), /preventa/);
     assert(body.url.startsWith("https://wa.me/"));
     let o = await db.order.findFirst();
     await post(writer, "order/" + o.id, { status: "Pagado" }).expect(403);
     await post(root, "order/" + o.id, { status: "Entregado" }).expect(409);
     for (let status of ["Pagado", "Entregado"])
       await post(root, "order/" + o.id, { status }).expect(200);
+    const result = (await root.get("/api/insights?work=demo0").expect(200))
+      .body;
+    assert.equal(result.campaigns[0].sales, 1);
+    assert.equal(result.works[0].reservations, 1);
+    assert.equal(result.works[0].revenue, o.cents);
+    await post(root, "promotion/demo0", {
+      tags: [],
+      mood: "",
+      launch: new Date(0),
+    }).expect(200);
+    const normal = await post(guest, "buy/demo0", { campaign: camp.id }).expect(
+      200,
+    );
+    assert.match(decodeURIComponent(normal.body.url), /comprar/);
     await post(writer, "settle/" + o.id, { cents: 100 }).expect(403);
     await post(root, "settle/" + o.id, { cents: o.cents + 1 }).expect(409);
     await post(root, "settle/" + o.id, { cents: 100 }).expect(200);

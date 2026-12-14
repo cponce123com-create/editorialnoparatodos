@@ -1,3 +1,4 @@
+import { peruDay } from "./reach.js";
 // Per-account items are updated independently, so saving one work on a device
 // never replaces the rest of the library from a stale snapshot.
 export async function alertUsers(tx, workId, ids, message) {
@@ -221,6 +222,24 @@ export function readerRoutes({
           create: { ...id, value: id.key },
           update: {},
         });
+      }
+      if (kind === "follow") {
+        const result = on
+          ? await tx.readerItem.createMany({
+              data: [where],
+              skipDuplicates: true,
+            })
+          : await tx.readerItem.deleteMany({ where });
+        if (result.count) {
+          const key = on ? "gained" : "lost",
+            id = { authorId: target, day: peruDay() };
+          await tx.audience.upsert({
+            where: { authorId_day: id },
+            create: { ...id, [key]: 1 },
+            update: { [key]: { increment: 1 } },
+          });
+        }
+        return;
       }
       if (on) {
         const id = { ...where, key: kind === "notes" ? digest(value) : "" };

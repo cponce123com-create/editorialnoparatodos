@@ -434,29 +434,18 @@ function slide(d) {
   featured = (featured + d + works.length) % works.length;
   render();
 }
-function filter() {
-  let q = $("#q").value.toLowerCase(),
-    g = $("#genre").value;
-  $("#results").innerHTML = cards(
-    works.filter(
-      (w) =>
-        (!g || w.genre === g) &&
-        (w.title + " " + w.author.name).toLowerCase().includes(q),
-    ),
-  );
-}
 function share(w) {
   const u = location.origin + url(w);
   return `<div class="row share"><a class="pill" rel="noopener" target="_blank" href="https://wa.me/?text=${encodeURIComponent(w.title + " " + u)}">WhatsApp ↗</a><a class="pill" rel="noopener" target="_blank" href="https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(u)}">Facebook ↗</a><button class="pill" onclick="navigator.clipboard.writeText('${u}').then(()=>this.textContent='Copiado ✓')">Copiar enlace</button><button class="pill promote" onmousedown="event.preventDefault()" onclick="promote('${w.id}')">Crear para redes</button></div>`;
 }
 const buy = (w) =>
   w.cents
-    ? `<button class="btn" onclick="purchase(this,'${w.id}')">Comprar por WhatsApp · ${money(w)}</button>`
+    ? `<button class="btn" data-purchase onclick="purchase(this,'${w.id}')">${inPresale(w) ? "Reservar en preventa" : "Comprar por WhatsApp"} · ${money(w)}</button>`
     : `<a class="btn" href="/api/pdf/${w.id}" download>↓ Descargar PDF gratis</a>${w.edition ? `<a class="pill" href="/api/edition-file/${w.id}/epub" download>↓ EPUB gratis</a>` : ""}`;
 async function purchase(btn, id) {
   btn.disabled = true;
   try {
-    location.assign((await api("buy/" + id, {})).url);
+    location.assign((await api("buy/" + id, { campaign: campaignId() })).url);
   } finally {
     btn.disabled = false;
   }
@@ -466,7 +455,7 @@ function author(a) {
 }
 function detail(w) {
   const i = works.indexOf(w);
-  return `<section class="section split"><div>${stage(i)}${gallery(w)}</div><div><div class="label">${esc(w.genre)} · ${w.cents ? "PDF + EPUB" : "PDF"}</div><h1>${titles[i]}</h1>${author(w.author)}<p>${esc(w.summary)}</p><div class="row"><a class="pill" href="#leer">${w.cents ? "Leer muestra" : "Leer completo"}</a>${buy(w)}</div>${share(w)}${shelving(w)}${episodeNav(w)}<br><button onclick="favorite('${w.id}')">${item("fav", w.id) ? "♥ Guardado" : "♡ Guardar"}</button></div></section><section class="wrap split"><div><h2>Sobre el autor</h2><p>${esc(w.author.bio)}</p></div>${rating(w)}</section>`;
+  return `<section class="section split"><div>${stage(i)}${gallery(w)}</div><div><div class="label">${esc(w.genre)} · ${w.cents ? "PDF + EPUB" : "PDF"}</div><h1>${titles[i]}</h1>${author(w.author)}<p>${esc(w.summary)}</p>${countdown(w)}<div class="row"><a class="pill" href="#leer">${w.cents ? "Leer muestra" : "Leer completo"}</a>${buy(w)}</div>${share(w)}${shelving(w)}${episodeNav(w)}<br><button onclick="favorite('${w.id}')">${item("fav", w.id) ? "♥ Guardado" : "♡ Guardar"}</button></div></section><section class="wrap split"><div><h2>Sobre el autor</h2><p>${esc(w.author.bio)}</p></div>${rating(w)}</section>`;
 }
 function rating(w) {
   return `<div><p>Editorial ★ ${w.score ?? "Sin valorar"} · Lectores ★ ${w.average?.toFixed(1) ?? "—"} (${w.count})</p>Tu valoración<div class="stars">${[1, 2, 3, 4, 5].map((n) => `<button aria-label="${n} estrellas" onclick="vote('${w.id}',${n})">☆</button>`).join("")}</div></div>`;
@@ -654,7 +643,7 @@ async function read(w) {
         (x.authorId === w.authorId || x.genre === w.genre || x.kind === w.kind),
     )
     .slice(0, 3);
-  return `<section class="${theme}"><progress id="readingProgress" max="100" value="0"></progress><article class="read essay"><div class="row between"><a href="${w.kind === "Libro" ? url(w) : "/revista"}">← Volver</a><button onclick="size=Math.max(16,size-2);render()">A−</button><button onclick="size=Math.min(34,size+2);render()">A+</button><button onclick="theme=theme===''?'sepia':theme==='sepia'?'night':'';render()">◐ Fondo</button></div><br><span class="label">${esc(w.kind)} · ${esc(w.genre)}</span><h1>${esc(w.title)}</h1><p class="dek">${esc(w.summary)}</p><div class="row">${byline(w)}${followButton(w.authorId)}<small>${short(w)}</small></div>${community(w, d)}${episodeNav(w)}${w.kind === "Libro" ? "" : coverFigure(w)}<p>${w.cents ? "Muestra · Fragmento " + (step + 1) + " de " + parts.length : "Lectura íntegra"}</p><div class="prose ${d.articleHtml ? "articleBody" : ""}" style="font:${size}px/1.75 Georgia">${d.articleHtml || formatText(w.cents ? parts[step] : parts.join("\n\n"))}</div>${gallery(w)}<div class="row interactions">${w.cents && step ? '<button onclick="step--;render();scrollTo(0,0)">← Anterior</button>' : ""}${w.cents && step + 1 < parts.length ? '<button class="pill" onclick="step++;render();scrollTo(0,0)">Siguiente fragmento →</button>' : ""}${buy(w)}<button onclick="highlight('${w.id}')">Guardar cita</button></div>${notes(w.id)}${episodeNav(w)}${shelving(w)}${share(w)}${rating(w)}<div class="item">${author(w.author)}<p>${esc(w.author.bio)}</p></div>${thread(w, d)}${related.length ? "<h3>Para seguir leyendo</h3>" + related.map(storyCard).join("") : ""}</article></section>`;
+  return `<section class="${theme}"><progress id="readingProgress" max="100" value="0"></progress><article class="read essay"><div class="row between"><a href="${w.kind === "Libro" ? url(w) : "/revista"}">← Volver</a><button onclick="size=Math.max(16,size-2);render()">A−</button><button onclick="size=Math.min(34,size+2);render()">A+</button><button onclick="theme=theme===''?'sepia':theme==='sepia'?'night':'';render()">◐ Fondo</button></div><br><span class="label">${esc(w.kind)} · ${esc(w.genre)}</span><h1>${esc(w.title)}</h1><p class="dek">${esc(w.summary)}</p><div class="row">${byline(w)}${followButton(w.authorId)}<small>${short(w)}</small></div>${countdown(w)}${community(w, d)}${episodeNav(w)}${w.kind === "Libro" ? "" : coverFigure(w)}<p>${w.cents ? "Muestra · Fragmento " + (step + 1) + " de " + parts.length : "Lectura íntegra"}</p><div data-parts="${w.cents ? parts.length : 1}" class="prose ${d.articleHtml ? "articleBody" : ""}" style="font:${size}px/1.75 Georgia">${d.articleHtml || formatText(w.cents ? parts[step] : parts.join("\n\n"))}</div>${gallery(w)}<div class="row interactions">${w.cents && step ? '<button onclick="step--;render();scrollTo(0,0)">← Anterior</button>' : ""}${w.cents && step + 1 < parts.length ? '<button class="pill" onclick="step++;render();scrollTo(0,0)">Siguiente fragmento →</button>' : ""}${buy(w)}<button onclick="highlight('${w.id}')">Guardar cita</button></div>${notes(w.id)}${episodeNav(w)}${shelving(w)}${share(w)}${rating(w)}<div class="item">${author(w.author)}<p>${esc(w.author.bio)}</p></div>${thread(w, d)}${related.length ? "<h3>Para seguir leyendo</h3>" + related.map(storyCard).join("") : ""}</article></section>`;
 }
 window.addEventListener(
   "scroll",
@@ -989,8 +978,8 @@ function insights(root) {
   } = panelData;
   const sum = (k) => stats.reduce((n, x) => n + x._sum[k], 0);
   const amount = (n) => "S/ " + ((n || 0) / 100).toFixed(2);
-  return `<details class="dashboard" open><summary>Audiencia y ventas</summary><div class="stats"><div>Lecturas<b>${sum("reads")}</b></div><div>PDF solicitados<b>${sum("downloads")}</b></div><div>Ventas cobradas<b>${amount(sales?._sum.cents)}</b></div><div>Liquidado<b>${amount(sales?._sum.royalty)}</b></div></div>${stats.map((x) => `<div class="row item"><strong>${esc(items.find((w) => w.id === x.workId)?.title)}</strong>${x._sum.reads} lecturas · ${x._sum.downloads} PDF</div>`).join("")}</details>
- <details><summary>Actividad de los últimos 30 días</summary>${(panelData.month || []).map((row) => `<div class="row item"><strong>${row.day}</strong>${row._sum.reads} lecturas · ${row._sum.downloads} PDF</div>`).join("") || "Sin actividad."}</details>
+  return `<details class="dashboard" open><summary>Audiencia y ventas</summary><div class="stats"><div>Lecturas<b>${sum("reads")}</b></div><div>Descargas<b>${sum("downloads")}</b></div><div>Ventas cobradas<b>${amount(sales?._sum.cents)}</b></div><div>Liquidado<b>${amount(sales?._sum.royalty)}</b></div></div>${stats.map((x) => `<div class="row item"><strong>${esc(items.find((w) => w.id === x.workId)?.title || works.find((w) => w.id === x.workId)?.title || "Obra retirada")}</strong>${x._sum.reads} lecturas · ${x._sum.downloads} descargas</div>`).join("")}</details>
+ <details><summary>Actividad de los últimos 30 días</summary>${(panelData.month || []).map((row) => `<div class="row item"><strong>${row.day}</strong>${row._sum.reads} lecturas · ${row._sum.downloads} descargas</div>`).join("") || "Sin actividad."}</details>
  <details><summary>Liquidaciones pendientes · ${pending.length}</summary><p>Registra el monto efectivamente pagado al autor según su acuerdo. El registro no transfiere dinero.</p>${pending.map((o) => `<div class="row item"><strong>${esc(o.work.title)} · ${esc(o.work.author.name)}<br>${o.id}</strong>${money(o)} ${root ? `<button class="pill" onclick="settle('${o.id}')">Registrar liquidación</button>` : ""}</div>`).join("")}</details>
  ${
    root
@@ -1055,7 +1044,7 @@ async function panel() {
   panelData = await api("panel");
   const root = user.role === "SUPERADMIN",
     { works: items, orders } = panelData;
-  return `<div class="row between"><span class="label">${root ? "Superadmin" : "Escritor"}</span><a class="pill" href="#mesa">Mesa editorial</a><a class="pill" href="#convocatorias">Convocatorias</a><a class="pill" href="#biblioteca">Mi biblioteca y avisos</a><button onclick="logout()">Cerrar sesión</button></div><h1>${esc(user.name)}</h1><div class="row"><a href="#columna" class="btn">+ Escribir columna</a><a href="#editar" class="pill">+ Libro</a><button class="btn" onclick="newEdition()">+ Original privado</button><button onclick="profile()">Mi perfil</button><button onclick="passwordForm()">Cambiar contraseña</button>${root ? '<button class="pill" onclick="newUser()">Crear escritor</button>' : ""}</div><div class="stats"><div>Publicaciones<b>${items.length}</b></div><div>En revisión<b>${items.filter((w) => w.state === "REVIEW").length}</b></div><div>Pedidos recientes<b>${orders.length}</b></div></div>${root ? staffPanel() : ""}${insights(root)}${sagaPanel()}<h2>Obras</h2>${items.map((w, j) => `<div class="row item"><img src="${w.cover}"><strong>${esc(w.title || "Sin título")} · ${esc(w.author.name)}</strong>${{ REVIEW: "En revisión", DRAFT: "Borrador", PUBLISHED: "Publicado", HIDDEN: "Oculto" }[w.state]}${w.seriesId ? " · T" + w.season + " / " + w.episode : ""}${w.state === "REVIEW" && w.authorId === user.id ? `<button onclick="editorialNotes('${w.id}').catch(notify)">Notas privadas</button>` : ""}${w.scheduled ? " · " + localDate(w.scheduled) : ""}${w.state === "DRAFT" && w.kind === "Libro" && w.authorId === user.id ? `<button class="pill" onclick="newEdition('${w.id}')">Copiar a mesa</button>` : ""}${w.state === "DRAFT" && w.authorId === user.id ? '<a href="#editar/' + w.id + '">Editar</a>' : ""}${w.state === "PUBLISHED" ? `<button class="pill" onclick="promote('${w.id}')">Crear para redes</button>` : ""}${root ? '<button class="pill" onclick="review(' + j + ')">Revisar</button>' : ""}</div>`).join("")}<h3>Últimos pedidos (hasta 100)</h3>${orders.map((o) => `<div class="row item"><strong>${esc(o.work.title)} · ${money(o)}<br><small>${o.id}</small></strong>${o.status}${root ? (o.status === "Iniciado" ? ["Pagado", "Cancelado"] : o.status === "Pagado" ? ["Entregado"] : []).map((v) => `<button class="pill" onclick="order('${o.id}','${v}')">${v}</button>`).join("") : ""}</div>`).join("")}`;
+  return `<div class="row between"><span class="label">${root ? "Superadmin" : "Escritor"}</span><a class="pill" href="#mesa">Mesa editorial</a><a class="pill" href="#difusion">Lectores y difusión</a><a class="pill" href="#convocatorias">Convocatorias</a><a class="pill" href="#biblioteca">Mi biblioteca y avisos</a><button onclick="logout()">Cerrar sesión</button></div><h1>${esc(user.name)}</h1><div class="row"><a href="#columna" class="btn">+ Escribir columna</a><a href="#editar" class="pill">+ Libro</a><button class="btn" onclick="newEdition()">+ Original privado</button><button onclick="profile()">Mi perfil</button><button onclick="passwordForm()">Cambiar contraseña</button>${root ? '<button class="pill" onclick="newUser()">Crear escritor</button>' : ""}</div><div class="stats"><div>Publicaciones<b>${items.length}</b></div><div>En revisión<b>${items.filter((w) => w.state === "REVIEW").length}</b></div><div>Pedidos recientes<b>${orders.length}</b></div></div>${root ? staffPanel() : ""}${insights(root)}${sagaPanel()}<h2>Obras</h2>${items.map((w, j) => `<div class="row item"><img src="${w.cover}"><strong>${esc(w.title || "Sin título")} · ${esc(w.author.name)}</strong>${{ REVIEW: "En revisión", DRAFT: "Borrador", PUBLISHED: "Publicado", HIDDEN: "Oculto" }[w.state]}${w.seriesId ? " · T" + w.season + " / " + w.episode : ""}${w.state === "REVIEW" && w.authorId === user.id ? `<button onclick="editorialNotes('${w.id}').catch(notify)">Notas privadas</button>` : ""}${w.scheduled ? " · " + localDate(w.scheduled) : ""}${w.state === "DRAFT" && w.kind === "Libro" && w.authorId === user.id ? `<button class="pill" onclick="newEdition('${w.id}')">Copiar a mesa</button>` : ""}${w.state === "DRAFT" && w.authorId === user.id ? '<a href="#editar/' + w.id + '">Editar</a>' : ""}${w.state === "PUBLISHED" ? `<button class="pill" onclick="promote('${w.id}')">Crear para redes</button>` : ""}${root ? '<button class="pill" onclick="review(' + j + ')">Revisar</button>' : ""}</div>`).join("")}<h3>Últimos pedidos (hasta 100)</h3>${orders.map((o) => `<div class="row item"><strong>${esc(o.work.title)} · ${money(o)}<br><small>${o.id}</small></strong>${o.preorder ? "Preventa · " : ""}${o.status}${root ? (o.status === "Iniciado" ? ["Pagado", "Cancelado"] : o.status === "Pagado" ? ["Entregado"] : []).map((v) => `<button class="pill" onclick="order('${o.id}','${v}')">${v}</button>`).join("") : ""}</div>`).join("")}`;
 }
 function review(j) {
   const w = panelData.works[j];
@@ -1086,6 +1075,8 @@ function profile() {
         "",
       ) +
       input("city", "Ciudad", user.city).replace(" required", "") +
+      input("country", "País", user.country).replace(" required", "") +
+      `<label>Hasta seis enlaces · uno por línea<textarea name="links" rows="4" placeholder="Mi blog | https://ejemplo.org">${esc((user.links || []).map((x) => x.label + " | " + x.href).join("\n"))}</textarea></label>` +
       '<label>Banner horizontal<input name="banner" type="file" accept="image/png,image/jpeg,image/webp"></label>' +
       imageField +
       '<button class="btn">Guardar</button></form>',
@@ -1252,14 +1243,22 @@ async function render() {
   switch (r) {
     case "catalogo":
     case "buscar":
-      inner =
-        '<h1>Catálogo</h1><div class="row"><input id="q" placeholder="Buscar título o autor" oninput="filter()"><select id="genre" onchange="filter()"><option value="">Todos los géneros</option>' +
-        [...new Set(works.map((w) => w.genre))]
-          .map((x) => "<option>" + esc(x) + "</option>")
-          .join("") +
-        '</select></div><div id="results">' +
-        cards(works) +
-        "</div>";
+      inner = explore();
+      break;
+    case "enlaces":
+      inner = linkPage(id);
+      break;
+    case "difusion":
+      if (!user) {
+        access();
+        inner = "Acceso reservado";
+      } else if (user.role === "READER") inner = "Panel reservado a escritores";
+      else
+        try {
+          inner = await audienceView(id);
+        } catch (err) {
+          inner = esc(err.message);
+        }
       break;
     case "revista":
       full = magazine();
@@ -1386,6 +1385,8 @@ async function render() {
     );
   }
   activateEditor();
+  monitorWork(w, r);
+  tickLaunch();
   setup();
   landscape();
   if (r === "herramientas")
@@ -1520,7 +1521,7 @@ function writerPage(id) {
   if (!a) return "Autor no disponible";
   const books = list.filter((w) => w.kind === "Libro"),
     posts = list.filter((w) => w.kind !== "Libro");
-  return `<div class="writer"><img class="banner" src="${esc(a.banner || "/revista0.jpg")}" alt="">${avatar(a)}<div class="row between"><h1>${esc(a.name)}</h1>${followButton(id)}</div><div class="label">${esc(a.city)}</div><p>${esc(a.bio)}</p>${a.website ? `<a href="${esc(a.website)}" rel="noopener nofollow" target="_blank">Sitio del autor ↗</a>` : ""}
+  return `<div class="writer"><img class="banner" src="${esc(a.banner || "/revista0.jpg")}" alt="">${avatar(a)}<div class="row between"><h1>${esc(a.name)}</h1>${followButton(id)}</div><div class="label">${esc([a.city, a.country].filter(Boolean).join(" · "))}</div><p>${esc(a.bio)}</p>${personalLinks(a)}${a.website ? `<a href="${esc(a.website)}" rel="noopener nofollow" target="_blank">Sitio del autor ↗</a>` : ""}
  <div class="tabs">${[
    ["all", "Todo", list],
    ["books", "Libros", books],
@@ -1540,13 +1541,21 @@ function filterWriter(btn, k) {
   $("#books").hidden = k === "posts";
   $("#posts").hidden = k === "books";
 }
-function promote(id) {
+function promote(id, campaign) {
   const w = works.find((x) => x.id === id);
   const selection = window.getSelection().toString().trim();
   if (w)
     import("/social.js")
       .then((m) =>
-        m.openStudio(w, selection, location.origin + url(w), money(w), popup),
+        m.openStudio(
+          w,
+          selection,
+          location.origin +
+            url(w) +
+            (campaign ? "?camp=" + encodeURIComponent(campaign) : ""),
+          money(w),
+          popup,
+        ),
       )
       .catch(() =>
         popup("No se pudo abrir el diseñador. Vuelve a intentarlo."),

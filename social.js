@@ -1,3 +1,4 @@
+import { poster, pressPack } from "./launch.js";
 import QRCode from "qrcode";
 import { zipSync } from "fflate";
 
@@ -29,6 +30,9 @@ function fit(ctx, text, y, height, max) {
   );
 }
 function draw(canvas, w, img, qr, price, quote, format, theme, slide) {
+  canvas.width = 1080;
+  if (!slide && !["post", "story"].includes(format))
+    return poster(canvas, w, img, qr, price, quote, format, theme);
   const h = (canvas.height = format === "story" ? 1920 : 1080);
   const ctx = canvas.getContext("2d");
   const [bg, ink, accent] =
@@ -117,16 +121,16 @@ function download(blob, name) {
 export async function openStudio(w, selection, url, price, popup) {
   popup(`<div class="socialStudio"><div class="label">Estudio de difusión</div>
  <canvas width="1080" aria-label="Vista previa"></canvas>
- <div class="row"><select aria-label="Formato de imagen"><option value="post">Cuadrado · 1080 × 1080</option><option value="story">Historia · 1080 × 1920</option></select>
+ <div class="row"><select aria-label="Formato de imagen"><option value="post">Cuadrado · 1080 × 1080</option><option value="story">Historia · 1080 × 1920</option><option value="poster">Afiche · 1080 × 1350</option><option value="facebook">Portada de Facebook</option><option value="quote">Tarjeta de cita</option><option value="model">Libro 3D</option><option value="desk">Libro en escritorio</option><option value="library">Libro en biblioteca</option></select>
  <select aria-label="Paleta"><option value="paper">Papel</option><option value="night">Noche</option></select></div>
  <label>Título o fragmento · hasta 180 caracteres<textarea rows="3" maxlength="180"></textarea></label>
  <small>Selecciona un fragmento al leer para traerlo aquí. El QR abre la obra.</small>
- <output>Preparando imagen…</output><div class="row"><button disabled class="btn">Descargar PNG</button><button disabled class="pill">Carrusel ZIP · 3 piezas</button></div></div>`);
+ <output>Preparando imagen…</output><div class="row"><button disabled class="btn">Descargar PNG</button><button disabled class="pill">Carrusel ZIP · 3 piezas</button><button disabled class="pill">Kit de prensa ZIP</button><button disabled class="pill">Biografía TXT</button></div></div>`);
   const root = document.querySelector(".socialStudio"),
     canvas = root.querySelector("canvas"),
     area = root.querySelector("textarea"),
     [format, theme] = root.querySelectorAll("select"),
-    [save, zip] = root.querySelectorAll("button"),
+    [save, zip, kit, bio] = root.querySelectorAll("button"),
     status = root.querySelector("output");
   area.value = selection ? "“" + selection.slice(0, 178) + "”" : w.title;
   const qr = await QRCode.toCanvas(url, { width: 340, margin: 4 });
@@ -155,7 +159,38 @@ export async function openStudio(w, selection, url, price, popup) {
     );
   root.oninput = () => render();
   render();
-  save.disabled = zip.disabled = false;
+  save.disabled = zip.disabled = kit.disabled = bio.disabled = false;
+  bio.onclick = () =>
+    download(
+      new Blob(
+        [
+          w.author.name +
+            "\n\n" +
+            w.author.bio +
+            "\n" +
+            (w.author.website || ""),
+        ],
+        { type: "text/plain;charset=utf-8" },
+      ),
+      "biografia.txt",
+    );
+  kit.onclick = async () => {
+    kit.disabled = true;
+    status.textContent = "Preparando material de prensa…";
+    try {
+      const files = await pressPack(w, img, qr, price, url, theme.value, png);
+      download(
+        new Blob([zipSync(files, { level: 0 })], { type: "application/zip" }),
+        "prensa-" + w.id + ".zip",
+      );
+      status.textContent = img ? "Kit preparado." : "Kit sin portada externa.";
+    } catch {
+      status.textContent = "No se pudo exportar el kit.";
+    } finally {
+      kit.disabled = false;
+    }
+  };
+
   save.onclick = async () => {
     try {
       download(await png(canvas), w.id + "-" + format.value + ".png");

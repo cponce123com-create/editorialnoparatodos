@@ -1,3 +1,4 @@
+import { reach, campaignFor, preorder } from "./reach.js";
 import { production } from "./production.js";
 import { pdf as editionPDF } from "./books.js";
 import { publishing, remember, releaseDue } from "./publishing.js";
@@ -118,6 +119,8 @@ const limit = (limit) =>
     message: { error: "Demasiadas solicitudes. Intenta más tarde." },
   });
 const safeUser = {
+  country: true,
+  links: true,
   website: true,
   city: true,
   banner: true,
@@ -176,6 +179,7 @@ app.use("/api", async (r, s, next) => {
   }
   next();
 });
+reach({ app, db, editorial, check, field, digest, limit });
 publishing({ app, db, editorial, limit, field, check, token, digest, signed });
 googleRoutes({
   app,
@@ -319,12 +323,30 @@ app.post("/api/illustrations", editorial, limit(45), upload, async (r, s) => {
 });
 const profileFiles = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 5000000, files: 2, fields: 6 },
+  limits: { fileSize: 5000000, files: 2, fields: 10 },
 }).fields([
   { name: "image", maxCount: 1 },
   { name: "banner", maxCount: 1 },
 ]);
 app.post("/api/profile", editorial, profileFiles, async (r, s) => {
+  const links = (r.body.links || "")
+    .split("\n")
+    .filter((x) => x.trim())
+    .map((x) => {
+      const [label, href] = x.split("|").map((v) => v.trim());
+      check(
+        label &&
+          label.length <= 45 &&
+          href &&
+          href.length < 500 &&
+          URL.canParse(href) &&
+          new URL(href).protocol === "https:",
+        400,
+        "Escribe un enlace por línea con el formato Nombre | https://...",
+      );
+      return { label, href };
+    });
+  check(links.length <= 6, 400, "Máximo seis enlaces");
   const site = r.body.website?.trim() || "";
   check(
     !site ||
@@ -342,6 +364,8 @@ app.post("/api/profile", editorial, profileFiles, async (r, s) => {
       photo: await image(r.files?.image?.[0]),
       banner: await image(r.files?.banner?.[0]),
       website: site,
+      links,
+      country: r.body.country?.trim() ? field(r.body.country, 80) : "",
       city: r.body.city ? field(r.body.city, 100) : "",
     },
   });
@@ -947,14 +971,20 @@ app.post("/api/buy/:id", limit(15), async (r, s) => {
     503,
     "WhatsApp pendiente de configuración",
   );
-  let o = await db.order.create({ data: { workId: w.id, cents: w.cents } });
+  const campaign = await campaignFor(db, w.id, r.body?.campaign);
+  const reserved = preorder(w);
+  let o = await db.order.create({
+    data: { workId: w.id, cents: w.cents, campaign, preorder: reserved },
+  });
   s.json({
     url:
       "https://wa.me/" +
       env.WHATSAPP_NUMBER +
       "?text=" +
       encodeURIComponent(
-        "Hola, quiero comprar «" +
+        (reserved
+          ? "Hola, quiero reservar en preventa «"
+          : "Hola, quiero comprar «") +
           w.title +
           "» de " +
           w.author.name +

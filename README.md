@@ -146,3 +146,11 @@ Desde **Mi panel → Mesa editorial** crea un original privado o copia un borrad
 En **Publica con nosotros → Convocatorias** la dirección puede abrir convocatorias, concursos y antologías. Cada cuenta envía una propuesta por convocatoria y confirma las bases. Solo la dirección ve los originales enviados. El cierre anuncia títulos y firmas. Un concurso o convocatoria individual genera un expediente privado para la cuenta seleccionada sin darle permisos generales de escritor. En una antología la dirección se encarga de la compilación, validación y gestión de permisos con los autores. La selección no publica automáticamente el libro.
 
 La migración 202612140007_production es aditiva. Se mantienen los comandos de Render. Para comprobar un EPUB descargado con EPUBCheck instalado usa `java -jar epubcheck.jar libro.epub`. El servidor de producción no requiere Java.
+
+## Lote C
+
+En Lectores y difusión (/#difusion), selecciona una obra publicada para crear campañas con enlaces y QR, definir temas, personajes y estado de ánimo o anunciar un lanzamiento. La preventa requiere un libro de pago ya publicado y deja visible la muestra. Al llegar la fecha, el mensaje de WhatsApp pasa a compra. El equipo confirma el pago y coordina la entrega manualmente. El estudio permite exportar piezas PNG y el kit de prensa. El perfil admite país y enlaces públicos opcionales.
+
+El panel permite comparar 7, 30 o 90 días. La actividad comienza a registrarse desde la instalación. Los identificadores seudónimos por navegador y autor aproximan lectores únicos. Tiempo visible y desplazamiento estiman lectura y finalización, incluida solo la muestra en títulos de pago. Compartir registra la acción en la web sin comprobar la entrega. La actividad de más de 90 días se depura al registrar actividad nueva. Los fragmentos destacados requieren coincidencias con texto público y al menos tres lectores.
+
+El catálogo busca dentro de obras gratuitas publicadas mediante PostgreSQL en español. Las sugerencias y los filtros usan los metadatos del catálogo. La migración 202612140008_reach se aplica con npm start. Se mantienen las variables de entorno existentes.
