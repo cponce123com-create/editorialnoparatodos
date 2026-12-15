@@ -259,3 +259,11 @@ El workflow release-due.yml se ejecuta cada 15 minutos y manualmente desde GitHu
 [AUDITORIA-ESTADO.md](AUDITORIA-ESTADO.md) detalla los 29 puntos, los archivos de cada cambio, las seis migraciones y la configuración de Render. Los respaldos diarios se omiten por decisión del propietario.
 
 Los diálogos devuelven el foco a quien los abrió. Si cambia la ruta o desaparece ese control, el foco vuelve al título principal. La navegación anuncia sus cambios y respeta el foco durante actualizaciones de la misma vista.
+
+## Despliegue de los lotes A–E
+
+El arranque habitual con `npm start` aplica la migración `202612140018_private_signatures`. Antes de desplegar conviene guardar el respaldo manual cifrado descrito en la guía de lanzamiento. La migración asigna un identificador aleatorio por cuenta y seudónimo y actualiza obras, versiones, vistas previas, seguidores y métricas. Los enlaces antiguos de perfiles seudónimos caducan. Comparte el nuevo enlace desde la firma de cada publicación. Los enlaces de las obras siguen vigentes. No reviertas solo el código a la versión que genera firmas deterministas.
+
+En **Preparar lanzamiento** verifica el estado de los servicios. La prueba de Cloudinary usa una imagen PNG sintética de 8 × 8 y solicita su eliminación. Si hay un error de red durante la limpieza, revisa los recursos con prefijo `editorial/diagnostico-`. La prueba de correo se dirige al superadministrador. Para validar recuperación usa una cuenta de prueba con contraseña y revisa la entrega en el buzón. Verifica Google con un lector de prueba, sin vincular la cuenta de administración. Para el cron, compara el token de Render con el secreto de GitHub sin mostrarlo en registros y confirma que el paso de publicación no aparezca omitido. El contador de publicaciones vencidas ayuda a detectar retrasos.
+
+La operación no requiere nuevas variables, paquetes ni respaldos automáticos. Consulta [el informe de revisión](PLAN-EDITORIAL-BLOG.md).

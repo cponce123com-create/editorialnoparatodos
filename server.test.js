@@ -109,7 +109,11 @@ test("editorial con PostgreSQL desechable", async (t) => {
           text.match(/<script type="application\/ld\+json">(.+?)<\/script>/)[1],
         );
         assert.equal(schema["@type"], type);
-        assert(schema.url.endsWith(route));
+        assert(schema.url.endsWith(route === "/revista" ? "/blog" : route));
+        if (route.startsWith("/obra/")) {
+          assert(text.includes('property="og:image:alt"'));
+          assert(text.includes('name="twitter:image:alt"'));
+        }
         assert(!text.includes("Cargando la editorial"));
         assert(text.includes('name="twitter:card"'));
         assert(text.includes('name="twitter:description"'));
@@ -1500,6 +1504,10 @@ test("editorial con PostgreSQL desechable", async (t) => {
         assert.match(text, /<main[^>]*><article/);
       }
       assert((await guest.get("/privacidad")).text.includes("29733"));
+      assert((await guest.get("/privacidad")).text.includes("correo privado"));
+      const sitemap = (await guest.get("/sitemap.xml")).text;
+      assert(sitemap.includes("/blog</loc>"));
+      assert(!sitemap.includes("/revista</loc>"));
       assert(
         (await guest.get("/terminos")).text.includes("Libro de Reclamaciones"),
       );
@@ -1588,7 +1596,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
         assert(
           second.includes(
             'rel="canonical" href="http://localhost:3000' +
-              route +
+              (route === "/revista" ? "/blog" : route) +
               '?pagina=2"',
           ),
         );
@@ -1964,6 +1972,57 @@ test("editorial con PostgreSQL desechable", async (t) => {
   };
   await post(root, "users", blogCreds).expect(200);
   await post(blogWriter, "login", blogCreds).expect(200);
+  await t.test(
+    "Dos pestañas que editan una firma conservan una sola versión y permiten recuperar el original",
+    async () => {
+      const original = {
+        ...baseWork,
+        kind: "Panfleto",
+        signature: "pen",
+        penName: "Firma compartida de prueba",
+        action: "draft",
+      };
+      const { body: d } = await post(blogWriter, "works", original).expect(200);
+      const { body: link } = await post(
+        blogWriter,
+        "preview/" + d.id,
+        {},
+      ).expect(200);
+      const { body: preview } = await post(guest, "preview-open", link).expect(
+        200,
+      );
+      assert(!("signatureId" in preview));
+      assert(!("seriesId" in preview));
+      const replies = await Promise.all(
+        ["Una pestaña", "Otra pestaña"].map((content) =>
+          post(blogWriter, "works", {
+            ...original,
+            id: d.id,
+            updated: d.updated,
+            content,
+            action: "auto",
+          }),
+        ),
+      );
+      assert.deepEqual(replies.map((r) => r.status).sort(), [200, 409]);
+      const current = await db.work.findUniqueOrThrow({ where: { id: d.id } });
+      assert.equal(
+        current.content,
+        replies[0].status === 200 ? "Una pestaña" : "Otra pestaña",
+      );
+      const {
+        body: { versions },
+      } = await blogWriter.get("/api/history/" + d.id).expect(200);
+      assert.equal(versions.length, 1);
+      await post(blogWriter, "restore/" + d.id, {
+        version: versions[0].id,
+        updated: current.updated,
+      }).expect(200);
+      const restored = await db.work.findUniqueOrThrow({ where: { id: d.id } });
+      assert.equal(restored.content, original.content);
+      assert.equal(restored.signatureId, current.signatureId);
+    },
+  );
   await t.test(
     "Publicación directa conserva permisos, revisión de libros y control de versiones",
     async () => {

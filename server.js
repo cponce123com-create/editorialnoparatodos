@@ -1069,7 +1069,6 @@ app.get("/sitemap.xml", async (r, s) => {
   const fixed = [
     "/",
     "/catalogo",
-    "/revista",
     "/blog",
     ...Object.keys(publicPages),
     "/privacidad",
@@ -1379,7 +1378,7 @@ app.get(
       "Página no válida",
     );
     const canonicalPath =
-      r.path + (paginated && page > 1 ? "?pagina=" + page : "");
+      (r.path === "/revista" ? "/blog" : r.path) + (paginated && page > 1 ? "?pagina=" + page : "");
     let w = r.params.id ? await published(r.params.id) : null;
     const meta = w
       ? {
@@ -1599,11 +1598,13 @@ app.get(
               },
             }),
     }).replaceAll("<", "\\u003c");
+    if (w) meta["image:alt"] = w.coverAlt || "Portada de " + w.title;
     meta.locale = "es_PE";
     meta.site_name = "Editorial No Para Todos";
     const shortDescription = descriptionText(description);
     meta.description = shortDescription;
     const head =
+      (w ? `<meta name="twitter:image:alt" content="${escape(meta["image:alt"])}">` : "") +
       `<link rel="alternate" type="application/rss+xml" title="Novedades" href="${escape(base)}/feed.xml"><meta name="twitter:description" content="${escape(shortDescription)}"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${escape(meta.image)}"><meta name="twitter:title" content="${escape(pageTitle)}">` +
       (schema
         ? '<script type="application/ld+json">' + schema + "</script>"
