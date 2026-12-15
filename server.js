@@ -1655,23 +1655,25 @@ app.get(
     if (fixed) {
       let body = fixed.body;
       if (r.path === "/autores") {
-        const rows = await db.work.findMany({
-          where: publicWork,
-          select: {
-            authorId: true,
-            penName: true,
-            signatureId: true,
-            author: { select: { name: true } },
-            edition: { select: { authorName: true } },
-          },
-          orderBy: { created: "desc" },
-        });
-        const names = new Map(
-          rows.map((x) => [
-            x.signatureId || x.authorId,
-            x.penName || x.edition?.authorName || x.author.name,
-          ]),
-        );
+        // El Map anterior ordenaba por la última obra y conservaba el nombre de la primera.
+        const names = [];
+        const batch = 500;
+        for (;;) {
+          const rows = await db.$queryRaw`
+            SELECT DISTINCT ON (voice, latest) voice, name, latest FROM (
+              SELECT COALESCE(NULLIF(w."signatureId", ''), w."authorId") AS voice,
+                     COALESCE(NULLIF(w."penName", ''), NULLIF(e."authorName", ''), u.name) AS name,
+                     max(w.created) OVER (PARTITION BY COALESCE(NULLIF(w."signatureId", ''), w."authorId")) AS latest,
+                     w.created, w.id
+              FROM "Work" w JOIN "User" u ON u.id = w."authorId"
+              LEFT JOIN "Edition" e ON e."workId" = w.id
+              WHERE w.state = 'PUBLISHED'
+            ) voices
+            ORDER BY latest DESC, voice, created, id
+            LIMIT ${batch} OFFSET ${names.length}`;
+          for (const row of rows) names.push([row.voice, row.name]);
+          if (rows.length < batch) break;
+        }
         body +=
           "<ul>" +
           [...names]

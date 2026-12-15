@@ -1880,7 +1880,12 @@ test("editorial con PostgreSQL desechable", async (t) => {
           ),
         );
       }
-      assert((await guest.get("/autores")).text.includes("/autor/"));
+      const directory = (await guest.get("/autores").expect(200)).text;
+      const voices = [
+        ...directory.matchAll(/<li><a href="\/autor\/([^"]+)"/g),
+      ].map((m) => m[1]);
+      assert(voices.length > 0);
+      assert.equal(new Set(voices).size, voices.length);
       assert((await guest.get("/herramientas")).text.includes("Escribiendo"));
     },
   );
