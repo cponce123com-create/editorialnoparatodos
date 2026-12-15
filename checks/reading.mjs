@@ -79,7 +79,23 @@ try {
     await page.locator("#offlineList section a").first().getAttribute("href"),
     /demo6$/,
   );
-  process.kill(Number(process.env.BROWSER_SERVER_PID), "SIGTERM");
+  const pid = Number(process.env.BROWSER_SERVER_PID);
+  process.kill(pid, "SIGTERM");
+  // El service worker puede seguir recibiendo HTML mientras termina el cierre.
+  const deadline = Date.now() + 15000;
+  for (;;) {
+    try {
+      process.kill(pid, 0);
+    } catch (err) {
+      if (err.code === "ESRCH") break;
+      throw err;
+    }
+    assert(
+      Date.now() < deadline,
+      "El servidor de pruebas no terminó tras SIGTERM",
+    );
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
   await context.setOffline(true);
   await open("/obra/demo6");
   console.log(
