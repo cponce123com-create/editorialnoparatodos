@@ -1900,6 +1900,28 @@ test("editorial con PostgreSQL desechable", async (t) => {
       }
     },
   );
+  await t.test("Panel separa obras, audiencia y ventas por área", async () => {
+    await root.get("/api/panel?area=otra").expect(400);
+    for (const [area, id, excluded] of [
+      ["blog", "demo6", "demo0"],
+      ["editorial", "demo0", "demo6"],
+    ]) {
+      const { body } = await root.get("/api/panel?area=" + area).expect(200);
+      assert(body.works.some((w) => w.id === id));
+      assert(
+        body.works.every(
+          (w) => (w.kind === "Libro") === (area === "editorial"),
+        ),
+      );
+      assert(!body.stats.some((row) => row.workId === excluded));
+      assert(!body.comments.some((row) => row.workId === excluded));
+      if (area === "blog") {
+        assert.deepEqual(body.orders, []);
+        assert.deepEqual(body.pending, []);
+        assert.equal(body.sales, null);
+      }
+    }
+  });
   const blogWriter = request.agent(app);
   const blogCreds = {
     email: "blog-regresion@example.test",

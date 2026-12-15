@@ -874,6 +874,12 @@ dialog h2 {
   background: var(--r);
   color: white;
 }
+.formatbar button[aria-pressed="true"],
+.floating button[aria-pressed="true"] {
+  background: var(--r);
+  color: white;
+  box-shadow: inset 0 -3px currentColor;
+}
 .formatbar button:hover,
 .floating button:hover {
   background: #ddd2bf;

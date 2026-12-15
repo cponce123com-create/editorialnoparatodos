@@ -370,6 +370,8 @@ export function mount(f, { api, esc, popup, formatText, works }) {
     B: (c) => c.toggleBold(),
     I: (c) => c.toggleItalic(),
     U: (c) => c.toggleUnderline(),
+    Tachado: (c) => c.toggleStrike(),
+    "Quitar formato": (c) => c.unsetAllMarks(),
     H2: (c) => c.toggleHeading({ level: 2 }),
     H3: (c) => c.toggleHeading({ level: 3 }),
     "❝": (c) => c.toggleBlockquote(),
@@ -384,19 +386,44 @@ export function mount(f, { api, esc, popup, formatText, works }) {
     if (name === "+ Imagen") return photo();
     const chain = editor.chain().focus();
     if (name === "Enlace") {
-      const selection = { from: editor.state.selection.from, to: editor.state.selection.to };
+      const selection = {
+        from: editor.state.selection.from,
+        to: editor.state.selection.to,
+      };
       const value = prompt(
         "URL del enlace. Deja el campo vacío para quitarlo.",
         editor.getAttributes("link").href || "https://",
       );
       if (value === null) return;
-      if (!value) return chain.setTextSelection(selection).extendMarkRange("link").unsetLink().run();
+      if (!value)
+        return chain
+          .setTextSelection(selection)
+          .extendMarkRange("link")
+          .unsetLink()
+          .run();
       if (!/^https?:\/\//i.test(value) || !URL.canParse(value))
         return popup("Introduce una URL válida con https:// o http://");
-      return chain.setTextSelection(selection).extendMarkRange("link").setLink({ href: value }).run();
+      return chain
+        .setTextSelection(selection)
+        .extendMarkRange("link")
+        .setLink({ href: value })
+        .run();
     }
     actions[name](chain).run();
   }
+  const formats = {
+    B: ["bold"],
+    I: ["italic"],
+    U: ["underline"],
+    Tachado: ["strike"],
+    H2: ["heading", { level: 2 }],
+    H3: ["heading", { level: 3 }],
+    "❝": ["blockquote"],
+    "• Lista": ["bulletList"],
+    "1. Lista": ["orderedList"],
+    Enlace: ["link"],
+  };
+  const toggles = [];
   for (const container of [bar, bubble]) {
     const names =
       container === bar
@@ -416,11 +443,22 @@ export function mount(f, { api, esc, popup, formatText, works }) {
           "↶": "Deshacer",
           "↷": "Rehacer",
         }[name] || name;
+      btn.setAttribute("aria-label", btn.title);
+      if (formats[name]) toggles.push([btn, formats[name]]);
       bindUIEvent(btn, "mousedown", (e) => e.preventDefault());
       bindUIEvent(btn, "click", () => command(name));
       container.append(btn);
     }
   }
+  function updateFormats() {
+    for (const [btn, format] of toggles) {
+      const active = String(editor.isActive(...format));
+      if (btn.getAttribute("aria-pressed") !== active)
+        btn.setAttribute("aria-pressed", active);
+    }
+  }
+  editor.on("transaction", updateFormats);
+  updateFormats();
   extras(editor, f, { api, popup, esc });
   function signature() {
     const panfleto = fields.kind.value === "Panfleto";
