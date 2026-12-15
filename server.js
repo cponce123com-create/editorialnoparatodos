@@ -1,3 +1,9 @@
+import {
+  cachedPage,
+  sendPage,
+  publicationChanges,
+  afterWrite,
+} from "./public-cache.js";
 import { mediumRoutes } from "./medium-routes.js";
 import { catalogRoute } from "./catalog.js";
 import { runtime } from "./runtime.js";
@@ -50,7 +56,7 @@ import multer from "multer";
 import sharp from "sharp";
 import { v2 as cloud } from "cloudinary";
 import PDF from "pdfkit";
-export const db = new PrismaClient(),
+export const db = new PrismaClient().$extends(publicationChanges),
   app = express();
 const env = process.env,
   prod = env.NODE_ENV === "production",
@@ -212,7 +218,7 @@ function admin(r, s, next) {
   next();
 }
 const cookie = { httpOnly: true, secure: prod, sameSite: "lax", path: "/" };
-app.use("/api", runtime.observe, async (r, s, next) => {
+app.use("/api", afterWrite, runtime.observe, async (r, s, next) => {
   s.set({
     "Cache-Control": "private, no-store",
     "X-Robots-Tag": "noindex, nofollow",
@@ -1190,6 +1196,19 @@ app.post("/api/reset/:id", admin, limit(12), async (r, s) => {
   s.json({ temporary });
 });
 const fixedModified = statSync("template.html").mtime.toISOString();
+app.get(
+  [
+    "/",
+    "/catalogo",
+    "/blog",
+    "/autores",
+    "/obra/:id",
+    "/autor/:author",
+    "/sitemap.xml",
+    "/feed.xml",
+  ],
+  cachedPage,
+);
 app.get("/sitemap.xml", async (r, s) => {
   const list = await db.work.findMany({
     where: publicWork,
@@ -1206,7 +1225,8 @@ app.get("/sitemap.xml", async (r, s) => {
     "/terminos",
     "/cookies",
   ];
-  s.type("application/xml").send(
+  sendPage(
+    s.type("application/xml"),
     sitemapXML(
       sitemapEntries(
         list.map((w) => ({ ...w, authorId: w.signatureId || w.authorId })),
@@ -1487,7 +1507,8 @@ app.get("/feed.xml", async (_, s) => {
       genre: true,
     },
   });
-  s.type("application/rss+xml").send(
+  sendPage(
+    s.type("application/rss+xml"),
     `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>No Para Todos</title><language>es-PE</language><link>${escape(base)}/</link><description>Novedades de la editorial independiente peruana</description>${works
       .map((w) => {
         const link = escape(base + "/obra/" + w.id);
@@ -1765,7 +1786,8 @@ app.get(
       '"><meta name="description" content="' +
       escape(shortDescription) +
       '">';
-    s.send(
+    sendPage(
+      s,
       template
         .replace(
           "<title>No Para Todos — Editorial independiente</title>",

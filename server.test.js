@@ -64,6 +64,47 @@ test("editorial con PostgreSQL desechable", async (t) => {
       }
     },
   );
+  await t.test(
+    "La caché pública conserva ETag y descarta entradas tras editar",
+    async () => {
+      const w = await db.work.findUnique({ where: { id: "demo0" } });
+      for (const path of [
+        "/",
+        "/blog",
+        "/catalogo",
+        "/autores",
+        "/autor/" + w.authorId,
+        "/obra/demo0",
+        "/feed.xml",
+        "/sitemap.xml",
+      ]) {
+        const first = await guest
+          .get(path)
+          .expect(200)
+          .expect("Cache-Control", "public, max-age=0, s-maxage=60");
+        await guest
+          .get(path)
+          .set("If-None-Match", first.headers.etag)
+          .expect(304);
+      }
+      try {
+        await db.work.update({
+          where: { id: w.id },
+          data: { title: "Texto cambiado en caché" },
+        });
+        assert(
+          (await guest.get("/obra/demo0")).text.includes(
+            "Texto cambiado en caché",
+          ),
+        );
+      } finally {
+        await db.work.update({
+          where: { id: w.id },
+          data: { title: w.title, updated: w.updated },
+        });
+      }
+    },
+  );
   await t.test("catálogo y vistas públicas sin credenciales", async () => {
     let { body } = await guest.get("/api/catalog").expect(200);
     assert.equal(body.works.length, 10);
