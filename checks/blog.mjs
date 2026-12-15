@@ -281,6 +281,14 @@ try {
   await page.locator(".mediumRow > details > summary").first().click();
   await page.locator(".mediumRow .articleBody strong").first().waitFor();
   await audit(page, "importar de Medium");
+  const picks = page.locator(".mediumPick input");
+  await picks.last().uncheck();
+  await page.getByLabel("Tema común").fill("Cultura");
+  await page.getByText("Aplicar a la selección", { exact: true }).click();
+  const genres = page.locator(".mediumRow [name=genre]");
+  assert.equal(await genres.first().inputValue(), "Cultura");
+  assert.notEqual(await genres.last().inputValue(), "Cultura");
+  await picks.last().check();
   const run = page.locator(".mediumRun .run");
   const pause = page.locator(".mediumRun .pause");
   let release;

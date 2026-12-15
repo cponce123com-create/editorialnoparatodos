@@ -897,3 +897,20 @@ test("La ficha y el perfil consultan su identificador directamente", async () =>
     }
   }
 });
+
+test("La guía inicial distingue libros, artículos y borradores propios", async () => {
+  const w = await view("/");
+  try {
+    assert.match(w.firstPublication([], true), /#importar-medium/);
+    assert.match(w.firstPublication([], false), /#editar/);
+    assert.equal(w.firstPublication([{ state: "PUBLISHED" }], true), "");
+    const guide = w.firstPublication(
+      [{ id: "a1", state: "DRAFT", title: "<texto>" }],
+      true,
+    );
+    assert.match(guide, /#editar\/a1/);
+    assert.match(guide, /&lt;texto&gt;/);
+  } finally {
+    w.close();
+  }
+});

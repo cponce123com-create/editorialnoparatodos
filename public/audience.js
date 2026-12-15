@@ -31,9 +31,17 @@ async function audienceView(id) {
   const mine = works.filter(
     (w) => user.role === "SUPERADMIN" || user.id === w.authorId,
   );
-  const w = mine.find((x) => x.id === id);
+  let w = mine.find((x) => x.id === id);
+  if (id && !w) {
+    const data = await api("catalog?obra=" + encodeURIComponent(id));
+    w = data.works.find((x) => x.id === id);
+    if (!w) throw Error("Obra no disponible");
+    mine.unshift(w);
+  }
   const d = await api(
-    "insights?days=" + dashboardDays + (w ? "&work=" + w.id : ""),
+    "insights?days=" +
+      dashboardDays +
+      (w ? "&work=" + encodeURIComponent(w.id) : ""),
   );
   const sum = (k) => totalKey(d.daily, k);
   const metrics = [

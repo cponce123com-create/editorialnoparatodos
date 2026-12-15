@@ -62,6 +62,7 @@ export function mountMedium(root, api) {
       const cache = new Map();
       results.innerHTML = `<div class="row between"><h2>${esc(platform)} · Elige tus artículos</h2><button class="pill" type="button">Seleccionar todos</button></div>
  ${errors.length ? `<details><summary>Archivos omitidos · ${errors.length}</summary><p>${errors.map(esc).join("<br>")}</p></details>` : ""}
+ <div class="row batchTopic"><label>Tema común<input maxlength="120" placeholder="Ej. Cultura"></label><button type="button" class="pill">Aplicar a la selección</button><output></output></div>
  <div class="mediumList"></div><div class="mediumRun"><p class="estimate"></p><progress aria-label="Artículos guardados" value="0" max="${posts.length}"></progress>
  <div class="row"><button class="btn run">Importar como borradores</button><button class="pill pause" hidden>Pausar</button></div><small>Solo se guardan borradores privados. Mantén la pestaña abierta. Si falta una foto, puedes reintentar o aceptar marcadores en su lugar.</small></div>`;
       const run = q(".run"),
@@ -168,6 +169,19 @@ export function mountMedium(root, api) {
         };
       });
       const selected = () => rows.filter((x) => x.pick.checked);
+      const apply = q(".batchTopic button");
+      apply.addEventListener("click", () => {
+        const genre = q(".batchTopic input").value.trim();
+        const output = q(".batchTopic output");
+        if (!genre) {
+          output.textContent = "Escribe un tema.";
+          return;
+        }
+        const list = selected().filter((x) => !x.pick.disabled);
+        for (const x of list)
+          x.fields.querySelector('[name="genre"]').value = genre;
+        output.textContent = "Artículos actualizados · " + list.length;
+      });
       function update() {
         const list = selected(),
           photos = list.flatMap((x) => x.p.images);
@@ -179,7 +193,7 @@ export function mountMedium(root, api) {
           " imágenes distintas · " +
           (distinct.size * 0.25).toFixed(2) +
           " MB estimados a 250 KB por imagen. El tamaño real varía.";
-        run.disabled = !list.length;
+        apply.disabled = run.disabled = !list.length;
         all.disabled = rows.every((x) => x.pick.disabled);
         all.textContent =
           list.length &&
@@ -216,7 +230,7 @@ export function mountMedium(root, api) {
         paused = false;
         pause.hidden = false;
         pause.disabled = false;
-        all.disabled = run.disabled = file.disabled = true;
+        apply.disabled = all.disabled = run.disabled = file.disabled = true;
         const editable = rows.filter((x) => !x.pick.disabled);
         editable.forEach((x) => (x.fields.disabled = x.pick.disabled = true));
         let savedCount = 0,

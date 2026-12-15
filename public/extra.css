@@ -3834,3 +3834,32 @@ footer :focus-visible {
 .leadStory img {
   aspect-ratio: auto 3 / 2;
 }
+
+.firstPublication li {
+  margin-bottom: 0.6em;
+}
+.batchTopic {
+  margin-block: 16px;
+  align-items: end;
+}
+.batchTopic label {
+  min-width: 0;
+}
+@media (max-width: 640px) {
+  .columnStudio :is(.formatbar, .floating, .blockTools) button {
+    min-height: 44px;
+    min-width: 40px;
+    touch-action: manipulation;
+  }
+  .columnStudio .formatbar {
+    scroll-padding-inline: 12px;
+    overscroll-behavior-inline: contain;
+  }
+  .columnStudio .paper {
+    scroll-margin-top: 80px;
+    padding-bottom: max(96px, env(safe-area-inset-bottom));
+  }
+  .columnStudio :is(input:not(.headline), select) {
+    font-size: max(16px, 1em);
+  }
+}
