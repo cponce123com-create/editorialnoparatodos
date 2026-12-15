@@ -1,4 +1,12 @@
 const uiActions = {
+  toggleRail: function () {
+    const paused = this.parentElement.classList.toggle("paused");
+    this.setAttribute(
+      "aria-label",
+      paused ? "Reanudar novedades" : "Pausar novedades",
+    );
+    this.textContent = paused ? "▶" : "Ⅱ";
+  },
   focusReading: function () {
     toggleConcentration(this);
   },

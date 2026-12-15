@@ -277,3 +277,11 @@ El catálogo consulta `POST /api/discover` con filtros y orden, en páginas de 1
 La opción «Autores por descubrir» envía, solo al seleccionarla, hasta 2.000 identificadores de autores seguidos y 2.000 de obras conocidas para excluirlos de los resultados. Las recomendaciones y el buscador de notas se calculan en el navegador con los datos disponibles. La búsqueda privada de la biblioteca no envía la consulta al servidor.
 
 En el lector, «Concentración» oculta la conversación y los elementos sociales. El índice aparece cuando hay subtítulos en el texto disponible. La tecla Escape cierra primero el índice abierto y después permite salir del modo de concentración.
+
+## Accesibilidad y regresión visual
+
+En Chrome, las pruebas de `checks/management.mjs`, `checks/launch.mjs` y `checks/blog.mjs` usan `checks/quality.mjs` para revisar las páginas públicas, la biblioteca, el panel y el editor a 390 y 1280 px. Comprueban desbordes y ejecutan axe con reglas WCAG A y AA hasta 2.2 y buenas prácticas. Los resultados incompletos se registran para revisión manual, especialmente el contraste sobre imágenes y degradados. Conviene recorrer también los flujos con lector de pantalla.
+
+Las 16 referencias de `checks/visual-reference.json` guardan dimensiones y el color medio de 96 zonas por componente. El control admite una diferencia media RGB de hasta 14, variaciones de ancho de hasta el mayor entre 8 px y 9 %, y de alto de hasta el mayor entre 10 px y 16 %. Puede pasar por alto cambios de detalle.
+
+Para renovar las referencias tras revisar un cambio de diseño, reproduce desde la raíz la etapa de Chrome de `.github/workflows/editorial.yml` con base aislada y datos de demostración. Usa `UPDATE_VISUALS=yes` solo en esa ejecución local, revisa el diff y repite sin la variable. En CI las referencias son de solo lectura.

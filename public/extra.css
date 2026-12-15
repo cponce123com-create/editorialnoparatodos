@@ -393,13 +393,13 @@ dialog {
   grid-template-columns: minmax(0, 2.35fr) minmax(260px, 1fr);
   gap: clamp(28px, 4vw, 64px);
 }
-.columns aside {
+.columns :is(aside, .accountSidebar) {
   border-left: 1px solid #ddd6c8;
   padding-left: clamp(18px, 2.4vw, 40px);
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.columns aside h3 {
+.columns :is(aside, .accountSidebar) h3 {
   margin: 25px 0 20px;
   font-size: 28px;
 }
@@ -699,7 +699,7 @@ summary {
   .columns {
     display: block;
   }
-  .columns aside {
+  .columns :is(aside, .accountSidebar) {
     border: 0;
     padding: 0;
   }
@@ -2970,7 +2970,8 @@ main h1[tabindex="-1"]:focus-visible {
   margin-block: 18px;
   background: #fffdf6;
 }
-.activityBox h3 {
+.activityBox h2 {
+  font-size: 24px;
   margin: 0;
 }
 .activityBox select {
@@ -3633,4 +3634,95 @@ main h1[tabindex="-1"]:focus-visible {
     grid-column: 1/-1;
     grid-row: 2;
   }
+}
+
+/* Navegación por teclado y preferencias del dispositivo */
+.newsStrip {
+  display: flex;
+  align-items: stretch;
+  background: #aa281e;
+  color: white;
+}
+.newsStrip .rail {
+  flex: 1;
+  min-width: 0;
+}
+.newsStrip .railToggle {
+  flex: 0 0 54px;
+  border-right: 1px solid #ffffff66;
+  color: white;
+}
+.newsStrip .railToggle:focus-visible {
+  outline: 3px solid white;
+  outline-offset: -6px;
+}
+.newsStrip.paused .rail span {
+  animation-play-state: paused;
+}
+.columnStudio :is(.headline, .subtitle, .tiptap):focus-visible {
+  outline: 3px solid #176356;
+  outline-offset: 4px;
+}
+.columnStudio .tiptap:focus-visible {
+  outline-offset: -3px;
+}
+:is(.night, .dark, .profilePick, .commandDesk, .readingBar) :focus-visible,
+.profilePick:focus-visible {
+  outline: 3px solid #ffda9a;
+  outline-offset: -3px;
+}
+:where(button, a, input, select, textarea, summary, [tabindex]) {
+  scroll-margin-block: 80px;
+}
+.essay .prose a,
+.cookieNotice a {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+:where(.actions, .rotate, .stars) button {
+  min-width: 32px;
+  min-height: 32px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .railToggle {
+    display: none;
+  }
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 3px solid Highlight !important;
+  }
+  button,
+  .pill,
+  .btn {
+    border: 1px solid ButtonText;
+  }
+  [aria-pressed="true"],
+  [aria-current="page"] {
+    outline: 2px solid Highlight;
+    text-decoration: underline;
+  }
+}
+.sepia small {
+  color: #51483a;
+}
+.night :is(a, button):not(.btn):not([aria-pressed="true"]):hover {
+  color: #ffcda6;
+}
+.night .readingBar :is(button, summary):hover {
+  color: #142d26;
+}
+footer :is(a, button):hover,
+footer .red {
+  color: #ffb698;
+}
+footer :focus-visible {
+  outline-color: #ffda9a;
 }
