@@ -1,3 +1,9 @@
+import {
+  cachedPage,
+  sendPage,
+  publicationChanges,
+  afterWrite,
+} from "./public-cache.js";
 import { mediumRoutes } from "./medium-routes.js";
 import { catalogRoute } from "./catalog.js";
 import { runtime } from "./runtime.js";
@@ -50,7 +56,7 @@ import multer from "multer";
 import sharp from "sharp";
 import { v2 as cloud } from "cloudinary";
 import PDF from "pdfkit";
-export const db = new PrismaClient(),
+export const db = new PrismaClient().$extends(publicationChanges),
   app = express();
 const env = process.env,
   prod = env.NODE_ENV === "production",
@@ -125,6 +131,16 @@ export async function init() {
   }
 }
 app.set("trust proxy", 1);
+app.use((req, _res, next) => {
+  if (env.DEBUG_IP === "true")
+    console.info(
+      JSON.stringify({
+        ip: req.ip,
+        forwardedFor: req.get("X-Forwarded-For") || null,
+      }),
+    );
+  next();
+});
 app.use(
   helmet({
     contentSecurityPolicy: {
@@ -202,7 +218,7 @@ function admin(r, s, next) {
   next();
 }
 const cookie = { httpOnly: true, secure: prod, sameSite: "lax", path: "/" };
-app.use("/api", runtime.observe, async (r, s, next) => {
+app.use("/api", afterWrite, runtime.observe, async (r, s, next) => {
   s.set({
     "Cache-Control": "private, no-store",
     "X-Robots-Tag": "noindex, nofollow",
@@ -240,7 +256,8 @@ app.use("/api", runtime.observe, async (r, s, next) => {
       r.user = {
         ...rest,
         requiresMfa:
-          (account.totpEnabled || account.role === "SUPERADMIN") &&
+          (account.totpEnabled ||
+            ["ADMIN", "SUPERADMIN"].includes(account.role)) &&
           !session.mfa,
         googleLinked: !!googleSub,
         googleOnly: password === "google-only",
@@ -320,20 +337,50 @@ app.post("/api/login", limit(10), async (r, s) => {
     r.body.password,
     u?.password.split(":")[0] || token(),
   );
-  check(
-    u && equalCredential(actual, u.password),
-    401,
-    "Credenciales incorrectas",
-  );
-  let id = token(),
+  const id = token(),
     maxAge = 86400000;
-  await db.session.create({
-    data: {
-      hash: digest(id),
-      userId: u.id,
-      expires: new Date(Date.now() + maxAge),
-    },
-  });
+  const valid =
+    u &&
+    (await db.$transaction(async (tx) => {
+      // Serializa los intentos de la misma cuenta, incluso desde IP distintas.
+      const [account] =
+        await tx.$queryRaw`SELECT password FROM "User" WHERE id=${u.id} FOR UPDATE`;
+      if (!account || !equalCredential(account.password, u.password))
+        return false;
+      const where = { userId: u.id };
+      const prior = await tx.loginThrottle.findUnique({ where });
+      if (prior?.blockedUntil > Date.now()) return false;
+      if (!equalCredential(actual, u.password)) {
+        const failures = (prior?.failures || 0) + 1;
+        const blockedUntil =
+          failures < 5
+            ? null
+            : new Date(
+                Date.now() +
+                  Math.min(900000, 30000 * 2 ** Math.min(failures - 5, 5)),
+              );
+        await tx.loginThrottle.upsert({
+          where,
+          create: { ...where, failures, blockedUntil },
+          update: { failures, blockedUntil },
+        });
+        return false;
+      }
+      if (prior?.failures)
+        await tx.loginThrottle.update({
+          where,
+          data: { failures: 0, blockedUntil: null },
+        });
+      await tx.session.create({
+        data: {
+          hash: digest(id),
+          userId: u.id,
+          expires: new Date(Date.now() + maxAge),
+        },
+      });
+      return true;
+    }));
+  check(valid, 401, "Credenciales incorrectas");
   s.cookie("sid", id, { ...cookie, maxAge }).json({ ok: true });
 });
 app.post("/api/logout", async (r, s) => {
@@ -1035,9 +1082,10 @@ for (const [name, path] of Object.entries({
     res.type("application/javascript").sendFile(path, { root: "node_modules" }),
   );
 }
-async function metric(workId, key) {
-  const day = new Date(Date.now() - 18000000).toISOString().slice(0, 10);
-  await db.metric.upsert({
+const metricDay = () =>
+  new Date(Date.now() - 18000000).toISOString().slice(0, 10);
+async function metric(workId, key, tx = db, day = metricDay()) {
+  await tx.metric.upsert({
     where: { workId_day: { workId, day } },
     create: { workId, day, [key]: 1 },
     update: { [key]: { increment: 1 } },
@@ -1045,7 +1093,17 @@ async function metric(workId, key) {
 }
 app.post("/api/visit/:id", limit(60), async (r, s) => {
   await published(r.params.id);
-  await metric(r.params.id, "reads");
+  check(r.cookies.visitor);
+  const workId = r.params.id,
+    day = metricDay();
+  const visitor = digest(day + ":" + workId + ":" + r.cookies.visitor);
+  await db.$transaction(async (tx) => {
+    const inserted = await tx.dailyRead.createMany({
+      data: [{ workId, day, visitor }],
+      skipDuplicates: true,
+    });
+    if (inserted.count) await metric(workId, "reads", tx, day);
+  });
   s.json({ ok: true });
 });
 app.post("/api/applause/:id", limit(45), async (r, s) => {
@@ -1179,7 +1237,25 @@ app.post("/api/reset/:id", admin, limit(12), async (r, s) => {
   ]);
   s.json({ temporary });
 });
+const thumbnail = (src) =>
+  src.replace(
+    /^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/)(?![a-z]{1,3}_[^/]+\/)/,
+    "$1c_limit,w_520,q_auto,f_auto/",
+  );
 const fixedModified = statSync("template.html").mtime.toISOString();
+app.get(
+  [
+    "/",
+    "/catalogo",
+    "/blog",
+    "/autores",
+    "/obra/:id",
+    "/autor/:author",
+    "/sitemap.xml",
+    "/feed.xml",
+  ],
+  cachedPage,
+);
 app.get("/sitemap.xml", async (r, s) => {
   const list = await db.work.findMany({
     where: publicWork,
@@ -1196,7 +1272,8 @@ app.get("/sitemap.xml", async (r, s) => {
     "/terminos",
     "/cookies",
   ];
-  s.type("application/xml").send(
+  sendPage(
+    s.type("application/xml"),
     sitemapXML(
       sitemapEntries(
         list.map((w) => ({ ...w, authorId: w.signatureId || w.authorId })),
@@ -1283,7 +1360,6 @@ app.get("/api/epub/:id", limit(15), async (r, s) => {
 app.get("/api/pdf/:id", limit(20), async (r, s) => {
   let w = await published(r.params.id);
   check(!w.cents, 403);
-  await metric(w.id, "downloads");
   if (w.edition) {
     const e = await db.edition.findUnique({
       where: { workId: w.id },
@@ -1293,14 +1369,14 @@ app.get("/api/pdf/:id", limit(20), async (r, s) => {
       e?.stage === "LIVE" && e.work.state === "PUBLISHED" && !e.work.cents,
       403,
     );
+    const pdf = await files.get(editionFileKey(e, "pdf", base), () =>
+      editionPDF(e, base + "/obra/" + w.id),
+    );
+    await metric(w.id, "downloads");
     return s
       .attachment(w.id + ".pdf")
       .type("pdf")
-      .send(
-        await files.get(editionFileKey(e, "pdf", base), () =>
-          editionPDF(e, base + "/obra/" + w.id),
-        ),
-      );
+      .send(pdf);
   }
   const file = await files.get(
     JSON.stringify(["pdf", w.id, w.updated, w.author.name]),
@@ -1341,6 +1417,7 @@ app.get("/api/pdf/:id", limit(20), async (r, s) => {
         doc.end();
       }),
   );
+  await metric(w.id, "downloads");
   s.attachment(w.id + ".pdf")
     .type("pdf")
     .send(file);
@@ -1461,8 +1538,13 @@ app.post("/api/order/:id", admin, async (r, s) => {
   s.json({ ok: true });
 });
 const template = assetTemplate(readFileSync("template.html", "utf8"));
-const escape = (x) =>
-  x.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
+const escape = (v) =>
+  String(v ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
 legalRoutes({ app, template, base, escape });
 app.get("/feed.xml", async (_, s) => {
   const works = await db.work.findMany({
@@ -1477,7 +1559,8 @@ app.get("/feed.xml", async (_, s) => {
       genre: true,
     },
   });
-  s.type("application/rss+xml").send(
+  sendPage(
+    s.type("application/rss+xml"),
     `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>No Para Todos</title><language>es-PE</language><link>${escape(base)}/</link><description>Novedades de la editorial independiente peruana</description>${works
       .map((w) => {
         const link = escape(base + "/obra/" + w.id);
@@ -1486,11 +1569,13 @@ app.get("/feed.xml", async (_, s) => {
       .join("")}</channel></rss>`,
   );
 });
+app.get("/revista", (r, s) =>
+  s.redirect(301, "/blog" + r.originalUrl.slice(r.path.length)),
+);
 app.get(
   [
     "/",
     "/catalogo",
-    "/revista",
     "/blog",
     ...Object.keys(publicPages),
     "/autor/:author",
@@ -1618,29 +1703,31 @@ app.get(
  <h1>${escape(w?.title || author?.name || pageTitle)}</h1>
  ${w ? `<a href="/autor/${w.authorId}">${escape(w.author.name)}</a>` : ""}
  <p>${escape(description)}</p>
- ${w ? (w.cents ? "" : `<article style="white-space:pre-wrap">${escape(w.content)}</article>`) : `<ul>${entries.map((x) => `<li><article><a href="/obra/${x.id}"><img loading="lazy" width="120" src="${escape(x.cover)}" alt="${escape(x.coverAlt || x.title)}"><h2>${escape(x.title)}</h2></a><a href="/autor/${x.signatureId || x.authorId}">${escape(x.penName || x.edition?.authorName || x.author.name)}</a><p>${escape(x.summary)}</p></article></li>`).join("")}</ul>`}
+ ${w ? (w.cents ? "" : `<article style="white-space:pre-wrap">${escape(w.content)}</article>`) : `<ul>${entries.map((x) => `<li><article><a href="/obra/${x.id}"><img loading="lazy" width="120" style="aspect-ratio:auto 2/3" src="${escape(thumbnail(x.cover))}" alt="${escape(x.coverAlt || x.title)}"><h2>${escape(x.title)}</h2></a><a href="/autor/${x.signatureId || x.authorId}">${escape(x.penName || x.edition?.authorName || x.author.name)}</a><p>${escape(x.summary)}</p></article></li>`).join("")}</ul>`}
  ${pagination}</section>`;
 
     if (fixed) {
       let body = fixed.body;
       if (r.path === "/autores") {
-        const rows = await db.work.findMany({
-          where: publicWork,
-          select: {
-            authorId: true,
-            penName: true,
-            signatureId: true,
-            author: { select: { name: true } },
-            edition: { select: { authorName: true } },
-          },
-          orderBy: { created: "desc" },
-        });
-        const names = new Map(
-          rows.map((x) => [
-            x.signatureId || x.authorId,
-            x.penName || x.edition?.authorName || x.author.name,
-          ]),
-        );
+        // El Map anterior ordenaba por la última obra y conservaba el nombre de la primera.
+        const names = [];
+        const batch = 500;
+        for (;;) {
+          const rows = await db.$queryRaw`
+            SELECT DISTINCT ON (voice, latest) voice, name, latest FROM (
+              SELECT COALESCE(NULLIF(w."signatureId", ''), w."authorId") AS voice,
+                     COALESCE(NULLIF(w."penName", ''), NULLIF(e."authorName", ''), u.name) AS name,
+                     max(w.created) OVER (PARTITION BY COALESCE(NULLIF(w."signatureId", ''), w."authorId")) AS latest,
+                     w.created, w.id
+              FROM "Work" w JOIN "User" u ON u.id = w."authorId"
+              LEFT JOIN "Edition" e ON e."workId" = w.id
+              WHERE w.state = 'PUBLISHED'
+            ) voices
+            ORDER BY latest DESC, voice, created, id
+            LIMIT ${batch} OFFSET ${names.length}`;
+          for (const row of rows) names.push([row.voice, row.name]);
+          if (rows.length < batch) break;
+        }
         body +=
           "<ul>" +
           [...names]
@@ -1755,7 +1842,8 @@ app.get(
       '"><meta name="description" content="' +
       escape(shortDescription) +
       '">';
-    s.send(
+    sendPage(
+      s,
       template
         .replace(
           "<title>No Para Todos — Editorial independiente</title>",

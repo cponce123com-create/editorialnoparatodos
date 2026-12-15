@@ -22,6 +22,7 @@ enum State {
 }
 
 model User {
+  loginThrottle LoginThrottle?
   imports ImportJob[]
   importedAssets ImportAsset[]
   signatures Signature[]
@@ -70,6 +71,7 @@ model Session {
 }
 
 model Work {
+  dailyReads DailyRead[]
   imported ImportItem?
   penName     String @default("")
   signatureId String @default("")
@@ -458,4 +460,20 @@ model ImportAsset {
   digest String
   url String
   @@id([ownerId,digest])
+}
+
+model DailyRead {
+  workId  String
+  visitor String
+  day     String
+  work    Work   @relation(fields: [workId], references: [id], onDelete: Cascade)
+
+  @@id([workId, visitor, day])
+}
+
+model LoginThrottle {
+  userId       String    @id
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  failures     Int       @default(0)
+  blockedUntil DateTime?
 }

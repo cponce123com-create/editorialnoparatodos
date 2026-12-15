@@ -26,17 +26,24 @@ Si utilizas New → Web Service, configura estos valores manualmente.
 
 El arranque aplica las migraciones pendientes antes de abrir el puerto. Render proporciona PORT. No necesitas disco persistente. Evita ejecutar migraciones de desarrollo en producción.
 
-| Variable            | Valor                                                                                                                                                                |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| DATABASE_URL        | Neon con pooling activado, host con -pooler, por ejemplo postgresql://USER:PASSWORD@ep-example-pooler.region.aws.neon.tech/neondb?sslmode=require&connection_limit=3 |
-| DIRECT_URL          | Neon con pooling desactivado para migraciones, por ejemplo postgresql://USER:PASSWORD@ep-example.region.aws.neon.tech/neondb?sslmode=require                         |
-| CLOUDINARY_URL      | cloudinary://API_KEY:API_SECRET@CLOUD_NAME                                                                                                                           |
-| WHATSAPP_NUMBER     | Número internacional sin + ni espacios, por ejemplo 51 seguido de nueve dígitos para Perú                                                                            |
-| SUPERADMIN_EMAIL    | Tu correo privado de acceso                                                                                                                                          |
-| SUPERADMIN_PASSWORD | Contraseña única de 14 a 200 caracteres. Usa un gestor para generarla                                                                                                |
-| NODE_ENV            | production                                                                                                                                                           |
-| SEED_DEMO           | false en producción                                                                                                                                                  |
-| PUBLIC_URL          | Opcional. Solo si cambias a dominio propio, usa la URL HTTPS exacta sin barra final y accede desde ese dominio                                                       |
+| Variable             | Valor                                                                                                                                                                |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| DATABASE_URL         | Neon con pooling activado, host con -pooler, por ejemplo postgresql://USER:PASSWORD@ep-example-pooler.region.aws.neon.tech/neondb?sslmode=require&connection_limit=3 |
+| DIRECT_URL           | Neon con pooling desactivado para migraciones, por ejemplo postgresql://USER:PASSWORD@ep-example.region.aws.neon.tech/neondb?sslmode=require                         |
+| CLOUDINARY_URL       | cloudinary://API_KEY:API_SECRET@CLOUD_NAME                                                                                                                           |
+| WHATSAPP_NUMBER      | Número internacional sin + ni espacios, por ejemplo 51 seguido de nueve dígitos para Perú                                                                            |
+| SUPERADMIN_EMAIL     | Tu correo privado de acceso                                                                                                                                          |
+| SUPERADMIN_PASSWORD  | Contraseña única de 14 a 200 caracteres. Usa un gestor para generarla                                                                                                |
+| NODE_ENV             | production                                                                                                                                                           |
+| SEED_DEMO            | false en producción                                                                                                                                                  |
+| PUBLIC_URL           | URL HTTPS del dominio final, sin ruta ni barra final. El servidor compara el encabezado Origin con esta URL.                                                         |
+| BREVO_API_KEY        | Clave de envío de Brevo.                                                                                                                                             |
+| MAIL_FROM            | Remitente verificado en Brevo.                                                                                                                                       |
+| GOOGLE_CLIENT_ID     | Identificador OAuth de Google.                                                                                                                                       |
+| GOOGLE_CLIENT_SECRET | Secreto OAuth de Google.                                                                                                                                             |
+| BACKUP_KEY           | Clave hexadecimal de 32 bytes para respaldos. Guarda una copia fuera del servicio.                                                                                   |
+
+Estas seis variables se declaran con `sync: false` en render.yaml y se configuran en el entorno privado de Render.
 
 No incluyas comillas ni el nombre de la variable dentro del valor. En Blueprint los dos valores fijos están preconfigurados. Si sustituyes un dominio actualiza PUBLIC_URL para que coincida con el origen desde el que usas la web.
 
@@ -197,7 +204,9 @@ Los libros de pago usan Work.sampleText para su muestra pública, con un máximo
 
 ## Auditoría · Puntos 2 y 3
 
-El punto 2 se omite por decisión del propietario. No se programa respaldo diario ni se añade almacenamiento externo. Se conserva scripts/backup.mjs para copias manuales.
+El workflow `.github/workflows/backup.yml` se programa a las 03:17 de Perú y admite ejecución manual. Solo se ejecuta en repositorios privados porque las personas con acceso de lectura pueden descargar artefactos. En el repositorio público queda omitido. Para activarlo, usa un repositorio privado con este workflow y `scripts/backup.mjs` en la rama principal o cambia la visibilidad del repositorio por decisión del propietario. Configura los secretos de Actions `DIRECT_URL` (conexión directa de Neon compatible con pg_dump) y `BACKUP_KEY` (64 caracteres hexadecimales). Comprueba que la política del repositorio permita 14 días. Guarda la clave por separado.
+
+Para mover la copia a un bucket privado compatible con S3, autentica el cliente del proveedor con permisos limitados de escritura, configura `BACKUP_BUCKET` y sustituye el paso de upload-artifact por `aws s3 cp "$RUNNER_TEMP/editorial.nptbackup" "s3://$BACKUP_BUCKET/editorial/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.nptbackup"`. Configura el endpoint del proveedor si corresponde y la caducidad de 14 días en el bucket. Comprueba la restauración en una base vacía según LANZAMIENTO-H.md. El proveedor y el destino quedan a elección del propietario.
 
 Las rutas /privacidad, /terminos y /cookies contienen borradores marcados para revisar con abogado. Deben completarse la identidad legal, el contacto, los plazos, las condiciones comerciales y el Libro de Reclamaciones. El aviso de visitor es informativo. Entendido cierra el aviso y no expresa consentimiento para otros usos.
 
@@ -216,7 +225,7 @@ Los clics de compra de un mismo navegador y obra reutilizan el pedido durante la
 
 ## Auditoría · Punto 12
 
-TOTP es obligatorio para SUPERADMIN y opcional para las demás cuentas. Al siguiente acceso, las cuentas de dirección deben configurar o verificar su autenticador antes de usar las rutas de gestión. Usa seis dígitos y períodos de 30 segundos. Cada código aceptado se consume para impedir su reutilización.
+TOTP es obligatorio para SUPERADMIN y ADMIN y opcional para lectores. Tras cinco fallos de contraseña, la cuenta espera 30 segundos. Cada nuevo fallo posterior a la espera la duplica hasta 15 minutos. El acceso correcto reinicia el contador. Al siguiente acceso, las cuentas de dirección deben configurar o verificar su autenticador antes de usar las rutas de gestión. Usa seis dígitos y períodos de 30 segundos. Cada código aceptado se consume para impedir su reutilización.
 
 TOTP_ENCRYPTION_KEY debe ser una clave hexadecimal aleatoria de 64 caracteres, guardada de forma estable en Render. Los secretos del autenticador se cifran con AES-256-GCM y los ocho códigos de respaldo se guardan como hashes. Esos códigos solo se muestran al configurar el autenticador. Para recuperar el segundo factor, inicia sesión con contraseña o Google y usa un código de respaldo. Se cerrarán las otras sesiones y se invalidarán los códigos anteriores. Debes configurar un nuevo autenticador antes de entrar al panel de dirección. El código de recuperación de contraseña no desactiva TOTP.
 
@@ -314,12 +323,12 @@ Descomprime el archivo y abre `index.html`. Cada carpeta de publicación contien
 
 En **Mi blog → Importar publicaciones** se elige un archivo por lote. Todos los formatos usan la misma selección, vista previa, reanudación y creación de borradores que Medium.
 
-| Formato | Contenido que se procesa |
-| --- | --- |
-| WordPress XML o WXR | Entradas de tipo post, extractos, categorías, etiquetas, fecha, enlaces e imagen destacada enlazada como adjunto. Se omiten páginas, comentarios, papelera y borradores automáticos. |
-| Substack ZIP | Fichas de posts.csv asociadas a posts/*.html por identificador. No se importan listas de suscriptores. |
-| Word DOCX | Texto, formato compatible e imágenes incrustadas. Hasta 30 MB extraídos. Se omiten objetos externos. |
-| Markdown MD o MARKDOWN | Un artículo de hasta 1 MB. Se toma como título el primer encabezado principal o el nombre del archivo. |
+| Formato                | Contenido que se procesa                                                                                                                                                             |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| WordPress XML o WXR    | Entradas de tipo post, extractos, categorías, etiquetas, fecha, enlaces e imagen destacada enlazada como adjunto. Se omiten páginas, comentarios, papelera y borradores automáticos. |
+| Substack ZIP           | Fichas de posts.csv asociadas a posts/*.html por identificador. No se importan listas de suscriptores.                                                                               |
+| Word DOCX              | Texto, formato compatible e imágenes incrustadas. Hasta 30 MB extraídos. Se omiten objetos externos.                                                                                 |
+| Markdown MD o MARKDOWN | Un artículo de hasta 1 MB. Se toma como título el primer encabezado principal o el nombre del archivo.                                                                               |
 
 Para WordPress y Substack se permiten también descargas HTTPS sin redirección desde `*.files.wordpress.com`, `i0.wp.com` a `i3.wp.com`, `substackcdn.com` y `substack-post-media.s3.amazonaws.com`. Para otros alojamientos o rutas locales abre **Vista previa y opciones → Adjuntar o reemplazar imágenes**. Los reemplazos manuales se deben elegir de nuevo tras cerrar la pestaña. Revisa las entradas privadas, firmas, enlaces, bloques y fotografías antes de publicar.
 

@@ -1,3 +1,4 @@
+import { invalidatePages } from "./public-cache.js";
 import { parseUpdated } from "./dates.js";
 import { onPublication, alertUsers } from "./readers.js";
 export const order = [{ season: "asc" }, { episode: "asc" }];
@@ -73,6 +74,7 @@ export async function releaseDue(db) {
       });
       if (result.count) await onPublication(tx, w);
     });
+  if (due.length) invalidatePages();
 }
 export function publishing({
   app,

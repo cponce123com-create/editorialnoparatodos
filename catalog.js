@@ -36,6 +36,7 @@ export function catalogRoute({ db, check, publicWork, editionInfo, safeUser }) {
               orderBy: [{ created: "desc" }, { id: "asc" }],
             }
           : {
+              take: 1000,
               orderBy: [
                 { featured: "desc" },
                 { created: "desc" },
@@ -55,7 +56,7 @@ export function catalogRoute({ db, check, publicWork, editionInfo, safeUser }) {
     ]);
     const ratings = await db.rating.groupBy({
       by: ["workId"],
-      ...(paged ? { where: { workId: { in: works.map((w) => w.id) } } } : {}),
+      where: { workId: { in: works.map((w) => w.id) } },
       _avg: { stars: true },
       _count: true,
     });

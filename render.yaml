@@ -34,3 +34,15 @@ services:
         value: production
       - key: PUBLICATION_TOKEN
         generateValue: true
+      - key: PUBLIC_URL
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: BACKUP_KEY
+        sync: false

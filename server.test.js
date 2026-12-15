@@ -32,11 +32,88 @@ test("editorial con PostgreSQL desechable", async (t) => {
       .post("/api/" + path)
       .set("X-Editorial", "1")
       .send(data);
+  let writerCode;
+  async function enroll(agent, current) {
+    await agent.get("/api/panel").expect(403);
+    const setup = await post(agent, "mfa-start", { current }).expect(200);
+    const confirmed = await post(agent, "mfa-confirm", {
+      code: totpCode(setup.body.secret),
+    }).expect(200);
+    return confirmed.body.codes[0];
+  }
   const user = {
     email: "author@example.test",
     name: "Autor",
     password: randomUUID(),
   };
+  await t.test(
+    "Solo DEBUG_IP=true registra la IP y la cadena de proxies",
+    async () => {
+      const previous = env.DEBUG_IP,
+        log = console.info,
+        entries = [];
+      try {
+        console.info = (value) => entries.push(value);
+        delete env.DEBUG_IP;
+        await guest.get("/healthz").expect(200);
+        assert.equal(entries.length, 0);
+        env.DEBUG_IP = "true";
+        await guest
+          .get("/healthz")
+          .set("X-Forwarded-For", "192.0.2.1, 192.0.2.2")
+          .expect(200);
+        assert.deepEqual(JSON.parse(entries[0]), {
+          ip: "192.0.2.2",
+          forwardedFor: "192.0.2.1, 192.0.2.2",
+        });
+      } finally {
+        console.info = log;
+        if (previous === undefined) delete env.DEBUG_IP;
+        else env.DEBUG_IP = previous;
+      }
+    },
+  );
+  await t.test(
+    "La caché pública conserva ETag y descarta entradas tras editar",
+    async () => {
+      const w = await db.work.findUnique({ where: { id: "demo0" } });
+      for (const path of [
+        "/",
+        "/blog",
+        "/catalogo",
+        "/autores",
+        "/autor/" + w.authorId,
+        "/obra/demo0",
+        "/feed.xml",
+        "/sitemap.xml",
+      ]) {
+        const first = await guest
+          .get(path)
+          .expect(200)
+          .expect("Cache-Control", "public, max-age=0, s-maxage=60");
+        await guest
+          .get(path)
+          .set("If-None-Match", first.headers.etag)
+          .expect(304);
+      }
+      try {
+        await db.work.update({
+          where: { id: w.id },
+          data: { title: "Texto cambiado en caché > 'x'" },
+        });
+        assert(
+          (await guest.get("/obra/demo0")).text.includes(
+            "Texto cambiado en caché &gt; &#39;x&#39;",
+          ),
+        );
+      } finally {
+        await db.work.update({
+          where: { id: w.id },
+          data: { title: w.title, updated: w.updated },
+        });
+      }
+    },
+  );
   await t.test("catálogo y vistas públicas sin credenciales", async () => {
     let { body } = await guest.get("/api/catalog").expect(200);
     assert.equal(body.works.length, 10);
@@ -158,6 +235,30 @@ test("editorial con PostgreSQL desechable", async (t) => {
     },
   );
   await t.test(
+    "El catálogo sin página devuelve como máximo mil obras",
+    async () => {
+      const demo = await db.work.findUnique({ where: { id: "demo0" } });
+      await db.work.createMany({
+        data: Array.from({ length: 1001 }, (_, i) => ({
+          ...demo,
+          id: "tope-" + i,
+          content: "Texto",
+        })),
+      });
+      try {
+        const { body } = await guest.get("/api/catalog").expect(200);
+        assert.equal(body.works.length, 1000);
+        assert(!body.pagination);
+        assert(
+          (await guest.get("/api/catalog?pagina=1")).body.pagination.total >
+            1000,
+        );
+      } finally {
+        await db.work.deleteMany({ where: { id: { startsWith: "tope-" } } });
+      }
+    },
+  );
+  await t.test(
     "Catálogo paginado estable, sin repetir ni descargar manuscritos",
     async () => {
       await guest.get("/api/catalog?pagina=0").expect(400);
@@ -249,9 +350,40 @@ test("editorial con PostgreSQL desechable", async (t) => {
       .expect(403);
     await post(root, "users", user).expect(200);
     await post(writer, "login", user).expect(200);
+    writerCode = await enroll(writer, user.password);
     await post(writer, "users", user).expect(403);
     await post(writer, "review/demo1", {}).expect(403);
   });
+  await t.test(
+    "El bloqueo se comparte entre IP y crece después del quinto fallo",
+    async () => {
+      const agent = request.agent(app);
+      const attempt = (password, n) =>
+        post(agent, "login", { email: user.email, password }).set(
+          "X-Forwarded-For",
+          "203.0.113." + n,
+        );
+      const where = { userId: (await writer.get("/api/session")).body.user.id };
+      const read = () => db.loginThrottle.findUnique({ where });
+      for (let n = 1; n <= 5; n++)
+        await attempt("incorrecta", n).expect(401, {
+          error: "Credenciales incorrectas",
+        });
+      assert((await read()).blockedUntil > Date.now());
+      await attempt(user.password, 6).expect(401, {
+        error: "Credenciales incorrectas",
+      });
+      const expire = () =>
+        db.loginThrottle.update({ where, data: { blockedUntil: new Date(0) } });
+      await expire();
+      await attempt("incorrecta", 7).expect(401);
+      assert((await read()).blockedUntil > Date.now() + 50000);
+      await expire();
+      await attempt(user.password, 8).expect(200);
+      assert.equal((await read()).failures, 0);
+      await agent.get("/api/panel").expect(403);
+    },
+  );
   await t.test("Panel ligero y carga individual según permisos", async () => {
     const panel = (await root.get("/api/panel?area=editorial").expect(200))
       .body;
@@ -367,6 +499,15 @@ test("editorial con PostgreSQL desechable", async (t) => {
       "updated",
     ]);
     assert.match(body.content, /municipalidad/);
+    const manifest = JSON.parse(
+      (await guest.get("/manifest.webmanifest").expect(200)).text,
+    );
+    assert(manifest.icons.every((icon) => icon.purpose === "maskable"));
+    assert(
+      (await guest.get("/")).text.includes(
+        `name="theme-color" content="${manifest.theme_color}"`,
+      ),
+    );
     for (const route of [
       "/app-192.png",
       "/app-512.png",
@@ -496,7 +637,10 @@ test("editorial con PostgreSQL desechable", async (t) => {
         Number(on),
       );
     await post(root, "moderate/" + c.id, { action: "remove" }).expect(200);
-    await post(guest, "visit/demo6", {}).expect(200);
+    await Promise.all(
+      [1, 2].map(() => post(guest, "visit/demo6", {}).expect(200)),
+    );
+    await post(request.agent(app), "visit/demo6", {}).expect(400);
     assert(
       (await root.get("/api/panel")).body.stats.some(
         (x) => x.workId === "demo6" && x._sum.reads === 1,
@@ -509,7 +653,11 @@ test("editorial con PostgreSQL desechable", async (t) => {
     );
   });
   await t.test("Revista, SEO y módulos locales de lectura", async () => {
-    await guest.get("/revista").expect(200);
+    await guest.get("/revista").expect(301).expect("Location", "/blog");
+    await guest
+      .get("/revista?pagina=2")
+      .expect(301)
+      .expect("Location", "/blog?pagina=2");
     await guest
       .get("/sitemap.xml")
       .expect(200)
@@ -960,7 +1108,8 @@ test("editorial con PostgreSQL desechable", async (t) => {
           .get(await start(google))
           .expect(302)
           .expect("Location", "/#panel");
-        await google.get("/api/panel").expect(200);
+        await google.get("/api/panel").expect(403);
+        assert((await google.get("/api/session")).body.user.requiresMfa);
       } finally {
         app.locals.googleIdentity = original;
         delete env.GOOGLE_CLIENT_ID;
@@ -1041,6 +1190,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
         await post(root, "users", data).expect(200);
         const agent = request.agent(app);
         await post(agent, "login", data).expect(200);
+        await enroll(agent, data.password);
         operators[craft] = agent;
         assignment[key] = (await agent.get("/api/session")).body.user.id;
       }
@@ -1100,7 +1250,12 @@ test("editorial con PostgreSQL desechable", async (t) => {
         assert(!(await guest.get(url)).text.includes("FINAL PRIVADO"));
       for (const type of ["pdf", "epub"])
         await guest.get(files + type).expect(403);
+      const beforePdf = await db.metric.findMany({ where: { workId: id } });
       await guest.get("/api/pdf/" + id).expect(403);
+      assert.deepEqual(
+        await db.metric.findMany({ where: { workId: id } }),
+        beforePdf,
+      );
       await writer
         .get(files + "epub")
         .expect(200)
@@ -1812,7 +1967,12 @@ test("editorial con PostgreSQL desechable", async (t) => {
           ),
         );
       }
-      assert((await guest.get("/autores")).text.includes("/autor/"));
+      const directory = (await guest.get("/autores").expect(200)).text;
+      const voices = [
+        ...directory.matchAll(/<li><a href="\/autor\/([^"]+)"/g),
+      ].map((m) => m[1]);
+      assert(voices.length > 0);
+      assert.equal(new Set(voices).size, voices.length);
       assert((await guest.get("/herramientas")).text.includes("Escribiendo"));
     },
   );
@@ -1860,7 +2020,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
           state: "PUBLISHED",
         })),
       });
-      for (const route of ["/catalogo", "/revista", "/blog"]) {
+      for (const route of ["/catalogo", "/blog"]) {
         const first = (await guest.get(route).expect(200)).text;
         const second = (await guest.get(route + "?pagina=2").expect(200)).text;
         assert(first.includes('rel="next" href="' + route + '?pagina=2"'));
@@ -1868,7 +2028,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
         assert(
           second.includes(
             'rel="canonical" href="http://localhost:3000' +
-              (route === "/revista" ? "/blog" : route) +
+              route +
               '?pagina=2"',
           ),
         );
@@ -1988,6 +2148,8 @@ test("editorial con PostgreSQL desechable", async (t) => {
       await post(secure, "login", creds)
         .set("X-Forwarded-For", "198.51.100.12")
         .expect(200);
+      await post(secure, "mfa-recover", { code: writerCode }).expect(200);
+      await secure.get("/api/panel").expect(403);
       await post(otherSession, "login", creds)
         .set("X-Forwarded-For", "198.51.100.12")
         .expect(200);
@@ -2244,6 +2406,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
   };
   await post(root, "users", blogCreds).expect(200);
   await post(blogWriter, "login", blogCreds).expect(200);
+  await enroll(blogWriter, blogCreds.password);
   await t.test(
     "Dos pestañas que editan una firma conservan una sola versión y permiten recuperar el original",
     async () => {
