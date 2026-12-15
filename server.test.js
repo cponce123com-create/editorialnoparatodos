@@ -653,7 +653,11 @@ test("editorial con PostgreSQL desechable", async (t) => {
     );
   });
   await t.test("Revista, SEO y módulos locales de lectura", async () => {
-    await guest.get("/revista").expect(200);
+    await guest.get("/revista").expect(301).expect("Location", "/blog");
+    await guest
+      .get("/revista?pagina=2")
+      .expect(301)
+      .expect("Location", "/blog?pagina=2");
     await guest
       .get("/sitemap.xml")
       .expect(200)
@@ -2016,7 +2020,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
           state: "PUBLISHED",
         })),
       });
-      for (const route of ["/catalogo", "/revista", "/blog"]) {
+      for (const route of ["/catalogo", "/blog"]) {
         const first = (await guest.get(route).expect(200)).text;
         const second = (await guest.get(route + "?pagina=2").expect(200)).text;
         assert(first.includes('rel="next" href="' + route + '?pagina=2"'));
@@ -2024,7 +2028,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
         assert(
           second.includes(
             'rel="canonical" href="http://localhost:3000' +
-              (route === "/revista" ? "/blog" : route) +
+              route +
               '?pagina=2"',
           ),
         );

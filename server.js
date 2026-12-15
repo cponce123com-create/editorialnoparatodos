@@ -1569,11 +1569,13 @@ app.get("/feed.xml", async (_, s) => {
       .join("")}</channel></rss>`,
   );
 });
+app.get("/revista", (r, s) =>
+  s.redirect(301, "/blog" + r.originalUrl.slice(r.path.length)),
+);
 app.get(
   [
     "/",
     "/catalogo",
-    "/revista",
     "/blog",
     ...Object.keys(publicPages),
     "/autor/:author",
