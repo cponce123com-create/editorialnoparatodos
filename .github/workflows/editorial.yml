@@ -62,6 +62,7 @@ jobs:
           cp totp.js "$RUNNER_TEMP/browser/totp.js"
           cp checks/mfa-auth.mjs "$RUNNER_TEMP/browser/mfa-auth.mjs"
           export MFA_TEST_FILE="$RUNNER_TEMP/mfa-test.json"
+          cp checks/blog.mjs "$RUNNER_TEMP/browser/blog.mjs"
           cp checks/reading.mjs "$RUNNER_TEMP/browser/reading.mjs"
           cp checks/launch.mjs "$RUNNER_TEMP/browser/launch.mjs"
           export AXE_PATH="$RUNNER_TEMP/browser/node_modules/axe-core/axe.min.js"
@@ -77,6 +78,7 @@ jobs:
           node "$RUNNER_TEMP/browser/loading.mjs"
           node "$RUNNER_TEMP/browser/management.mjs"
           node "$RUNNER_TEMP/browser/launch.mjs"
+          node "$RUNNER_TEMP/browser/blog.mjs"
           node "$RUNNER_TEMP/browser/reading.mjs"
       - name: Comprobar la versión pública en Render
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'

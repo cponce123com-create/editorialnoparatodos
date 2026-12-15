@@ -34,7 +34,7 @@ self.addEventListener("fetch", (e) => {
     );
   } else if (
     r.mode === "navigate" &&
-    /^\/(?:$|revista$|catalogo$|editorial$|publicar$|herramientas$|autores$|convocatorias$|obra\/|autor\/)/.test(
+    /^\/(?:$|revista$|blog$|catalogo$|editorial$|publicar$|herramientas$|autores$|convocatorias$|obra\/|autor\/)/.test(
       u.pathname,
     )
   ) {

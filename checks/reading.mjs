@@ -19,6 +19,7 @@ try {
   await page.fill("[name=password]", process.env.SUPERADMIN_PASSWORD);
   await page.click("dialog form button");
   await finishQaMfa(page);
+  await page.click('a[href="#panel-blog"]');
   await page.click('a[href="#columna"]');
   await page.fill(".headline", "Crónica de la costa");
   await page.fill("[name=genre]", "Ciudad");

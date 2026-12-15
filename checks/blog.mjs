@@ -1,0 +1,130 @@
+import { finishQaMfa } from "./mfa-auth.mjs";
+import { chromium } from "playwright-core";
+import assert from "node:assert/strict";
+
+const browser = await chromium.launch({ channel: "chrome", headless: true });
+try {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const open = (path) => page.goto("http://localhost:3000" + path);
+  await open("/blog");
+  await page.locator(".entry").first().waitFor();
+  await page.click(".actions button.pill");
+  await page.fill("[name=email]", process.env.SUPERADMIN_EMAIL);
+  await page.fill("[name=password]", process.env.SUPERADMIN_PASSWORD);
+  await page.click("dialog form button");
+  await finishQaMfa(page);
+  await page.click('a[href="#panel-blog"]');
+  await page.click('a[href="#columna"]');
+  await page.locator(".formatbar button").first().waitFor();
+  const title = "Panfleto de prueba en navegador";
+  await page.fill(".headline", title);
+  await page.fill(".subtitle", "Una bajada para probar el blog");
+  await page.fill("[name=genre]", "Ciudad");
+  await page.selectOption("[name=kind]", "Panfleto");
+  await page.selectOption("[name=signature]", "pen");
+  await page.fill("[name=penName]", "Voz del puerto");
+  const text = page.locator(".tiptap");
+  await text.fill("Primer párrafo con enlace.");
+  await text.press("Enter");
+  await text.pressSequentially("Segundo párrafo.");
+  assert.equal(await text.locator("p").count(), 2);
+  await page.evaluate(() => {
+    const node = document.querySelector(".tiptap p").firstChild;
+    const range = document.createRange();
+    range.setStart(node, 0);
+    range.setEnd(node, 6);
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+  });
+  page.once("dialog", (d) => d.accept("https://example.test/lectura"));
+  await page
+    .locator(".formatbar")
+    .getByRole("button", { name: "Enlace", exact: true })
+    .click();
+  assert.equal(await text.locator("a").textContent(), "Primer");
+  await text.press("Control+End");
+  await text.press("Enter");
+  await text.pressSequentially("https://youtu.be/dQw4w9WgXcQ");
+  await text.press("Enter");
+  await text.locator('section[data-block="video"]').waitFor();
+  await page.route("**/api/illustrations", (r) =>
+    r.fulfill({
+      json: {
+        src: "https://res.cloudinary.com/demo/image/upload/v1/prueba.webp",
+      },
+    }),
+  );
+  await page
+    .locator(".formatbar")
+    .getByRole("button", { name: "+ Imagen", exact: true })
+    .click();
+  await page.setInputFiles(".photoForm [name=file]", {
+    name: "prueba.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j5xkAAAAASUVORK5CYII=",
+      "base64",
+    ),
+  });
+  await page.fill(".photoForm [name=caption]", "Pie de prueba");
+  await page.fill(".photoForm [name=credit]", "Crédito de prueba");
+  await page.fill(".photoForm [name=alt]", "Una imagen de prueba");
+  await page.locator(".photoForm .btn").click();
+  await text.locator("figure").waitFor();
+  await page
+    .getByRole("button", { name: "Guardar borrador", exact: true })
+    .click();
+  await page.locator(".commandDesk").waitFor();
+  await page.click('a[href="#panel-blog"]');
+  const row = page.locator("[data-work-state]").filter({ hasText: title });
+  const edit = await row
+    .getByRole("link", { name: "Editar", exact: true })
+    .getAttribute("href");
+  const id = edit.split("/").pop();
+  await page.evaluate(async (id) => {
+    const work = (await api("panel")).works.find((w) => w.id === id);
+    const owner = (await api("session")).user.id;
+    const cached = {
+      ...work,
+      price: "0",
+      signature: "pen",
+      penName: "Firma recuperada",
+    };
+    sessionStorage.setItem("draft:" + owner + ":" + id, JSON.stringify(cached));
+  }, id);
+  await row.getByRole("link", { name: "Editar", exact: true }).click();
+  await page.locator(".formatbar button").first().waitFor();
+  await page
+    .getByRole("button", { name: "Recuperar copia de esta pestaña" })
+    .click();
+  assert.equal(await page.inputValue("[name=penName]"), "Firma recuperada");
+  assert.equal(await page.inputValue("[name=signature]"), "pen");
+  assert.equal(
+    await text.locator("a").first().getAttribute("href"),
+    "https://example.test/lectura",
+  );
+  assert.match(
+    await text.locator("figcaption").textContent(),
+    /Pie de prueba.*Crédito de prueba/s,
+  );
+  await text.locator('section[data-block="video"]').waitFor();
+  await page.getByRole("button", { name: "Publicar", exact: true }).click();
+  await page.locator(".commandDesk").waitFor();
+  await open("/obra/" + id);
+  await page.locator(".essay").waitFor();
+  assert.match(
+    await page.locator(".essay .byline").first().textContent(),
+    /Firma recuperada/,
+  );
+  await page.getByRole("button", { name: /Reproducir en YouTube/ }).waitFor();
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+  assert.deepEqual(errors, []);
+  console.log(
+    "Blog, párrafos, selección de enlaces, YouTube, imagen con créditos y recuperación del seudónimo verificados. Cloudinary se simula en esta prueba.",
+  );
+} finally {
+  await browser.close();
+}
