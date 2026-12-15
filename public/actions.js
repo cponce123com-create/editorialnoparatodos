@@ -1,4 +1,9 @@
 const uiActions = {
+  catalogLayout: function () {
+    $("#results").classList.toggle("listView", this.dataset.layout === "list");
+    for (const button of this.parentElement.children)
+      button.setAttribute("aria-pressed", String(button === this));
+  },
   "skip-content": function (event) {
     event.preventDefault();
     const main = document.getElementById("contenido");

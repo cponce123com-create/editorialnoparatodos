@@ -20,6 +20,17 @@ try {
   await page.click("dialog form button");
   await finishQaMfa(page);
   page.on("dialog", (dialog) => dialog.accept());
+  assert.equal(
+    await page.locator(".workspaceTabs [aria-current]").getAttribute("href"),
+    "#panel",
+  );
+  await page.fill("#workQuery", "__sin_resultados__");
+  assert.match(await page.locator("#workCount").textContent(), /^0 de /);
+  assert.equal(await page.locator("[data-work-state]:visible").count(), 0);
+  await page.fill("#workQuery", "");
+  assert(
+    (await page.locator("[data-work-state]:visible .stateTag").count()) > 0,
+  );
   await click("Editar portada");
   await page.fill('[name="heading"]', "Libros de la semana");
   await page.selectOption('[name="palette"]', "bosque");

@@ -46,13 +46,14 @@ function chooseFilter(id, label, values) {
   );
   return `<select id="${id}" aria-label="${label}" data-change-action="a188c4cc69c1a"><option value="">${label}</option>${options.map((v) => `<option>${esc(v)}</option>`).join("")}</select>`;
 }
+const onlyBooks = () =>
+  (location.pathname === "/catalogo" && !location.hash.startsWith("#buscar")) ||
+  location.hash.startsWith("#catalogo");
 const catalogWorks = () =>
-  location.pathname === "/catalogo"
-    ? works.filter((w) => w.kind === "Libro")
-    : works;
+  onlyBooks() ? works.filter((w) => w.kind === "Libro") : works;
 function explore() {
   const works = catalogWorks();
-  return `<div class="discover"><div class="label">${location.pathname === "/catalogo" ? "Editorial · Libros" : "Buscar en toda la web"}</div><h1>¿Qué quieres leer?</h1>
+  return `<div class="discover"><div class="label">${onlyBooks() ? "Editorial · Libros" : "Buscar en toda la web"}</div><h1>¿Qué quieres leer?</h1>
  <div class="discoverQuery"><input id="q" type="search" maxlength="100" placeholder="Título, autor, personaje o frase…" aria-label="Buscar en el catálogo" list="hints" autocomplete="off" data-input-action="af0f852c2508b"><datalist id="hints"></datalist><button class="btn" data-action="a622ed4facbff">Sorpréndeme ↗</button></div>
  <div class="row moods">${moods.map((m) => `<button class="pill" aria-pressed="false" data-mood="${m}" data-action="aa57ea39d1d7b">${m}</button>`).join("")}</div>
  <div class="discoverFilters">${chooseFilter(
@@ -69,9 +70,9 @@ function explore() {
    works.map((w) => w.author.city),
  )}
  <select id="duration" aria-label="Duración" data-change-action="a188c4cc69c1a"><option value="">Duración</option><option value="5">Hasta 5 min</option><option value="15">6 a 15 min</option><option value="16">Más de 15 min</option></select>
- <select id="discoverType" aria-label="Mostrar" data-change-action="a188c4cc69c1a"><option value="">Todo el catálogo</option><option value="free">Solo gratis</option><option value="book">Libros</option><option value="mag">Blog</option><option value="new">Autores emergentes</option><option value="unknown">Autores por descubrir</option></select>
+ <select id="discoverType" aria-label="Mostrar" data-change-action="a188c4cc69c1a"><option value="">Todo el catálogo</option><option value="free">Solo gratis</option>${onlyBooks() ? "" : '<option value="book">Libros</option><option value="mag">Blog</option>'}<option value="new">Autores emergentes</option><option value="unknown">Autores por descubrir</option></select>
  <button data-action="ad526c7a828b5">Limpiar filtros</button></div></div>
- <p id="hitCount" aria-live="polite">${works.length} publicaciones · El tiempo en libros de pago corresponde a la muestra.</p><div id="results">${cards(works)}</div>`;
+ <div class="resultsBar"><p id="hitCount" aria-live="polite">${works.length} publicaciones · El tiempo en libros de pago corresponde a la muestra.</p><div class="viewSwitch" role="group" aria-label="Vista de resultados"><button data-action="catalogLayout" aria-pressed="true" data-layout="grid">Portadas</button><button data-action="catalogLayout" aria-pressed="false" data-layout="list">Lista</button></div></div><div id="results">${cards(works)}</div>`;
 }
 function moodFilter(button) {
   const pressed = button.getAttribute("aria-pressed") === "true";
