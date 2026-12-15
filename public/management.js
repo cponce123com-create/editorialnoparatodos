@@ -489,17 +489,18 @@ async function launchView() {
     .map(([k, v]) => `<div>${k}<b>${v}</b></div>`)
     .join(
       "",
-    )}</div>${launchSummary(d)}<h2>Servicios</h2><p>Dirección pública · ${esc(d.publicUrl)}</p><ul>${[
-    ["Token de programación externa", d.scheduler],
-    ["Correo", d.mail],
-    ["Google", d.google],
-    ["Imágenes", d.cloudinary],
-    ["WhatsApp", d.whatsapp],
-  ]
-    .map(([k, v]) => `<li>${k} · ${v ? "Configurado" : "Pendiente"}</li>`)
-    .join(
-      "",
-    )}</ul><p>La configuración indica que hay credenciales. Comprueba la recepción del correo, el acceso de Google en una sesión privada y la última ejecución del programador en GitHub Actions.</p>${d.cloudinary ? '<button class="pill" data-action="testCloudImage">Subir y eliminar imagen de prueba</button>' : ""}${d.mail ? '<button class="pill" data-action="a8e7a3cf2e399">Solicitar correo de prueba a mi cuenta</button>' : ""}<div class="row"><a class="pill" href="#portada">Identidad y portada</a><a class="pill" href="#mesa">Preparar catálogo</a><a class="pill" href="/readyz">Estado del servicio</a></div><p>Los datos reales del catálogo, la verificación del remitente y el dominio deben completarse antes del anuncio público.</p>`;
+    )}</div>${launchSummary(d)}<h2>Recursos y respaldos</h2><button class="pill" data-action="resourceUsage">Consultar consumo</button><div id="resourceReport" role="status"></div>
+ <details class="workbox"><summary>Respaldo manual cifrado</summary><p>Guarda una copia en tu equipo con el comando de respaldo del proyecto. Para comprobarla localmente, configura BACKUP_KEY en tu terminal y ejecuta <code>node scripts/backup.mjs verify editorial.nptbackup</code>.</p><p>La verificación comprueba la clave y la integridad del archivo. Prueba la restauración en una base vacía antes de depender de la copia.</p></details><h2>Servicios</h2><p>Dirección pública · ${esc(d.publicUrl)}</p><ul>${[
+   ["Token de programación externa", d.scheduler],
+   ["Correo", d.mail],
+   ["Google", d.google],
+   ["Imágenes", d.cloudinary],
+   ["WhatsApp", d.whatsapp],
+ ]
+   .map(([k, v]) => `<li>${k} · ${v ? "Configurado" : "Pendiente"}</li>`)
+   .join(
+     "",
+   )}</ul><p>La configuración indica que hay credenciales. Comprueba la recepción del correo, el acceso de Google en una sesión privada y la última ejecución del programador en GitHub Actions.</p>${d.cloudinary ? '<button class="pill" data-action="testCloudImage">Subir y eliminar imagen de prueba</button>' : ""}${d.mail ? '<button class="pill" data-action="a8e7a3cf2e399">Solicitar correo de prueba a mi cuenta</button>' : ""}<div class="row"><a class="pill" href="#portada">Identidad y portada</a><a class="pill" href="#mesa">Preparar catálogo</a><a class="pill" href="/readyz">Estado del servicio</a></div><p>Los datos reales del catálogo, la verificación del remitente y el dominio deben completarse antes del anuncio público.</p>`;
 }
 
 function testLaunchMail() {
@@ -512,4 +513,34 @@ function sendMyAlerts() {
   api("email-notifications", { confirm: true })
     .then(() => popup("Avisos enviados a tu correo"))
     .catch(notify);
+}
+
+function resourceReport(d) {
+  const mb = (n) =>
+    n == null
+      ? "Sin datos"
+      : (n / 1048576).toLocaleString("es-PE", { maximumFractionDigits: 2 }) +
+        " MiB";
+  const cloud = d.media;
+  return `<p>Consulta del ${esc(localDate(new Date(d.at).toISOString()))}</p><ul>
+ <li>Proceso de Render · ${Math.floor(d.uptime / 60)} min activo · ${mb(d.rss)} de memoria residente · ${mb(d.heap)} de memoria JavaScript usada</li>
+ <li>Base PostgreSQL · ${mb(d.database)}</li>
+ <li>Páginas en memoria · ${d.pages.entries} · ${mb(d.pages.bytes)} de ${mb(d.pages.maxBytes)}</li>
+ <li>Archivos generados en memoria · ${d.files.entries} · ${mb(d.files.bytes)} · ${d.files.pending} en preparación</li>
+ <li>Cloudinary · ${cloud ? `Almacenamiento ${mb(cloud.storage)} · transferencia ${mb(cloud.bandwidth)} · créditos ${cloud.credits ?? "sin datos"}${cloud.limit != null ? " de " + cloud.limit : ""} · consulta del ${esc(localDate(new Date(cloud.at).toISOString()))}` : "sin datos disponibles"}</li>
+ </ul><p>${d.runtime.api.errors ? "Revisa los registros de Render. Se detectaron " + d.runtime.api.errors + " errores 5xx en las últimas " + d.runtime.api.count + " respuestas." : "Sin errores 5xx en las últimas " + d.runtime.api.count + " respuestas."}</p>
+ <small>Los valores de memoria corresponden al proceso actual. El tamaño de la base no incluye todas las cuotas de Neon. La consulta de Cloudinary se reutiliza durante cinco minutos.</small>`;
+}
+async function refreshResources(btn) {
+  const output = $("#resourceReport");
+  btn.disabled = true;
+  output.textContent = "Consultando recursos…";
+  try {
+    output.innerHTML = resourceReport(await api("resources"));
+  } catch {
+    output.textContent =
+      "No se pudieron consultar los recursos. Inténtalo de nuevo.";
+  } finally {
+    btn.disabled = false;
+  }
 }

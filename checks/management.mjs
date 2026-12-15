@@ -112,7 +112,14 @@ try {
       )
       .waitFor();
     await page.waitForTimeout(650);
-    if (route === "lanzamiento") await audit(page, "lanzamiento");
+    if (route === "lanzamiento") {
+      await click("Consultar consumo");
+      await page
+        .locator("#resourceReport")
+        .getByText(/Base PostgreSQL/)
+        .waitFor();
+      await audit(page, "lanzamiento");
+    }
     if (route === "panel") {
       await page.click(".deskMore");
       assert(await page.locator("#deskLinks").isVisible());

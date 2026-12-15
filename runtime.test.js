@@ -24,3 +24,35 @@ test("Las métricas descartan las respuestas antiguas y no incluyen rutas privad
     catalog: { count: 1, errors: 1, p95: 20 },
   });
 });
+
+test("El consumo de Cloudinary se limita a métricas, comparte solicitudes y tolera fallos", async () => {
+  const { usageReader } = await import("./resources.js");
+  let clock = 0,
+    calls = 0;
+  const read = usageReader(
+    async () => {
+      calls++;
+      if (calls === 2) throw Error("Servicio no disponible");
+      return {
+        storage: { usage: 42 },
+        credits: { usage: 2, limit: 15 },
+        secret: "privado",
+      };
+    },
+    () => clock,
+  );
+  const [a, b] = await Promise.all([read(), read()]);
+  assert.deepEqual(a, b);
+  assert.deepEqual(a, {
+    at: 0,
+    storage: 42,
+    bandwidth: null,
+    credits: 2,
+    limit: 15,
+  });
+  assert.equal(await read(), a);
+  assert.equal(calls, 1);
+  clock = 300001;
+  assert.equal(await read(), null);
+  assert.equal((await read()).at, clock);
+});

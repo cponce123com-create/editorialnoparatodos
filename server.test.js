@@ -1999,6 +1999,17 @@ test("editorial con PostgreSQL desechable", async (t) => {
   await t.test(
     "Preparación de lanzamiento privada y recuperación por código temporal",
     async () => {
+      await guest.get("/api/resources").expect(403);
+      await writer.get("/api/resources").expect(403);
+      const resources = await root
+        .get("/api/resources")
+        .expect("Cache-Control", /no-store/)
+        .expect(200);
+      assert(resources.body.database > 0 && resources.body.rss > 0);
+      assert(
+        resources.body.files.bytes >= 0 && resources.body.pages.entries >= 0,
+      );
+      assert(!resources.text.includes(env.DATABASE_URL));
       await guest.get("/api/launch").expect(403);
       await writer.get("/api/launch").expect(403);
       const status = (await root.get("/api/launch").expect(200)).body;

@@ -1,4 +1,7 @@
 const uiActions = {
+  resourceUsage: function () {
+    return refreshResources(this);
+  },
   deliveryLink: function () {
     return deliveryLink(this);
   },

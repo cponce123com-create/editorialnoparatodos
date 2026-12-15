@@ -204,9 +204,7 @@ Los libros de pago usan Work.sampleText para su muestra pública, con un máximo
 
 ## Auditoría · Puntos 2 y 3
 
-El workflow `.github/workflows/backup.yml` se programa a las 03:17 de Perú y admite ejecución manual. Solo se ejecuta en repositorios privados porque las personas con acceso de lectura pueden descargar artefactos. En el repositorio público queda omitido. Para activarlo, usa un repositorio privado con este workflow y `scripts/backup.mjs` en la rama principal o cambia la visibilidad del repositorio por decisión del propietario. Configura los secretos de Actions `DIRECT_URL` (conexión directa de Neon compatible con pg_dump) y `BACKUP_KEY` (64 caracteres hexadecimales). Comprueba que la política del repositorio permita 14 días. Guarda la clave por separado.
-
-Para mover la copia a un bucket privado compatible con S3, autentica el cliente del proveedor con permisos limitados de escritura, configura `BACKUP_BUCKET` y sustituye el paso de upload-artifact por `aws s3 cp "$RUNNER_TEMP/editorial.nptbackup" "s3://$BACKUP_BUCKET/editorial/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.nptbackup"`. Configura el endpoint del proveedor si corresponde y la caducidad de 14 días en el bucket. Comprueba la restauración en una base vacía según LANZAMIENTO-H.md. El proveedor y el destino quedan a elección del propietario.
+El respaldo es manual y cifrado. El flujo de GitHub solo admite ejecución manual en repositorios privados. En este repositorio público usa los comandos locales del lote S.
 
 Las rutas /privacidad, /terminos y /cookies contienen borradores marcados para revisar con abogado. Deben completarse la identidad legal, el contacto, los plazos, las condiciones comerciales y el Libro de Reclamaciones. El aviso de visitor es informativo. Entendido cierra el aviso y no expresa consentimiento para otros usos.
 
@@ -341,3 +339,24 @@ En **Ventas y regalías**, filtra por estado, mes de creación del pedido o text
 Tras registrar el cobro de una edición comercial publicada y disponible, el superadmin puede crear un enlace privado para PDF y EPUB. Cópialo en ese momento y envíalo al comprador por WhatsApp. Quien tenga el enlace puede descargar ambos formatos durante 48 horas. Regenerarlo invalida el anterior. Revocarlo impide nuevas descargas, pero no retira archivos ya descargados. Las obras sin edición completa conservan la entrega manual. Una preventa necesita alcanzar su fecha de lanzamiento.
 
 El historial muestra las fechas del pedido y del enlace más reciente, y el último envío de cada formato desde el servidor. No acredita recepción ni lectura. Confirma la entrega y registra el pago de regalías por separado. La migración `202612150023_delivery` añade la tabla Delivery y se aplica mediante `npm start`. Solo se almacena el resumen criptográfico de la clave. El dominio de `PUBLIC_URL` debe corresponder al servicio HTTPS publicado.
+
+## Recursos y respaldo manual · Lote S
+
+En **Preparar lanzamiento → Consultar consumo**, el superadmin puede consultar el tamaño de la base PostgreSQL actual, la memoria residente y el tiempo de actividad del proceso, las cachés, los errores HTTP recientes y el consumo que informa Cloudinary. Los datos de Cloudinary se reutilizan durante cinco minutos y solo se solicitan al pulsar el botón. Si faltan permisos o el proveedor no responde, los demás indicadores siguen disponibles. Los paneles de los proveedores siguen siendo necesarios para consultar horas de cómputo, facturación y cuotas globales.
+
+Para guardar la base en tu equipo instala las utilidades de PostgreSQL compatibles con tu servidor y configura `DIRECT_URL` y `BACKUP_KEY` en la terminal. Usa una clave aleatoria de 64 caracteres hexadecimales y consérvala separada del archivo. Guarda cada copia con un nombre nuevo.
+
+```sh
+node scripts/backup.mjs save editorial.nptbackup
+node scripts/backup.mjs verify editorial.nptbackup
+```
+
+El guardado verifica el archivo automáticamente. Para repetir la comprobación en otro equipo solo necesitas Node, el script, la copia y su clave. El modo `verify` comprueba el formato NPT1, la autenticación AES-256-GCM de todo el archivo y la firma PGDMP en memoria. Funciona sin red y sin extraer el volcado a disco. La copia incluye la base de datos y las referencias a imágenes, pero los archivos de Cloudinary requieren una copia aparte.
+
+Para comprobar la restauración completa usa exclusivamente una base de prueba vacía y configura `DIRECT_URL` con la conexión directa a esa base. Comprueba el destino antes de ejecutar en Bash lo siguiente.
+
+```sh
+RESTORE_CONFIRM=EMPTY_DATABASE node scripts/backup.mjs restore editorial.nptbackup
+```
+
+Verifica los recuentos de obras y pedidos en la base de prueba. Conserva también las claves de cifrado de la aplicación en un lugar seguro. No publiques archivos de respaldo ni claves en GitHub.
