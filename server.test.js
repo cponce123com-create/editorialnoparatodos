@@ -499,6 +499,15 @@ test("editorial con PostgreSQL desechable", async (t) => {
       "updated",
     ]);
     assert.match(body.content, /municipalidad/);
+    const manifest = JSON.parse(
+      (await guest.get("/manifest.webmanifest").expect(200)).text,
+    );
+    assert(manifest.icons.every((icon) => icon.purpose === "maskable"));
+    assert(
+      (await guest.get("/")).text.includes(
+        `name="theme-color" content="${manifest.theme_color}"`,
+      ),
+    );
     for (const route of [
       "/app-192.png",
       "/app-512.png",
