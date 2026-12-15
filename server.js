@@ -414,6 +414,28 @@ async function image(file) {
     );
   }
 }
+app.post("/api/cloud-test", admin, limit(5), async (r, s) => {
+  check(r.body.confirm === true);
+  check(env.CLOUDINARY_URL, 503, "Falta configurar Cloudinary");
+  const id = "editorial/diagnostico-" + token();
+  const buffer = await sharp({
+    create: { width: 8, height: 8, channels: 3, background: "#18332c" },
+  })
+    .png()
+    .toBuffer();
+  const result = await cloud.uploader.upload(
+    "data:image/png;base64," + buffer.toString("base64"),
+    { public_id: id, overwrite: false, timeout: 15000 },
+  );
+  check(result.public_id === id, 502, "Respuesta de imagen inesperada");
+  const removed = await cloud.uploader.destroy(id, { timeout: 15000 });
+  check(
+    removed.result === "ok",
+    502,
+    "Revisa la eliminación en Cloudinary de " + id,
+  );
+  s.json({ ok: true });
+});
 app.post("/api/illustrations", editorial, limit(45), upload, async (r, s) => {
   check(r.file, 400, "Selecciona una imagen");
   const src = await image(r.file);

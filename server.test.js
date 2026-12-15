@@ -1357,6 +1357,39 @@ test("editorial con PostgreSQL desechable", async (t) => {
       await writer.get("/api/launch").expect(403);
       const status = (await root.get("/api/launch").expect(200)).body;
       assert.equal(typeof status.demo, "number");
+      assert.equal(typeof status.scheduler, "boolean");
+      assert.equal(typeof status.overdue, "number");
+      await post(guest, "cloud-test", { confirm: true }).expect(403);
+      await post(writer, "cloud-test", { confirm: true }).expect(403);
+      await post(root, "cloud-test", {}).expect(400);
+      const { v2: cloud } = await import("cloudinary");
+      const before = env.CLOUDINARY_URL;
+      const { upload, destroy } = cloud.uploader;
+      try {
+        env.CLOUDINARY_URL = "simulada";
+        let created;
+        cloud.uploader.upload = async (src, opts) => {
+          assert.match(src, /^data:image\/png;base64,/);
+          assert.equal(opts.overwrite, false);
+          created = opts.public_id;
+          return { public_id: created };
+        };
+        cloud.uploader.destroy = async (id) => {
+          assert.equal(id, created);
+          return { result: "ok" };
+        };
+        await post(root, "cloud-test", { confirm: true }).expect(200, {
+          ok: true,
+        });
+        assert.match(created, /^editorial\/diagnostico-/);
+        cloud.uploader.destroy = async () => ({ result: "error" });
+        await post(root, "cloud-test", { confirm: true }).expect(502);
+      } finally {
+        cloud.uploader.upload = upload;
+        cloud.uploader.destroy = destroy;
+        if (before === undefined) delete env.CLOUDINARY_URL;
+        else env.CLOUDINARY_URL = before;
+      }
       assert(!("key" in status));
       await guest.get("/readyz").expect(200).expect({ ok: true });
       await post(guest, "email-request", {
