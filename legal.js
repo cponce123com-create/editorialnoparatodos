@@ -26,7 +26,7 @@ export function staticPage(
     )
     .replace(
       /<nav\b[^>]*><\/nav>/,
-      '<nav aria-label="Navegación principal"><a href="/">Inicio</a><a href="/catalogo">Catálogo</a><a href="/revista">Revista</a></nav>',
+      '<nav aria-label="Navegación principal"><a href="/">Inicio</a><a href="/catalogo">Catálogo</a><a href="/blog">Blog</a></nav>',
     )
     .replace(
       /<button\b[^>]*class="mobile"[^>]*>[\s\S]*?<\/button>/g,

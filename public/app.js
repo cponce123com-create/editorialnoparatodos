@@ -46,13 +46,24 @@ function rotate(n) {
     "deg) rotateZ(" +
     (Math.abs(angle) < 60 ? 2 : 0) +
     "deg)";
-  $(".rotate input").value = angle;
+  const slider = $(".rotate input");
+  slider.value = angle;
+  slider.setAttribute(
+    "aria-valuetext",
+    Math.abs(angle) === 180
+      ? "Contraportada"
+      : angle === 0
+        ? "Portada"
+        : angle + " grados",
+  );
 }
 function setup() {
   const b = $(".book");
   if (!b) return;
   rotate(28);
+  bindUIEvent(b, "dragstart", (event) => event.preventDefault());
   bindUIEvent(b, "pointerdown", (e) => {
+    if (!e.isPrimary || e.button !== 0) return;
     b.setPointerCapture(e.pointerId);
     let x = e.clientX,
       a = angle;
@@ -332,7 +343,7 @@ function libraryView() {
  <div class="columns"><section><h2>Para ti</h2><p>Elige tus temas. También usamos tus guardados, citas, lecturas y autores seguidos para ordenar las sugerencias.</p><div class="row interests">${topics.map((t, i) => `<button class="pill" aria-pressed="${!!item("topic", t)}" data-action="af0f132d6425f" data-click-args="${esc(JSON.stringify([i]))}">${item("topic", t) ? "✓ " : ""}${esc(t)}</button>`).join("")}</div>
  ${recs.length ? cards(recs) : "<p>Ya exploraste el catálogo. Pronto habrá nuevas lecturas.</p>"}
  <h3>Continuar leyendo</h3>${reading.map((w) => `<a class="row item between" href="${url(w)}#continuar">${esc(w.title)} <small>${item("progress", w.id).split(":")[1]} % →</small></a>`).join("") || "<p>Tu avance aparecerá al leer.</p>"}
- <h3>Guardados · ${saved.length}</h3>${saved.length ? cards(saved) : '<a href="/revista">Explorar la revista →</a>'}
+ <h3>Guardados · ${saved.length}</h3>${saved.length ? cards(saved) : '<a href="/blog">Explorar el blog →</a>'}
  ${annotationShelf()}<h3>Mis citas</h3>${citations.map((w) => '<a href="' + url(w) + '">' + esc(w.title) + "</a>" + notes(w.id)).join("") || "<p>Selecciona un fragmento al leer y pulsa Guardar cita.</p>"}</section>
  <aside><h3>Avisos · ${unread}</h3>${emailRecovery ? '<button data-action="a7659c397da4a">Recibir avisos pendientes por correo</button>' : ""}<button class="follow" data-action="aa2d165ff2687" data-click-args="${esc(JSON.stringify([!shelf.notify]))}">${shelf.notify ? "Pausar avisos" : "Activar avisos"}</button> ${unread ? '<button class="mark" data-action="a80bd8005fbef">Marcar como leídos</button>' : ""}
  ${shelf.alerts.map((x) => `<a class="notice" href="${works.some((w) => w.id === x.workId) ? "/obra/" + x.workId : "#mesa"}">${x.seen ? "" : "● "}${esc(x.message)}<small>${dateLabel(x)}</small></a>`).join("") || "<p>Aquí verás nuevas publicaciones de los autores que sigues y respuestas aprobadas.</p>"}
@@ -452,7 +463,7 @@ function home(settings = coverSettings, index = featured) {
     .map((g) => `<a href="#catalogo/${encodeURIComponent(g)}">${esc(g)}</a>`)
     .join(
       "",
-    )}</div>${cards(list.slice(0, settings.count))}</section>${settings.magazine && m.length ? '<section class="dark"><div class="row between"><h2>Revista abierta</h2><a href="/revista">Ver revista →</a></div><div class="stories">' + m.slice(0, 4).map(tile).join("") + "</div></section>" : ""}${folioLinks()}${about(settings)}`;
+    )}</div>${cards(list.slice(0, settings.count))}</section>${settings.magazine && m.length ? '<section class="dark"><div class="row between"><h2>Blog abierto</h2><a href="/blog">Ver blog →</a></div><div class="stories">' + m.slice(0, 4).map(tile).join("") + "</div></section>" : ""}${folioLinks()}${about(settings)}`;
 }
 function slide(d) {
   featured = (featured + d + works.length) % works.length;
@@ -576,7 +587,7 @@ function changeStream(name) {
 function magazine() {
   const topics = [...new Set(mag().map((w) => w.genre))],
     writers = [...new Map(mag().map((w) => [w.authorId, w])).values()];
-  return `<div class="magazine"><div class="row between"><div><div class="label">No Para Todos · Lecturas libres</div><h1>Blog <i>abierto</i></h1></div><a class="btn" href="${user && user.role !== "READER" ? "#columna" : "#publicar"}">✎ Escribir</a></div>${folioLinks()}${leadStory()}<div class="columns"><div><div class="tabs">${["Recientes", "Para ti", "Siguiendo", "Populares", "Guardados"].map((x) => `<button class="${stream === x ? "current" : ""}" data-action="ad9b0af7d55f4" data-click-args="${esc(JSON.stringify([x]))}">${x}</button>`).join("")}</div><div class="row searchrow"><input type="search" aria-label="Buscar en la revista" placeholder="Buscar en la revista" value="${esc(query)}" data-input-action="abfe139eaee1a"><select aria-label="Tema" data-change-action="a35d607747117"><option value="">Todos los temas</option>${topics.map((x) => `<option ${topic === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></div><div id="entries">${entries()}</div></div><aside><h3>Selección editorial</h3>${mag()
+  return `<div class="magazine"><div class="row between"><div><div class="label">No Para Todos · Lecturas libres</div><h1>Blog <i>abierto</i></h1></div><a class="btn" href="${user && user.role !== "READER" ? "#columna" : "#publicar"}">✎ Escribir</a></div>${folioLinks()}${leadStory()}<div class="columns"><div><div class="tabs">${["Recientes", "Para ti", "Siguiendo", "Populares", "Guardados"].map((x) => `<button class="${stream === x ? "current" : ""}" data-action="ad9b0af7d55f4" data-click-args="${esc(JSON.stringify([x]))}">${x}</button>`).join("")}</div><div class="row searchrow"><input type="search" aria-label="Buscar en el blog" placeholder="Buscar en el blog" value="${esc(query)}" data-input-action="abfe139eaee1a"><select aria-label="Tema" data-change-action="a35d607747117"><option value="">Todos los temas</option>${topics.map((x) => `<option ${topic === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></div><div id="entries">${entries()}</div></div><aside><h3>Selección editorial</h3>${mag()
     .slice()
     .sort(
       (a, b) =>
@@ -677,7 +688,7 @@ async function read(w) {
         (x.authorId === w.authorId || x.genre === w.genre || x.kind === w.kind),
     )
     .slice(0, 3);
-  return `<section class="${theme}"><progress id="readingProgress" max="100" value="0"></progress><article class="read essay"><div class="row between"><a href="${w.kind === "Libro" ? url(w) : "/revista"}">← Volver</a>${readingControls(w)}</div><br><span class="label">${esc(w.kind)} · ${esc(w.genre)}</span><h1>${esc(w.title)}</h1><p class="dek">${esc(w.summary)}</p><div class="row">${byline(w)}${followButton(w.authorId)}<small>${short(w)}</small></div>${countdown(w)}${community(w, d)}${episodeNav(w)}${w.kind === "Libro" ? "" : coverFigure(w)}<p>${w.cents && !d.content ? "Muestra pendiente de confirmación editorial" : w.cents ? "Muestra · Fragmento " + (step + 1) + " de " + parts.length : "Lectura íntegra"}</p><div data-parts="${w.cents ? parts.length : 1}" class="prose ${d.articleHtml ? "articleBody" : ""}" style="font:${size}px/1.75 Georgia">${d.articleHtml || formatText(w.cents ? parts[step] : parts.join("\n\n"))}</div><button id="markSelection" class="btn" data-id="${w.id}" hidden>Subrayar y anotar</button><div id="annotations" data-id="${w.id}"></div>${gallery(w)}<div class="row interactions">${w.cents && step ? '<button data-action="a63cce69ebac0">← Anterior</button>' : ""}${w.cents && step + 1 < parts.length ? '<button class="pill" data-action="a7a23b000fef0">Siguiente fragmento →</button>' : ""}${buy(w)}<button data-action="aaf4c1f817002" data-click-args="${esc(JSON.stringify([w.id]))}">Guardar cita</button></div>${notes(w.id)}${episodeNav(w)}${shelving(w)}${share(w)}${rating(w)}<div class="item">${author(w.author)}<p>${esc(w.author.bio)}</p></div>${thread(w, d)}${related.length ? "<h3>Para seguir leyendo</h3>" + related.map(storyCard).join("") : ""}</article></section>`;
+  return `<section class="${theme}"><progress id="readingProgress" max="100" value="0"></progress><article class="read essay"><div class="row between"><a href="${w.kind === "Libro" ? url(w) : "/blog"}">← Volver</a>${readingControls(w)}</div><br><span class="label">${esc(w.kind)} · ${esc(w.genre)}</span><h1>${esc(w.title)}</h1><p class="dek">${esc(w.summary)}</p><div class="row">${byline(w)}${followButton(w.authorId)}<small>${short(w)}</small></div>${countdown(w)}${community(w, d)}${episodeNav(w)}${w.kind === "Libro" ? "" : coverFigure(w)}<p>${w.cents && !d.content ? "Muestra pendiente de confirmación editorial" : w.cents ? "Muestra · Fragmento " + (step + 1) + " de " + parts.length : "Lectura íntegra"}</p><div data-parts="${w.cents ? parts.length : 1}" class="prose ${d.articleHtml ? "articleBody" : ""}" style="font:${size}px/1.75 Georgia">${d.articleHtml || formatText(w.cents ? parts[step] : parts.join("\n\n"))}</div><button id="markSelection" class="btn" data-id="${w.id}" hidden>Subrayar y anotar</button><div id="annotations" data-id="${w.id}"></div>${gallery(w)}<div class="row interactions">${w.cents && step ? '<button data-action="a63cce69ebac0">← Anterior</button>' : ""}${w.cents && step + 1 < parts.length ? '<button class="pill" data-action="a7a23b000fef0">Siguiente fragmento →</button>' : ""}${buy(w)}<button data-action="aaf4c1f817002" data-click-args="${esc(JSON.stringify([w.id]))}">Guardar cita</button></div>${notes(w.id)}${episodeNav(w)}${shelving(w)}${share(w)}${rating(w)}<div class="item">${author(w.author)}<p>${esc(w.author.bio)}</p></div>${thread(w, d)}${related.length ? "<h3>Para seguir leyendo</h3>" + related.map(storyCard).join("") : ""}</article></section>`;
 }
 window.addEventListener(
   "scroll",
@@ -1322,7 +1333,7 @@ async function render() {
       ? w.title
       : {
           catalogo: "Catálogo",
-          revista: "Revista abierta",
+          revista: "Blog abierto",
           autor: works.find((x) => x.authorId === id)?.author.name,
         }[r] || "Editorial independiente") + " · No Para Todos";
   switch (r) {
@@ -1664,7 +1675,7 @@ function writerPage(id) {
  <div class="tabs">${[
    ["all", "Todo", list],
    ["books", "Libros", books],
-   ["posts", "Revista", posts],
+   ["posts", "Blog", posts],
  ]
    .filter((x) => x[2].length)
    .map(

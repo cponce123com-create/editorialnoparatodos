@@ -69,7 +69,7 @@ function explore() {
    works.map((w) => w.author.city),
  )}
  <select id="duration" aria-label="Duración" data-change-action="a188c4cc69c1a"><option value="">Duración</option><option value="5">Hasta 5 min</option><option value="15">6 a 15 min</option><option value="16">Más de 15 min</option></select>
- <select id="discoverType" aria-label="Mostrar" data-change-action="a188c4cc69c1a"><option value="">Todo el catálogo</option><option value="free">Solo gratis</option><option value="book">Libros</option><option value="mag">Revista</option><option value="new">Autores emergentes</option><option value="unknown">Autores por descubrir</option></select>
+ <select id="discoverType" aria-label="Mostrar" data-change-action="a188c4cc69c1a"><option value="">Todo el catálogo</option><option value="free">Solo gratis</option><option value="book">Libros</option><option value="mag">Blog</option><option value="new">Autores emergentes</option><option value="unknown">Autores por descubrir</option></select>
  <button data-action="ad526c7a828b5">Limpiar filtros</button></div></div>
  <p id="hitCount" aria-live="polite">${works.length} publicaciones · El tiempo en libros de pago corresponde a la muestra.</p><div id="results">${cards(works)}</div>`;
 }

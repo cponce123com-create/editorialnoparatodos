@@ -81,7 +81,7 @@ html {
 .wrap,
 .read,
 .section {
-  animation: appear 0.55s ease both;
+  animation: appear 0.28s ease-out both;
 }
 .stage {
   animation-name: stagein;
@@ -286,8 +286,12 @@ html {
 }
 .book {
   transform-style: preserve-3d;
+  touch-action: pan-y pinch-zoom;
 }
 .rotate {
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: center;
   box-shadow: 0 3px 12px #24160018;
 }
 .hero .stage:before {
