@@ -48,11 +48,36 @@ try {
   await page.locator('[data-layout="list"]').click();
   await page.locator("#results.listView .card").first().waitFor();
   await checkWidths("Lista");
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.reload();
+  await page.locator("#results.listView .card").first().waitFor();
+  const drawer = page.locator(".filterDrawer");
+  assert.equal(await drawer.evaluate((d) => d.open), false);
+  await drawer.locator("summary").click();
+  await page.selectOption("#genre", { index: 1 });
+  await page.locator("#activeFilters").getByText("(1)").waitFor();
+  await checkWidths("Filtros abiertos");
   await page.locator('[data-layout="grid"]').click();
   assert.equal(await page.locator("#results.listView").count(), 0);
   await page.goto("http://localhost:3000/");
   await page.locator(".hero .controls").waitFor();
   await checkWidths("Inicio");
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.getByRole("button", { name: "Menú", exact: true }).click();
+  await page.locator(".mobileMenu a[href='/convocatorias']").waitFor();
+  assert(
+    await page
+      .locator("dialog")
+      .evaluate((d) => d.scrollWidth <= d.clientWidth),
+  );
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(
+    () => document.activeElement === document.querySelector("header .mobile"),
+  );
+  const next = page.getByRole("button", { name: "Siguiente destacado" });
+  await next.focus();
+  await page.keyboard.press("Enter");
+  assert(await next.evaluate((b) => b === document.activeElement));
   await page.goto("http://localhost:3000/obra/demo6");
   await page.locator(".readerSignature").waitFor();
   await page.locator(".typeTools summary").click();

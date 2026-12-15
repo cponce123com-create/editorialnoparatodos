@@ -1,4 +1,11 @@
 const uiActions = {
+  workPage: function () {
+    filterWorks(Number(this.dataset.page));
+    const first = $("#workRows [data-work-state]:not([hidden])");
+    first.tabIndex = -1;
+    first.focus();
+    first.scrollIntoView({ block: "start" });
+  },
   catalogLayout: function () {
     try {
       localStorage.setItem("catalogLayout", this.dataset.layout);

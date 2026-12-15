@@ -91,7 +91,7 @@ function explore() {
   return `<div class="discover"><div class="label">${onlyBooks() ? "Editorial · Libros" : "Buscar en toda la web"}</div><h1>¿Qué quieres leer?</h1>
  <div class="discoverQuery"><input id="q" type="search" maxlength="100" placeholder="Título, autor, personaje o frase…" aria-label="Buscar en el catálogo" list="hints" autocomplete="off" data-input-action="af0f852c2508b"><datalist id="hints"></datalist><button class="btn" data-action="a622ed4facbff">Sorpréndeme ↗</button></div>
  <div class="row moods">${moods.map((m) => `<button class="pill" aria-pressed="false" data-mood="${m}" data-action="aa57ea39d1d7b">${m}</button>`).join("")}</div>
- <div class="discoverFilters">${chooseFilter(
+ <details class="filterDrawer" ${window.matchMedia?.("(max-width: 700px)").matches && !location.hash.startsWith("#catalogo/") ? "" : "open"}><summary>Filtros <span id="activeFilters"></span></summary><div class="discoverFilters">${chooseFilter(
    "genre",
    "Género",
    catalogPage?.genres ?? works.map((w) => w.genre),
@@ -106,7 +106,7 @@ function explore() {
  )}
  <select id="duration" aria-label="Duración" data-change-action="a188c4cc69c1a"><option value="">Duración</option><option value="5">Hasta 5 min</option><option value="15">6 a 15 min</option><option value="16">Más de 15 min</option></select>
  <select id="discoverType" aria-label="Mostrar" data-change-action="a188c4cc69c1a"><option value="">Todo el catálogo</option><option value="free">Solo gratis</option>${onlyBooks() ? "" : '<option value="book">Libros</option><option value="mag">Blog</option>'}<option value="new">Autores emergentes</option><option value="unknown">Autores por descubrir</option></select>
- <button data-action="ad526c7a828b5">Limpiar filtros</button></div></div>
+ <button data-action="ad526c7a828b5">Limpiar filtros</button></div></details></div>
  <div class="resultsBar"><p id="hitCount" aria-live="polite">${catalogPage?.total ?? works.length} publicaciones · El tiempo en libros de pago corresponde a la muestra.</p><div class="viewSwitch" role="group" aria-label="Vista de resultados"><button data-action="catalogLayout" aria-pressed="${!list}" data-layout="grid">Portadas</button><button data-action="catalogLayout" aria-pressed="${list}" data-layout="list">Lista</button></div></div><div id="results" class="${list ? "listView" : ""}">${cards(direct && !catalogPage ? works.slice((page - 1) * 12, page * 12) : works)}</div>${direct ? pageLinks(page, catalogPage?.total ?? works.length) : ""}`;
 }
 function moodFilter(button) {
@@ -121,6 +121,10 @@ let searchTimer,
   searchSequence = 0,
   searchResults;
 function filter() {
+  const count = [
+    ...document.querySelectorAll(".discoverFilters select"),
+  ].filter((s) => s.value).length;
+  $("#activeFilters").textContent = count ? "(" + count + ")" : "";
   const input = $("#q");
   if (catalogPage) {
     completeCatalog()

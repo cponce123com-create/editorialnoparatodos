@@ -83,9 +83,9 @@ function jacketSource(url) {
 }
 function openNavigation() {
   popup(
-    '<div class="label">No Para Todos</div><div class="mobileMenu">' +
+    '<div class="label">No Para Todos</div><nav class="mobileMenu" aria-label="Menú móvil">' +
       nav.innerHTML +
-      '<a href="#guardados">Guardados</a></div>',
+      '<a href="/convocatorias">Convocatorias</a></nav><div class="quickLinks"><a class="pill" href="#buscar">Buscar</a><a class="pill" href="#guardados">Guardados</a></div>',
   );
 }
 function about(settings = coverSettings) {
@@ -478,6 +478,10 @@ function tile(w) {
 }
 const books = () => works.filter((w) => w.kind === "Libro"),
   mag = () => works.filter((w) => w.kind !== "Libro");
+function heroMarkup(settings, i) {
+  const w = works[i];
+  return `<section class="hero tone-${settings.palette}"><div class="vista" aria-hidden="true"><svg viewBox="0 0 220 100"><path d="M7 60q15 2 22 11q3-8 18-12q-12 8-17 18Q16 64 7 60M58 25q23 0 34 13q9-13 36-16q-23 8-35 25Q79 30 58 25M142 65q13 1 18 9q8-8 21-8q-12 4-21 13q-6-9-18-14"/></svg></div><div class="copy"><div class="label">${esc(settings.label)} · ${esc(w.genre)}</div><h1>${titles[i]}</h1><a class="author" href="/autor/${w.authorId}">${esc(w.author.name)}</a><p>${esc(w.summary.slice(0, 200))}</p><div class="row"><a class="btn" href="${url(w)}#leer">${w.cents ? "Leer muestra" : "Leer gratis"}</a><a class="pill" href="${url(w)}">Ver ficha ↗</a></div><div class="row controls" role="group" aria-label="Publicaciones destacadas"><button class="circle" aria-label="Anterior destacado" data-action="af047de59e0e4">←</button><button class="circle" aria-label="Siguiente destacado" data-action="a44f9ee2a0f03">→</button><span aria-live="polite">${String(i + 1).padStart(2, "0")} / ${String(works.length).padStart(2, "0")}</span><div class="line"><div style="width:${(100 * (i + 1)) / works.length}%"></div></div></div></div>${w.kind === "Libro" ? stage(i) : '<img style="width:100%;padding:25px" src="' + esc(w.cover) + '" alt="' + esc(w.coverAlt || "Portada de " + w.title) + '">'}</section>`;
+}
 function home(settings = coverSettings, index = featured) {
   const list = books(),
     m = mag(),
@@ -489,11 +493,12 @@ function home(settings = coverSettings, index = featured) {
     );
   const i = works.indexOf(w),
     links = m
+      .slice(0, 12)
       .map(
         (x) => `<a href="${url(x)}">　✳　${esc(x.title)} · Lectura libre　</a>`,
       )
       .join("");
-  return `${settings.announcement ? '<div class="homeNotice">' + esc(settings.announcement) + "</div>" : ""}<section class="hero tone-${settings.palette}"><div class="vista" aria-hidden="true"><svg viewBox="0 0 220 100"><path d="M7 60q15 2 22 11q3-8 18-12q-12 8-17 18Q16 64 7 60M58 25q23 0 34 13q9-13 36-16q-23 8-35 25Q79 30 58 25M142 65q13 1 18 9q8-8 21-8q-12 4-21 13q-6-9-18-14"/></svg></div><div class="copy"><div class="label">${esc(settings.label)} · ${esc(w.genre)}</div><h1>${titles[i]}</h1><a class="author" href="/autor/${w.authorId}">${esc(w.author.name)}</a><p>${esc(w.summary.slice(0, 200))}</p><div class="row"><a class="btn" href="${url(w)}#leer">${w.cents ? "Leer muestra" : "Leer gratis"}</a><a class="pill" href="${url(w)}">Ver ficha ↗</a></div><div class="row controls" role="group" aria-label="Publicaciones destacadas"><button class="circle" aria-label="Anterior destacado" data-action="af047de59e0e4">←</button><button class="circle" aria-label="Siguiente destacado" data-action="a44f9ee2a0f03">→</button><span aria-live="polite">${String(i + 1).padStart(2, "0")} / ${String(works.length).padStart(2, "0")}</span><div class="line"><div style="width:${(100 * (i + 1)) / works.length}%"></div></div></div></div>${w.kind === "Libro" ? stage(i) : '<img style="width:100%;padding:25px" src="' + esc(w.cover) + '" alt="' + esc(w.coverAlt || "Portada de " + w.title) + '">'}</section>${settings.rail && links ? '<div class="rail"><span>' + links + "</span><span>" + links + "</span></div>" : ""}<section class="wrap newBooks"><div class="row between"><h2>${esc(settings.heading)}</h2><a href="/catalogo">Catálogo completo →</a></div><div class="genreTrail">${[
+  return `${settings.announcement ? '<div class="homeNotice">' + esc(settings.announcement) + "</div>" : ""}${heroMarkup(settings, i)}${settings.rail && links ? '<div class="rail"><span>' + links + '</span><span aria-hidden="true" inert>' + links + "</span></div>" : ""}<section class="wrap newBooks"><div class="row between"><h2>${esc(settings.heading)}</h2><a href="/catalogo">Catálogo completo →</a></div><div class="genreTrail">${[
     ...new Set(list.map((x) => x.genre)),
   ]
     .slice(0, 8)
@@ -503,8 +508,22 @@ function home(settings = coverSettings, index = featured) {
     )}</div>${cards(list.slice(0, settings.count))}</section>${settings.magazine && m.length ? '<section class="dark"><div class="row between"><h2>Blog abierto</h2><a href="/blog">Ver blog →</a></div><div class="stories">' + m.slice(0, 4).map(tile).join("") + "</div></section>" : ""}${folioLinks()}${about(settings)}`;
 }
 function slide(d) {
+  const hero = main.querySelector(".hero");
+  if (!hero || !works.length) return;
+  const focus = hero.contains(document.activeElement)
+    ? document.activeElement.dataset.action
+    : null;
   featured = (featured + d + works.length) % works.length;
-  render();
+  hero.outerHTML = heroMarkup(coverSettings, featured);
+  setup();
+  if (focus)
+    main
+      .querySelector('.hero [data-action="' + focus + '"]')
+      ?.focus({ preventScroll: true });
+  const announcement = document.getElementById("routeAnnouncement");
+  if (announcement)
+    announcement.textContent =
+      works[featured].title + " · " + (featured + 1) + " de " + works.length;
 }
 function share(w) {
   const u = location.origin + url(w);
@@ -1151,7 +1170,7 @@ async function panel(area = "editorial") {
   const items = panelData.works.filter((w) =>
     blog ? w.kind !== "Libro" : w.kind === "Libro",
   );
-  return `<div class="row between"><span class="label">${root ? "Superadmin" : "Escritor"}</span><button data-action="ab079fbffe9c9">Cerrar sesión</button></div><h1 class="deskTitle">${blog ? "Mi blog" : "Mi editorial"} <span>${esc(user.name)}</span></h1><nav class="workspaceTabs" aria-label="Área de trabajo"><a class="pill" ${blog ? "" : 'aria-current="page"'} href="#panel">Editorial · libros</a> <a class="pill" ${blog ? 'aria-current="page"' : ""} href="#panel-blog">Blog · panfletos y columnas</a></nav>${blog ? "" : root ? deskTasks(await api("control")) : '<a class="pill" href="#ventas">Mis ventas y regalías</a>'}<div class="deskLinks"><a href="#mesa">Mesa editorial</a><a href="#difusion">Lectores y difusión</a><a href="/convocatorias">Convocatorias</a>${root ? '<a href="#ediciones">Ediciones</a><a href="#clubes">Clubes</a>' : ""}<a href="#biblioteca">Mi biblioteca y avisos</a></div><div class="row">${blog ? '<a href="#columna" class="btn">+ Escribir columna o panfleto</a>' : '<a href="#editar" class="pill">+ Libro</a><button class="btn" data-action="a9f4c0392695a">+ Original privado</button>'}<button data-action="ad303ee0cc076">Mi perfil</button><button data-action="ad9c4f4ef340b">Cambiar contraseña</button>${root ? '<button class="pill" data-action="a86849427b1fd">Crear escritor</button>' : ""}</div><div class="stats"><div>Publicaciones<b>${items.length}</b></div><div>En revisión<b>${items.filter((w) => w.state === "REVIEW").length}</b></div>${blog ? "" : `<div>Pedidos recientes<b>${orders.length}</b></div>`}</div>${root && !blog ? staffPanel() : ""}${insights(root, blog)}${blog ? sagaPanel() : ""}<h2>Obras</h2><div class="row workFilters"><input placeholder="Buscar por título o autor" id="workQuery" aria-label="Buscar obras del panel por título o autor" data-input-action="aeac2c43379f6"><select id="workFilter" aria-label="Estado" data-change-action="a8b9d0e58fed6"><option value="">Todos los estados</option><option value="REVIEW">En revisión</option><option value="DRAFT">Borradores</option><option value="PUBLISHED">Publicados</option><option value="HIDDEN">Ocultos</option></select><output id="workCount">${items.length} de ${items.length}</output></div>${items.map((w, j) => `<div class="row item" data-work-state="${w.state}"><img loading="lazy" decoding="async" src="${esc(w.cover)}" alt="${esc("Portada de " + (w.title || "publicación"))}"><strong>${esc(w.title || "Sin título")} · ${esc(w.author.name)}</strong><span class="stateTag">${{ REVIEW: "En revisión", DRAFT: "Borrador", PUBLISHED: "Publicado", HIDDEN: "Oculto" }[w.state]}</span>${w.seriesId ? " · T" + w.season + " / " + w.episode : ""}${w.state === "REVIEW" && w.authorId === user.id ? `<button data-action="a130416ee489e" data-click-args="${esc(JSON.stringify([w.id]))}">Notas privadas</button>` : ""}${w.scheduled ? " · " + localDate(w.scheduled) : ""}${w.state === "DRAFT" && w.kind === "Libro" && w.authorId === user.id ? `<button class="pill" data-action="a18d6d0f877c0" data-click-args="${esc(JSON.stringify([w.id]))}">Copiar a mesa</button>` : ""}${w.state === "DRAFT" && w.authorId === user.id ? '<a href="#editar/' + w.id + '">Editar</a>' : ""}${w.state === "PUBLISHED" ? `<button class="pill" data-action="aa51855fb3238" data-click-args="${esc(JSON.stringify([w.id]))}">Crear para redes</button>` : ""}${w.state === "PUBLISHED" && ["Opinión", "Panfleto"].includes(w.kind) && w.authorId === user.id ? `<form data-path="blog-draft/${w.id}"><input type="hidden" name="updated" value="${w.updated}"><button class="pill" value="draft">Retirar a borrador para editar</button></form>` : ""}${root ? reviewButton(j) : ""}</div>`).join("")}${blog ? "" : `<h3>Pedidos</h3><a class="pill" href="#ventas">Consultar ventas y liquidaciones →</a>`}`;
+  return `<div class="row between"><span class="label">${root ? "Superadmin" : "Escritor"}</span><button data-action="ab079fbffe9c9">Cerrar sesión</button></div><h1 class="deskTitle">${blog ? "Mi blog" : "Mi editorial"} <span>${esc(user.name)}</span></h1><nav class="workspaceTabs" aria-label="Área de trabajo"><a class="pill" ${blog ? "" : 'aria-current="page"'} href="#panel">Editorial · libros</a> <a class="pill" ${blog ? 'aria-current="page"' : ""} href="#panel-blog">Blog · panfletos y columnas</a></nav>${blog ? "" : root ? deskTasks(await api("control")) : '<a class="pill" href="#ventas">Mis ventas y regalías</a>'}<div class="deskLinks"><a href="#mesa">Mesa editorial</a><a href="#difusion">Lectores y difusión</a><a href="/convocatorias">Convocatorias</a>${root ? '<a href="#ediciones">Ediciones</a><a href="#clubes">Clubes</a>' : ""}<a href="#biblioteca">Mi biblioteca y avisos</a></div><div class="row">${blog ? '<a href="#columna" class="btn">+ Escribir columna o panfleto</a>' : '<a href="#editar" class="pill">+ Libro</a><button class="btn" data-action="a9f4c0392695a">+ Original privado</button>'}<button data-action="ad303ee0cc076">Mi perfil</button><button data-action="ad9c4f4ef340b">Cambiar contraseña</button>${root ? '<button class="pill" data-action="a86849427b1fd">Crear escritor</button>' : ""}</div><div class="stats"><div>Publicaciones<b>${items.length}</b></div><div>En revisión<b>${items.filter((w) => w.state === "REVIEW").length}</b></div>${blog ? "" : `<div>Pedidos recientes<b>${orders.length}</b></div>`}</div>${root && !blog ? staffPanel() : ""}${insights(root, blog)}${blog ? sagaPanel() : ""}<h2>Obras</h2><div class="row workFilters"><input placeholder="Buscar por título o autor" id="workQuery" aria-label="Buscar obras del panel por título o autor" data-input-action="aeac2c43379f6"><select id="workFilter" aria-label="Estado" data-change-action="a8b9d0e58fed6"><option value="">Todos los estados</option><option value="REVIEW">En revisión</option><option value="DRAFT">Borradores</option><option value="PUBLISHED">Publicados</option><option value="HIDDEN">Ocultos</option></select><output id="workCount">${items.length} de ${items.length}</output></div><div id="workRows">${items.map((w, j) => `<div class="row item" data-work-state="${w.state}"><img loading="lazy" decoding="async" src="${esc(w.cover)}" alt="${esc("Portada de " + (w.title || "publicación"))}"><strong>${esc(w.title || "Sin título")} · ${esc(w.author.name)}</strong><span class="stateTag">${{ REVIEW: "En revisión", DRAFT: "Borrador", PUBLISHED: "Publicado", HIDDEN: "Oculto" }[w.state]}</span>${w.seriesId ? " · T" + w.season + " / " + w.episode : ""}${w.state === "REVIEW" && w.authorId === user.id ? `<button data-action="a130416ee489e" data-click-args="${esc(JSON.stringify([w.id]))}">Notas privadas</button>` : ""}${w.scheduled ? " · " + localDate(w.scheduled) : ""}${w.state === "DRAFT" && w.kind === "Libro" && w.authorId === user.id ? `<button class="pill" data-action="a18d6d0f877c0" data-click-args="${esc(JSON.stringify([w.id]))}">Copiar a mesa</button>` : ""}${w.state === "DRAFT" && w.authorId === user.id ? '<a href="#editar/' + w.id + '">Editar</a>' : ""}${w.state === "PUBLISHED" ? `<button class="pill" data-action="aa51855fb3238" data-click-args="${esc(JSON.stringify([w.id]))}">Crear para redes</button>` : ""}${w.state === "PUBLISHED" && ["Opinión", "Panfleto"].includes(w.kind) && w.authorId === user.id ? `<form data-path="blog-draft/${w.id}"><input type="hidden" name="updated" value="${w.updated}"><button class="pill" value="draft">Retirar a borrador para editar</button></form>` : ""}${root ? reviewButton(j) : ""}</div>`).join("")}</div><div id="workPages"></div>${blog ? "" : `<h3>Pedidos</h3><a class="pill" href="#ventas">Consultar ventas y liquidaciones →</a>`}`;
 }
 async function panelWork(id) {
   return (await api("panel-editor?obra=" + encodeURIComponent(id))).works[0];
@@ -1571,6 +1590,7 @@ async function render() {
       "afterbegin",
       '<p role="status" class="sessionWarning">No pudimos comprobar tu sesión. Puedes seguir leyendo. <a href="">Reintentar conexión</a></p>',
     );
+  if ($("#workRows")) filterWorks();
   if (r === "portada" && $("#frontFields")) frontPreview();
   if (r === "ventas") refreshRate($("[data-management=rate]"));
   hydrate(main);

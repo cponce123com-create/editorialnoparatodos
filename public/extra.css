@@ -2914,3 +2914,127 @@ main h1[tabindex="-1"]:focus-visible {
 .sessionWarning a {
   text-decoration: underline;
 }
+
+/* Controles de navegación y lectura */
+:root {
+  --control-height: 44px;
+  --paper-warm: #f0e9dc;
+  --forest-ink: #153d36;
+}
+.mobileMenu {
+  display: grid;
+  gap: 0;
+  align-items: stretch;
+  width: min(72vw, 360px);
+  min-width: 0;
+}
+.mobileMenu a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--control-height);
+  padding: 10px 4px;
+  font-size: clamp(18px, 5vw, 23px);
+}
+.mobileMenu a[aria-current]::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.quickLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.quickLinks a,
+.pageLinks .pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--control-height);
+  padding: 10px 15px;
+}
+.quickLinks a {
+  flex: 1;
+  background: var(--paper-warm);
+  color: var(--forest-ink);
+  border-color: transparent;
+}
+.filterDrawer {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.filterDrawer summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 12px 0;
+  color: #fff6df;
+  font-size: 15px;
+  border-top: 1px solid #ffffff42;
+}
+.filterDrawer summary::marker {
+  color: #ffca95;
+}
+#activeFilters {
+  color: #ffca95;
+}
+.rail:focus-within {
+  overflow-x: auto;
+}
+.rail:focus-within span {
+  animation: none;
+}
+.rail:focus-within span + span {
+  display: none;
+}
+.rail a:focus-visible {
+  outline-color: white;
+  outline-offset: 3px;
+}
+#workRows .item {
+  scroll-margin-top: 24px;
+}
+#workPages p {
+  padding: 20px;
+  text-align: center;
+  background: var(--paper-warm);
+  border-radius: 10px;
+}
+@media (max-width: 700px) {
+  .filterDrawer select,
+  .filterDrawer button,
+  .viewSwitch button,
+  .hero .controls .circle,
+  .moods .pill,
+  .workspaceTabs .pill,
+  .workFilters :is(input, select) {
+    min-height: var(--control-height);
+    min-width: var(--control-height);
+  }
+  .discover input,
+  .filterDrawer select,
+  .workFilters :is(input, select),
+  .searchrow :is(input, select) {
+    font-size: 16px;
+  }
+  .discoverFilters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .discover .moods {
+    scroll-snap-type: x proximity;
+  }
+  .discover .moods .pill {
+    scroll-snap-align: start;
+  }
+  .pageLinks {
+    gap: 8px;
+    font-size: 13px;
+  }
+  .pageLinks .pill {
+    font-size: 13px;
+    padding: 8px 10px;
+  }
+}

@@ -617,3 +617,53 @@ test("El blog conserva el enlace a la página y vuelve a la primera al buscar", 
     w.close();
   }
 });
+
+test("Cambiar de destacado mantiene el foco y el resto de la portada", async () => {
+  const w = await view("/");
+  try {
+    const q = (s) => w.document.querySelector(s);
+    const old = q(".newBooks");
+    const button = q('[aria-label="Siguiente destacado"]');
+    button.focus();
+    button.click();
+    assert.equal(q(".hero h1").textContent, works[1].title);
+    assert.equal(old, q(".newBooks"));
+    assert.equal(
+      w.document.activeElement,
+      q('[aria-label="Siguiente destacado"]'),
+    );
+    assert(q(".rail span[aria-hidden=true][inert]"));
+    q('[aria-label="Anterior destacado"]').click();
+    assert.equal(q(".hero h1").textContent, works[0].title);
+  } finally {
+    w.close();
+  }
+});
+test("El panel divide las filas y filtra todas las páginas sin distinguir tildes", async () => {
+  const w = await view("/");
+  try {
+    const q = (s) => w.document.querySelector(s);
+    q("main").innerHTML =
+      '<input id="workFilter"><input id="workQuery"><output id="workCount"></output><div id="workPages"></div>' +
+      Array.from(
+        { length: 21 },
+        (_, i) =>
+          '<div data-work-state="DRAFT"><strong>' +
+          (i === 20 ? "Río" : "Campo") +
+          "</strong></div>",
+      ).join("");
+    w.filterWorks();
+    assert.equal(
+      w.document.querySelectorAll("[data-work-state]:not([hidden])").length,
+      20,
+    );
+    w.filterWorks(2);
+    assert.equal(q("[data-work-state]:not([hidden])").textContent, "Río");
+    q("#workQuery").value = "rio";
+    w.filterWorks();
+    assert.equal(q("#workCount").textContent, "1 de 21");
+    assert(!q("#workPages button"));
+  } finally {
+    w.close();
+  }
+});
