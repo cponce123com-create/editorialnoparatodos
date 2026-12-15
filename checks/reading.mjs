@@ -39,6 +39,15 @@ try {
   await page.keyboard.press("Escape");
   await open("/obra/demo6");
   await page.locator(".essay .prose").waitFor();
+  await page.locator(".typeTools summary").click();
+  await click("Columna estrecha");
+  await page.locator(".prose.narrowReading").waitFor();
+  await page.reload();
+  await page.locator(".prose.narrowReading").waitFor();
+  await open("/#biblioteca");
+  await click("Historial de lectura");
+  await page.locator('.readingList a[href="/obra/demo6#continuar"]').click();
+  await page.locator(".essay .prose").waitFor();
   await page.evaluate(() => {
     const range = document.createRange();
     const node = document

@@ -135,7 +135,7 @@ async function newSubmit(f) {
 }
 const fonts = ["Georgia", "Lora", "Arial", "Verdana"];
 function readingControls(w) {
-  return `<details class="typeTools"><summary>Aa · Lectura</summary><div class="row"><button aria-label="Reducir letra" data-action="aac2fbcc94cf0">A−</button><button aria-label="Aumentar letra" data-action="af34f3728d8ea">A+</button><select aria-label="Tipografía" data-change-action="a6cf62e199878">${fonts.map((x) => `<option ${x === localStorage.nptFont ? "selected" : ""}>${x}</option>`).join("")}</select><button data-action="a4efbc5d34c8d">Interlineado</button><button data-action="abfdf66ddff34">◐ Fondo</button></div></details>${!w.cents ? `<button class="pill" data-action="aac6ea1c7d511" data-click-args="${esc(JSON.stringify([w.id]))}">Guardar sin conexión</button>` : ""}`;
+  return `<details class="typeTools"><summary>Aa · Lectura</summary><div class="row"><button aria-label="Reducir letra" data-action="aac2fbcc94cf0">A−</button><button aria-label="Aumentar letra" data-action="af34f3728d8ea">A+</button><select aria-label="Tipografía" data-change-action="a6cf62e199878">${fonts.map((x) => `<option ${x === localStorage.nptFont ? "selected" : ""}>${x}</option>`).join("")}</select><button data-action="a4efbc5d34c8d">Interlineado</button><button data-action="readingWidth" aria-pressed="${localStorage.nptNarrow === "yes"}">Columna estrecha</button><button data-action="abfdf66ddff34">◐ Fondo</button></div></details>${!w.cents ? `<button class="pill" data-action="aac6ea1c7d511" data-click-args="${esc(JSON.stringify([w.id]))}">Guardar sin conexión</button>` : ""}`;
 }
 function setReading(key, value) {
   if (key === "size")
@@ -158,6 +158,7 @@ function setReading(key, value) {
     ? localStorage.nptTheme
     : "";
   prose.closest("section").className = theme;
+  prose.classList.toggle("narrowReading", localStorage.nptNarrow === "yes");
   prose.style.fontFamily = fonts.includes(localStorage.nptFont)
     ? localStorage.nptFont
     : "Georgia";

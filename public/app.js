@@ -461,6 +461,42 @@ function suggestions(list, unreadOnly = false) {
 function rank(list) {
   return suggestions(list).map((x) => x.work);
 }
+function variety(rows, limit) {
+  const authors = new Set(),
+    first = [],
+    rest = [];
+  for (const row of rows) {
+    const id = row.work.authorId;
+    if (authors.has(id)) rest.push(row);
+    else {
+      authors.add(id);
+      first.push(row);
+    }
+    if (first.length === limit) break;
+  }
+  return first.concat(rest).slice(0, limit);
+}
+function relatedWorks(w) {
+  const list = works.filter(
+    (x) =>
+      x.id !== w.id &&
+      !["Terminado", "Abandonado"].includes(item("status", x.id)),
+  );
+  const matches = suggestions(list)
+    .map((row) => {
+      const x = row.work;
+      const tag = x.tags?.some((t) => w.tags?.includes(t));
+      const weight =
+        (x.authorId === w.authorId ? 6 : 0) +
+        (x.genre === w.genre ? 5 : 0) +
+        (tag ? 4 : 0) +
+        (x.kind === w.kind ? 1 : 0);
+      return { ...row, weight };
+    })
+    .filter((x) => x.weight)
+    .sort((a, b) => b.score + b.weight - (a.score + a.weight));
+  return variety(matches, 3).map((row) => row.work);
+}
 function recommendedCards(rows) {
   return cards(
     rows.map((x) => x.work),
@@ -468,9 +504,10 @@ function recommendedCards(rows) {
   );
 }
 function homePicks() {
-  const rows = suggestions(works, true)
-    .filter((x) => x.personal)
-    .slice(0, 3);
+  const rows = variety(
+    suggestions(works, true).filter((x) => x.personal),
+    3,
+  );
   const current = works
     .filter(
       (w) =>
@@ -500,10 +537,54 @@ async function alerts(data) {
   await syncShelf();
   render();
 }
+let listRequest;
+async function openReadingList(kind, page = 1) {
+  listRequest?.abort();
+  const request = (listRequest = new AbortController());
+  const history = kind === "progress";
+  const title = history
+    ? "Historial de lectura"
+    : "Novedades de autores que sigues";
+  popup(
+    "<h2>" +
+      title +
+      "</h2><div class='readingList' role='status'>Cargando…</div>",
+  );
+  const target = $(".readingList");
+  try {
+    const data = await api(
+      "reading-list?kind=" + kind + "&pagina=" + page,
+      undefined,
+      request.signal,
+    );
+    if (!target.isConnected || request.signal.aborted || !dlg.open) return;
+    if (data.userId !== user?.id) return location.reload();
+    target.innerHTML =
+      data.entries
+        .map((w) => {
+          const resume = history && item("status", w.id) !== "Terminado";
+          return `<article class="item"><a href="${esc(url(w))}${resume ? "#continuar" : ""}"><strong>${esc(w.title)}</strong></a><small>${esc(w.genre)} · ${dateLabel(w)}</small><a href="/autor/${esc(w.authorId)}">${esc(w.author)}</a></article>`;
+        })
+        .join("") ||
+      (history
+        ? "Tu historial aparecerá al guardar tu avance."
+        : "Sigue a un autor para ver sus publicaciones aquí.");
+    target.insertAdjacentHTML(
+      "beforeend",
+      pageLinks(
+        data.page,
+        data.total,
+        history ? "historyPage" : "followingPage",
+      ),
+    );
+  } catch (e) {
+    if (!request.signal.aborted) target.textContent = e.message;
+  }
+}
 function libraryView() {
   const topics = [...new Set(works.map((w) => w.genre))];
   const saved = works.filter((w) => item("fav", w.id));
-  const recs = suggestions(works, true).slice(0, 6);
+  const recs = variety(suggestions(works, true), 6);
   const follows = [
     ...new Map(
       works.filter((w) => followed(w.authorId)).map((w) => [w.authorId, w]),
@@ -518,7 +599,7 @@ function libraryView() {
   return `<div class="shelf"><div class="row between"><div class="label">Mi biblioteca</div><div class="row"><a href="#mesa">Mis manuscritos</a><a href="/convocatorias">Convocatorias</a><button data-action="a5da38a476728">↻ Sincronizar</button>${user.role !== "READER" ? '<a href="#panel">Panel editorial</a>' : ""}<button data-action="ab079fbffe9c9">Cerrar sesión</button></div></div><h1>Hola, ${esc(user.name)}</h1>${shelfFinder()}${libraryPlus()}
  <div class="columns"><section><h2>Para ti</h2><p>Elige tus temas. También usamos tus guardados, citas, lecturas y autores seguidos para ordenar las sugerencias.</p><div class="row interests">${topics.map((t, i) => `<button class="pill" aria-pressed="${!!item("topic", t)}" data-action="af0f132d6425f" data-click-args="${esc(JSON.stringify([i]))}">${item("topic", t) ? "✓ " : ""}${esc(t)}</button>`).join("")}</div>
  ${recs.length ? recommendedCards(recs) : "<p>Ya exploraste el catálogo. Pronto habrá nuevas lecturas.</p>"}
- <h3>Continuar leyendo</h3>${
+ <div class="row between"><h3>Continuar leyendo</h3><button class="pill" data-action="historyPage">Historial de lectura</button></div>${
    reading
      .filter((w) => !["Terminado", "Abandonado"].includes(item("status", w.id)))
      .map(resumeLink)
@@ -528,7 +609,7 @@ function libraryView() {
  ${annotationShelf()}<h3>Mis citas</h3>${citations.map((w) => '<a href="' + url(w) + '">' + esc(w.title) + "</a>" + notes(w.id)).join("") || "<p>Selecciona un fragmento al leer y pulsa Guardar cita.</p>"}</section>
  <section class="accountSidebar" aria-label="Avisos y cuenta"><h3>Avisos · ${unread}</h3>${emailRecovery ? '<button data-action="a7659c397da4a">Recibir avisos pendientes por correo</button>' : ""}<button class="follow" data-action="aa2d165ff2687" data-click-args="${esc(JSON.stringify([!shelf.notify]))}">${shelf.notify ? "Pausar avisos" : "Activar avisos"}</button> ${unread ? '<button class="mark" data-action="a80bd8005fbef">Marcar como leídos</button>' : ""}
  ${shelf.alerts.map((x) => `<a class="notice" href="${works.some((w) => w.id === x.workId) ? "/obra/" + x.workId : "#mesa"}">${x.seen ? "" : "● "}${esc(x.message)}<small>${dateLabel(x)}</small></a>`).join("") || "<p>Aquí verás nuevas publicaciones de los autores que sigues y respuestas aprobadas.</p>"}
- <h3>Siguiendo</h3>${follows.map((w) => '<div class="row voices">' + byline(w) + followButton(w.authorId) + "</div>").join("") || '<a href="/autores">Descubrir autores →</a>'}
+ <h3>Siguiendo</h3><button class="pill" data-action="followingPage">Novedades de autores que sigues</button>${follows.map((w) => '<div class="row voices">' + byline(w) + followButton(w.authorId) + "</div>").join("") || '<a href="/autores">Descubrir autores →</a>'}
  <h3>Cuenta</h3><div class="accountTools"><button data-action="a4baa4430e324">Autenticación de dos factores</button>${user.googleLinked ? "Google vinculado ✓" : googleEnabled ? '<button data-action="a654aac16e237">Vincular Google</button>' : ""}${user.googleOnly ? "<small>Gestiona tu acceso desde Google.</small>" : '<button data-action="ad9c4f4ef340b">Cambiar contraseña</button><button data-action="a07c15a08ed7b">Nuevo código de respaldo</button>'}<button data-action="aeba8db1b5e89">Importar lecturas de este navegador</button></div></section></div></div>`;
 }
 async function refreshLibrary() {
@@ -984,13 +1065,7 @@ async function read(w) {
     sessionStorage.setItem(key, "1");
     api("visit/" + w.id, {}).catch(() => sessionStorage.removeItem(key));
   }
-  const related = rank(
-    works.filter(
-      (x) =>
-        x.id !== w.id &&
-        (x.authorId === w.authorId || x.genre === w.genre || x.kind === w.kind),
-    ),
-  ).slice(0, 3);
+  const related = relatedWorks(w);
   return `<section class="${theme}"><progress aria-label="Progreso del texto visible" id="readingProgress" max="100" value="0"></progress><article class="read essay"><div class="row between readerTools"><a href="${w.kind === "Libro" ? url(w) : "/blog"}">← Volver</a>${readingControls(w)}</div><span class="label readerGenre">${esc([...new Set([w.kind, w.genre].filter(Boolean))].join(" · "))}</span><h1>${esc(w.title)}</h1><p class="dek">${esc(w.summary)}</p><div class="row readerSignature">${byline(w)}${followButton(w.authorId)}<small>${short(w)}</small></div>${countdown(w)}${community(w, d)}${episodeNav(w)}${w.kind === "Libro" ? "" : coverFigure(w)}<p class="readingMode">${w.cents && !d.content ? "Muestra pendiente de confirmación editorial" : w.cents ? "Muestra · Fragmento " + (step + 1) + " de " + parts.length : "Lectura íntegra"}</p>${readingBar()}<div data-parts="${w.cents ? parts.length : 1}" class="prose ${d.articleHtml ? "articleBody" : ""}" style="font:${size}px/1.75 Georgia">${d.articleHtml || formatText(w.cents ? parts[step] : parts.join("\n\n"))}</div><button id="markSelection" class="btn" data-id="${w.id}" hidden>Subrayar y anotar</button><div id="annotations" data-id="${w.id}"></div>${gallery(w)}<div class="row interactions">${w.cents && step ? '<button data-action="a63cce69ebac0">← Anterior</button>' : ""}${w.cents && step + 1 < parts.length ? '<button class="pill" data-action="a7a23b000fef0">Siguiente fragmento →</button>' : ""}${buy(w)}<button data-action="aaf4c1f817002" data-click-args="${esc(JSON.stringify([w.id]))}">Guardar cita</button></div>${notes(w.id)}${episodeNav(w)}${shelving(w)}${share(w)}${rating(w)}<div class="item">${author(w.author)}<p>${esc(w.author.bio)}</p></div>${thread(w, d)}${related.length ? "<h3>Para seguir leyendo</h3>" + related.map(storyCard).join("") : ""}</article></section>`;
 }
 window.addEventListener("scroll", updatePercent, { passive: true });
@@ -1882,6 +1957,22 @@ async function render() {
   hydrate(main, w?.linkedBooks);
   contents(main);
   if ($("#annotations") && w) {
+    if (
+      user &&
+      !item("progress", w.id) &&
+      !["Terminado", "Abandonado"].includes(item("status", w.id))
+    ) {
+      api("library", {
+        userId: user.id,
+        kind: "progress",
+        target: w.id,
+        on: true,
+        value: step + ":0",
+        initial: true,
+      }).catch(() => {
+        /* Se reintentará al avanzar. */
+      });
+    }
     setReading();
     paintMarks(w.id);
     setupReadingBar();

@@ -1,4 +1,16 @@
 const uiActions = {
+  historyPage: function () {
+    return openReadingList("progress", Number(this.dataset.page || 1));
+  },
+  followingPage: function () {
+    return openReadingList("follow", Number(this.dataset.page || 1));
+  },
+  readingWidth: function () {
+    const on = localStorage.nptNarrow !== "yes";
+    localStorage.nptNarrow = on ? "yes" : "no";
+    setReading();
+    this.setAttribute("aria-pressed", String(on));
+  },
   toggleRail: function () {
     const paused = this.parentElement.classList.toggle("paused");
     this.setAttribute(

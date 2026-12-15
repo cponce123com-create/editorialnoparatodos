@@ -914,3 +914,28 @@ test("La guía inicial distingue libros, artículos y borradores propios", async
     w.close();
   }
 });
+
+test("Las recomendaciones alternan autores y completan los huecos sin repetir obras", async () => {
+  const w = await view("/");
+  try {
+    const list = ["a", "a", "b", "a", "c"].map((authorId, id) => ({
+      work: { id, authorId },
+    }));
+    assert.deepEqual(
+      Array.from(w.variety(list, 3), (r) => r.work.id),
+      [0, 2, 4],
+    );
+    assert.deepEqual(
+      Array.from(w.variety(list, 4), (r) => r.work.id),
+      [0, 2, 4, 1],
+    );
+    w.localStorage.setItem("statusdemo1", "Terminado");
+    assert(
+      !w
+        .relatedWorks(works[0])
+        .some((x) => x.id === "demo1" || x.id === "demo0"),
+    );
+  } finally {
+    w.close();
+  }
+});
