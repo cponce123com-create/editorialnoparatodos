@@ -204,7 +204,9 @@ Los libros de pago usan Work.sampleText para su muestra pública, con un máximo
 
 ## Auditoría · Puntos 2 y 3
 
-El punto 2 se omite por decisión del propietario. No se programa respaldo diario ni se añade almacenamiento externo. Se conserva scripts/backup.mjs para copias manuales.
+El workflow `.github/workflows/backup.yml` se programa a las 03:17 de Perú y admite ejecución manual. Solo se ejecuta en repositorios privados porque las personas con acceso de lectura pueden descargar artefactos. En el repositorio público queda omitido. Para activarlo, usa un repositorio privado con este workflow y `scripts/backup.mjs` en la rama principal o cambia la visibilidad del repositorio por decisión del propietario. Configura los secretos de Actions `DIRECT_URL` (conexión directa de Neon compatible con pg_dump) y `BACKUP_KEY` (64 caracteres hexadecimales). Comprueba que la política del repositorio permita 14 días. Guarda la clave por separado.
+
+Para mover la copia a un bucket privado compatible con S3, autentica el cliente del proveedor con permisos limitados de escritura, configura `BACKUP_BUCKET` y sustituye el paso de upload-artifact por `aws s3 cp "$RUNNER_TEMP/editorial.nptbackup" "s3://$BACKUP_BUCKET/editorial/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.nptbackup"`. Configura el endpoint del proveedor si corresponde y la caducidad de 14 días en el bucket. Comprueba la restauración en una base vacía según LANZAMIENTO-H.md. El proveedor y el destino quedan a elección del propietario.
 
 Las rutas /privacidad, /terminos y /cookies contienen borradores marcados para revisar con abogado. Deben completarse la identidad legal, el contacto, los plazos, las condiciones comerciales y el Libro de Reclamaciones. El aviso de visitor es informativo. Entendido cierra el aviso y no expresa consentimiento para otros usos.
 

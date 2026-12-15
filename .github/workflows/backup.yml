@@ -1,0 +1,39 @@
+name: Respaldo diario privado
+on:
+  schedule:
+    - cron: "17 8 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  respaldo:
+    if: github.event.repository.private == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Crear respaldo cifrado
+        env:
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+          BACKUP_KEY: ${{ secrets.BACKUP_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pg-tools"
+          cat > "$RUNNER_TEMP/pg-tools/pg_dump" <<'SH'
+          #!/bin/sh
+          exec docker run --rm -i postgres:18-alpine pg_dump "$@"
+          SH
+          chmod +x "$RUNNER_TEMP/pg-tools/pg_dump"
+          export PATH="$RUNNER_TEMP/pg-tools:$PATH"
+          node scripts/backup.mjs save "$RUNNER_TEMP/editorial.nptbackup"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: editorial-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/editorial.nptbackup
+          if-no-files-found: error
+          retention-days: 14
