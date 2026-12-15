@@ -3090,3 +3090,197 @@ main h1[tabindex="-1"]:focus-visible {
   height: 8px;
   accent-color: var(--forest-ink);
 }
+
+/* El lector conserva los controles de compra y de navegación en la muestra. */
+.readingBar {
+  position: sticky;
+  top: 6px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 3px 8px;
+  gap: 6px;
+  margin: 16px auto;
+  border-radius: 16px;
+  background: #153d36;
+  color: #fff9ed;
+  box-shadow: 0 4px 16px #192e281a;
+  font:
+    14px/1.35 Arial,
+    sans-serif;
+}
+.readingBar :is(button, summary) {
+  min-height: 44px;
+  padding: 12px 10px;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border-radius: 12px;
+}
+.readingBar :is(button, summary):hover,
+.readingBar button[aria-pressed="true"] {
+  background: #f6daab;
+  color: #142d26;
+}
+.readingBar :focus-visible {
+  outline: 2px solid #f6daab;
+}
+.percentRead {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.readingBar .jumpIndex {
+  padding: 0;
+  border: none;
+  margin: 0;
+}
+.jumpIndex > div {
+  position: absolute;
+  inset: 100% 0 auto;
+  display: grid;
+  max-height: 45vh;
+  overflow: auto;
+  padding: 10px;
+  background: #153d36;
+  border-radius: 12px;
+  box-shadow: 0 12px 24px #0b231e33;
+}
+.jumpIndex button {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.essay .prose :is(h2, h3, .subhead) {
+  scroll-margin-top: 105px;
+}
+.essay.concentrated
+  > :is(
+    .readerSignature,
+    .coverFigure,
+    .discussionTools,
+    .share,
+    .entry,
+    .item,
+    #discussion,
+    .organize,
+    .dek,
+    .readerGenre
+  ) {
+  display: none;
+}
+.essay.concentrated .prose {
+  max-width: 58ch;
+}
+.essay.concentrated > h3:has(+ .entry) {
+  display: none;
+}
+.finderInputs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(165px, 28%);
+  gap: 12px;
+  margin-block: 12px;
+}
+.finderInputs :is(input, select) {
+  min-width: 0;
+  width: 100%;
+  padding: 12px 14px;
+  min-height: 46px;
+  border: 1px solid #b7b6a8;
+  color: #20362e;
+  border-radius: 12px;
+  background: #fffdf6;
+  font:
+    16px Arial,
+    sans-serif;
+}
+.profileFinder {
+  margin-top: 24px;
+}
+#profileCount {
+  display: block;
+  font-size: 14px;
+}
+.profilePick {
+  display: flex;
+  gap: 22px;
+  align-items: center;
+  background: #173e36;
+  color: #fffbf2;
+  padding: 20px;
+  margin-top: 24px;
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+.profilePick:hover {
+  color: #ffdaac;
+}
+.profilePick img {
+  width: min(24%, 110px);
+  max-height: 156px;
+  object-fit: contain;
+  border-radius: 4px;
+}
+.profilePick span {
+  display: grid;
+  gap: 8px;
+}
+.profilePick strong {
+  font:
+    clamp(22px, 3vw, 32px)/1.12 Georgia,
+    serif;
+}
+.profilePick small {
+  color: #ffdaac;
+}
+.shelfFinder {
+  padding: clamp(16px, 3vw, 26px);
+  background: #ece8db;
+  color: #20372d;
+  border-radius: 16px;
+  margin: 20px 0;
+}
+.shelfFinder label {
+  font:
+    24px Georgia,
+    serif;
+}
+.shelfResult {
+  display: grid;
+  gap: 5px;
+  padding: 14px 0;
+  border-top: 1px solid #c2bca8;
+  overflow-wrap: anywhere;
+}
+.shelfResult span {
+  font-size: 14px;
+}
+#shelfMatches {
+  max-height: 52vh;
+  overflow: auto;
+}
+@media (max-width: 640px) {
+  .finderInputs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .readingBar {
+    gap: 2px;
+    font-size: 13px;
+    padding-inline: 4px;
+  }
+  .readingBar :is(button, summary) {
+    padding-inline: 6px;
+  }
+  .readingBar > button:last-child {
+    width: 36px;
+  }
+  .catalogOrder select {
+    font-size: 16px;
+  }
+  .resumeLink {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .resumeLink progress {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+}

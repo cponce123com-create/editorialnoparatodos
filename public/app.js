@@ -461,10 +461,15 @@ function libraryView() {
     .filter(Boolean);
   const citations = works.filter((w) => JSON.parse(item("notes", w.id)).length);
   const unread = shelf.alerts.filter((x) => !x.seen).length;
-  return `<div class="shelf"><div class="row between"><div class="label">Mi biblioteca</div><div class="row"><a href="#mesa">Mis manuscritos</a><a href="/convocatorias">Convocatorias</a><button data-action="a5da38a476728">↻ Sincronizar</button>${user.role !== "READER" ? '<a href="#panel">Panel editorial</a>' : ""}<button data-action="ab079fbffe9c9">Cerrar sesión</button></div></div><h1>Hola, ${esc(user.name)}</h1>${libraryPlus()}
+  return `<div class="shelf"><div class="row between"><div class="label">Mi biblioteca</div><div class="row"><a href="#mesa">Mis manuscritos</a><a href="/convocatorias">Convocatorias</a><button data-action="a5da38a476728">↻ Sincronizar</button>${user.role !== "READER" ? '<a href="#panel">Panel editorial</a>' : ""}<button data-action="ab079fbffe9c9">Cerrar sesión</button></div></div><h1>Hola, ${esc(user.name)}</h1>${shelfFinder()}${libraryPlus()}
  <div class="columns"><section><h2>Para ti</h2><p>Elige tus temas. También usamos tus guardados, citas, lecturas y autores seguidos para ordenar las sugerencias.</p><div class="row interests">${topics.map((t, i) => `<button class="pill" aria-pressed="${!!item("topic", t)}" data-action="af0f132d6425f" data-click-args="${esc(JSON.stringify([i]))}">${item("topic", t) ? "✓ " : ""}${esc(t)}</button>`).join("")}</div>
  ${recs.length ? recommendedCards(recs) : "<p>Ya exploraste el catálogo. Pronto habrá nuevas lecturas.</p>"}
- <h3>Continuar leyendo</h3>${reading.map((w) => `<a class="row item between" href="${url(w)}#continuar">${esc(w.title)} <small>${item("progress", w.id).split(":")[1]} % →</small></a>`).join("") || "<p>Tu avance aparecerá al leer.</p>"}
+ <h3>Continuar leyendo</h3>${
+   reading
+     .filter((w) => !["Terminado", "Abandonado"].includes(item("status", w.id)))
+     .map(resumeLink)
+     .join("") || "<p>Tu avance aparecerá al leer.</p>"
+ }
  <h3>Guardados · ${saved.length}</h3>${saved.length ? cards(saved) : '<a href="/blog">Explorar el blog →</a>'}
  ${annotationShelf()}<h3>Mis citas</h3>${citations.map((w) => '<a href="' + url(w) + '">' + esc(w.title) + "</a>" + notes(w.id)).join("") || "<p>Selecciona un fragmento al leer y pulsa Guardar cita.</p>"}</section>
  <aside><h3>Avisos · ${unread}</h3>${emailRecovery ? '<button data-action="a7659c397da4a">Recibir avisos pendientes por correo</button>' : ""}<button class="follow" data-action="aa2d165ff2687" data-click-args="${esc(JSON.stringify([!shelf.notify]))}">${shelf.notify ? "Pausar avisos" : "Activar avisos"}</button> ${unread ? '<button class="mark" data-action="a80bd8005fbef">Marcar como leídos</button>' : ""}
@@ -826,7 +831,7 @@ async function clap(btn, id, on) {
   }
 }
 function community(w, d) {
-  return `<div class="row interactions"><button data-action="a32a293f0c9f1" data-click-args="${esc(JSON.stringify([w.id, !d.applauded]))}">${d.applauded ? "♥" : "♡"} ${w._count?.reactions || 0} aplausos</button>${bookmark(w)}<button data-action="aaf4c1f817002" data-click-args="${esc(JSON.stringify([w.id]))}">Guardar cita</button><button data-action="aee3197679258">Respuestas (${w._count?.responses || 0})</button></div>`;
+  return `<div class="row interactions discussionTools"><button data-action="a32a293f0c9f1" data-click-args="${esc(JSON.stringify([w.id, !d.applauded]))}">${d.applauded ? "♥" : "♡"} ${w._count?.reactions || 0} aplausos</button>${bookmark(w)}<button data-action="aaf4c1f817002" data-click-args="${esc(JSON.stringify([w.id]))}">Guardar cita</button><button data-action="aee3197679258">Respuestas (${w._count?.responses || 0})</button></div>`;
 }
 async function read(w) {
   const d = await api("read/" + w.id),
@@ -849,23 +854,10 @@ async function read(w) {
         (x.authorId === w.authorId || x.genre === w.genre || x.kind === w.kind),
     ),
   ).slice(0, 3);
-  return `<section class="${theme}"><progress id="readingProgress" max="100" value="0"></progress><article class="read essay"><div class="row between readerTools"><a href="${w.kind === "Libro" ? url(w) : "/blog"}">← Volver</a>${readingControls(w)}</div><span class="label readerGenre">${esc([...new Set([w.kind, w.genre].filter(Boolean))].join(" · "))}</span><h1>${esc(w.title)}</h1><p class="dek">${esc(w.summary)}</p><div class="row readerSignature">${byline(w)}${followButton(w.authorId)}<small>${short(w)}</small></div>${countdown(w)}${community(w, d)}${episodeNav(w)}${w.kind === "Libro" ? "" : coverFigure(w)}<p class="readingMode">${w.cents && !d.content ? "Muestra pendiente de confirmación editorial" : w.cents ? "Muestra · Fragmento " + (step + 1) + " de " + parts.length : "Lectura íntegra"}</p><div data-parts="${w.cents ? parts.length : 1}" class="prose ${d.articleHtml ? "articleBody" : ""}" style="font:${size}px/1.75 Georgia">${d.articleHtml || formatText(w.cents ? parts[step] : parts.join("\n\n"))}</div><button id="markSelection" class="btn" data-id="${w.id}" hidden>Subrayar y anotar</button><div id="annotations" data-id="${w.id}"></div>${gallery(w)}<div class="row interactions">${w.cents && step ? '<button data-action="a63cce69ebac0">← Anterior</button>' : ""}${w.cents && step + 1 < parts.length ? '<button class="pill" data-action="a7a23b000fef0">Siguiente fragmento →</button>' : ""}${buy(w)}<button data-action="aaf4c1f817002" data-click-args="${esc(JSON.stringify([w.id]))}">Guardar cita</button></div>${notes(w.id)}${episodeNav(w)}${shelving(w)}${share(w)}${rating(w)}<div class="item">${author(w.author)}<p>${esc(w.author.bio)}</p></div>${thread(w, d)}${related.length ? "<h3>Para seguir leyendo</h3>" + related.map(storyCard).join("") : ""}</article></section>`;
+  return `<section class="${theme}"><progress aria-label="Progreso del texto visible" id="readingProgress" max="100" value="0"></progress><article class="read essay"><div class="row between readerTools"><a href="${w.kind === "Libro" ? url(w) : "/blog"}">← Volver</a>${readingControls(w)}</div><span class="label readerGenre">${esc([...new Set([w.kind, w.genre].filter(Boolean))].join(" · "))}</span><h1>${esc(w.title)}</h1><p class="dek">${esc(w.summary)}</p><div class="row readerSignature">${byline(w)}${followButton(w.authorId)}<small>${short(w)}</small></div>${countdown(w)}${community(w, d)}${episodeNav(w)}${w.kind === "Libro" ? "" : coverFigure(w)}<p class="readingMode">${w.cents && !d.content ? "Muestra pendiente de confirmación editorial" : w.cents ? "Muestra · Fragmento " + (step + 1) + " de " + parts.length : "Lectura íntegra"}</p>${readingBar()}<div data-parts="${w.cents ? parts.length : 1}" class="prose ${d.articleHtml ? "articleBody" : ""}" style="font:${size}px/1.75 Georgia">${d.articleHtml || formatText(w.cents ? parts[step] : parts.join("\n\n"))}</div><button id="markSelection" class="btn" data-id="${w.id}" hidden>Subrayar y anotar</button><div id="annotations" data-id="${w.id}"></div>${gallery(w)}<div class="row interactions">${w.cents && step ? '<button data-action="a63cce69ebac0">← Anterior</button>' : ""}${w.cents && step + 1 < parts.length ? '<button class="pill" data-action="a7a23b000fef0">Siguiente fragmento →</button>' : ""}${buy(w)}<button data-action="aaf4c1f817002" data-click-args="${esc(JSON.stringify([w.id]))}">Guardar cita</button></div>${notes(w.id)}${episodeNav(w)}${shelving(w)}${share(w)}${rating(w)}<div class="item">${author(w.author)}<p>${esc(w.author.bio)}</p></div>${thread(w, d)}${related.length ? "<h3>Para seguir leyendo</h3>" + related.map(storyCard).join("") : ""}</article></section>`;
 }
-window.addEventListener(
-  "scroll",
-  () => {
-    let p = $("#readingProgress"),
-      text = $(".prose");
-    if (p && text) {
-      let rect = text.getBoundingClientRect();
-      p.value = Math.max(
-        0,
-        Math.min(100, ((innerHeight - rect.top) * 100) / rect.height),
-      );
-    }
-  },
-  { passive: true },
-);
+window.addEventListener("scroll", updatePercent, { passive: true });
+window.addEventListener("resize", updatePercent, { passive: true });
 function input(k, label, v = "", type = "text") {
   return `<label>${label}<input name="${k}" type="${type}" value="${esc(v)}" required></label>`;
 }
@@ -1694,6 +1686,7 @@ async function render() {
   if ($("#annotations") && w) {
     setReading();
     paintMarks(w.id);
+    setupReadingBar();
   }
   if (r === "continuar" && w && item("progress", w.id) && $(".essay .prose")) {
     const text = $(".essay .prose"),
@@ -1863,7 +1856,17 @@ function writerPage(id) {
   if (!a) return "Autor no disponible";
   const books = list.filter((w) => w.kind === "Libro"),
     posts = list.filter((w) => w.kind !== "Libro");
+  const selected = list.find((w) => w.featured) || rank(list)[0];
+  const spotlight =
+    list.length > 1
+      ? `<a class="profilePick" href="${url(selected)}"><img src="${esc(jacketSource(selected.cover))}" alt="${esc(selected.coverAlt || selected.title)}"><span><small>${selected.featured ? "Selección editorial" : "Para empezar"}</small><strong>${esc(selected.title)}</strong><small>${esc(selected.genre)} · ${money(selected)} →</small></span></a>`
+      : "";
   return `<div class="writer"><img class="banner" src="${esc(a.banner || "/revista0.webp")}" alt="${esc("Portada del perfil de " + a.name)}">${avatar(a)}<div class="row profileTitle"><h1>${esc(a.name)}</h1>${followButton(id)}</div><div class="profileMeta">${esc([a.city, a.country, list.length + " " + (list.length === 1 ? "publicación" : "publicaciones")].filter(Boolean).join(" · "))}</div>${a.bio ? `<p>${esc(a.bio)}</p>` : ""}${personalLinks(a)}${a.website ? `<a href="${esc(a.website)}" rel="noopener nofollow" target="_blank">Sitio del autor ↗</a>` : ""}
+ ${spotlight}
+ <div class="finderInputs profileFinder" data-author="${esc(id)}" data-kind="all">
+ <input type="search" id="profileQuery" aria-label="Buscar publicaciones de este autor" placeholder="Buscar en este perfil" data-input-action="findProfile">
+ <select id="profileOrder" aria-label="Ordenar publicaciones" data-change-action="findProfile"><option value="editorial">Selección editorial</option><option value="recent">Recientes</option><option value="short">Menor duración</option><option value="title">Título A–Z</option></select></div>
+ <output id="profileCount"></output>
  <div class="tabs">${[
    ["all", "Todo", list],
    ["books", "Libros", books],
@@ -1882,8 +1885,36 @@ function filterWriter(btn, k) {
     b.classList.toggle("current", btn === b);
     b.setAttribute("aria-pressed", String(btn === b));
   }
-  $("#books").hidden = k === "posts";
-  $("#posts").hidden = k === "books";
+  $(".profileFinder").dataset.kind = k;
+  searchProfile();
+}
+function searchProfile() {
+  const { author, kind } = $(".profileFinder").dataset;
+  const term = fold($("#profileQuery").value);
+  const rows = works.filter(
+    (w) =>
+      w.authorId === author &&
+      (kind === "all" || (kind === "books") === (w.kind === "Libro")) &&
+      fold([w.title, w.summary, w.genre, ...(w.tags || [])].join(" ")).includes(
+        term,
+      ),
+  );
+  const by = $("#profileOrder").value;
+  if (by === "title") rows.sort((a, b) => a.title.localeCompare(b.title, "es"));
+  if (by === "recent")
+    rows.sort((a, b) => Date.parse(b.created) - Date.parse(a.created));
+  if (by === "short") rows.sort((a, b) => a.minutes - b.minutes);
+  $("#profileCount").textContent = rows.length
+    ? rows.length + (rows.length === 1 ? " publicación" : " publicaciones")
+    : "No hay coincidencias en este perfil.";
+  const titles = rows.filter((w) => w.kind === "Libro");
+  $("#books").hidden = kind === "posts";
+  $("#posts").hidden = kind === "books";
+  $("#books").innerHTML = titles.length ? cards(titles) : "";
+  $("#posts").innerHTML = rows
+    .filter((w) => w.kind !== "Libro")
+    .map(storyCard)
+    .join("");
 }
 function promote(id, campaign) {
   const w = works.find((x) => x.id === id);

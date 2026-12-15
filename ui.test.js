@@ -711,3 +711,93 @@ test("Las sugerencias explican preferencias y omiten lecturas terminadas", async
     w.close();
   }
 });
+
+test("El modo concentración mantiene la compra, permite salir y salta a los subtítulos", async () => {
+  const w = await view("/obra/demo0#leer", async (path) => ({
+    ok: true,
+    json: async () =>
+      path.includes("/read/")
+        ? { ...works[0], content: "## Inicio\nTexto de muestra\n## Final\nFin" }
+        : { works },
+  }));
+  try {
+    const q = (s) => w.document.querySelector(s);
+    let target;
+    w.HTMLElement.prototype.scrollIntoView = function () {
+      target = this;
+    };
+    const focus = q('[data-action="focusReading"]');
+    focus.click();
+    assert.equal(focus.getAttribute("aria-pressed"), "true");
+    assert(q(".concentrated [data-purchase]"));
+    assert.equal(w.document.querySelectorAll(".jumpIndex button").length, 2);
+    q(".jumpIndex button").click();
+    assert.equal(target.textContent, "Inicio");
+    w.document.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape" }));
+    assert(!q(".concentrated"));
+  } finally {
+    w.close();
+  }
+});
+test("La biblioteca encuentra notas y colecciones privadas y separa las lecturas terminadas", async () => {
+  const rows = [
+    {
+      kind: "annotation",
+      target: "demo0",
+      value: JSON.stringify({ quote: "cita", note: "Reflexión secreta" }),
+    },
+    { kind: "progress", target: "demo0", value: "0:61" },
+    { kind: "progress", target: "demo1", value: "0:100" },
+    { kind: "status", target: "demo1", value: "Terminado" },
+    { kind: "collection", target: "demo2", value: "Mi selección" },
+  ];
+  const w = await view("/#biblioteca", async (path) => ({
+    ok: true,
+    json: async () =>
+      path.includes("/library")
+        ? { userId: "reader", items: rows, alerts: [] }
+        : path.endsWith("session")
+          ? { user: { id: "reader", role: "READER", name: "Ana" } }
+          : { works },
+  }));
+  try {
+    const q = (s) => w.document.querySelector(s);
+    const find = (text, kind) => {
+      q("#shelfQuery").value = text;
+      q("#shelfKind").value = kind;
+      w.searchShelf();
+      return q("#shelfMatches a")?.getAttribute("href");
+    };
+    assert.equal(find("reflexion", "notes"), "/obra/demo0#continuar");
+    assert.equal(find("seleccion", "collection"), "/obra/demo2");
+    assert.equal(find("", "finished"), "/obra/demo1");
+    assert.equal(find("", "progress"), "/obra/demo0#continuar");
+    assert.equal(w.document.querySelectorAll("#shelfMatches a").length, 1);
+  } finally {
+    w.close();
+  }
+});
+test("El perfil solo busca y ordena publicaciones de la firma seleccionada", async () => {
+  const list = [
+    { ...works[0], title: "Zenit" },
+    { ...works[1], authorId: "u0", author: works[0].author, title: "Árbol" },
+    works[2],
+  ];
+  const w = await view("/autor/u0", async () => ({
+    ok: true,
+    json: async () => ({ works: list }),
+  }));
+  try {
+    const q = (s) => w.document.querySelector(s);
+    assert(q(".profilePick"));
+    q("#profileOrder").value = "title";
+    w.searchProfile();
+    assert.equal(q("#books h3").textContent, "Árbol");
+    q("#profileQuery").value = "arbol";
+    w.searchProfile();
+    assert.equal(w.document.querySelectorAll("#books .card").length, 1);
+    assert(!q('#books [href="/obra/demo2"]'));
+  } finally {
+    w.close();
+  }
+});

@@ -1,4 +1,16 @@
 const uiActions = {
+  focusReading: function () {
+    toggleConcentration(this);
+  },
+  readingTop: function () {
+    jumpToText($(".essay h1"));
+  },
+  findShelf: function () {
+    searchShelf();
+  },
+  findProfile: function () {
+    searchProfile();
+  },
   searchPage: function () {
     return filter(Number(this.dataset.page), false, true);
   },

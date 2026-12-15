@@ -267,3 +267,13 @@ El arranque habitual con `npm start` aplica la migración `202612140018_private_
 En **Preparar lanzamiento** verifica el estado de los servicios. La prueba de Cloudinary usa una imagen PNG sintética de 8 × 8 y solicita su eliminación. Si hay un error de red durante la limpieza, revisa los recursos con prefijo `editorial/diagnostico-`. La prueba de correo se dirige al superadministrador. Para validar recuperación usa una cuenta de prueba con contraseña y revisa la entrega en el buzón. Verifica Google con un lector de prueba, sin vincular la cuenta de administración. Para el cron, compara el token de Render con el secreto de GitHub sin mostrarlo en registros y confirma que el paso de publicación no aparezca omitido. El contador de publicaciones vencidas ayuda a detectar retrasos.
 
 La operación no requiere nuevas variables, paquetes ni respaldos automáticos. Consulta [el informe de revisión](PLAN-EDITORIAL-BLOG.md).
+
+## Descubrimiento y lectura · lotes C y D
+
+El inicio habitual con `npm start` ejecuta `prisma migrate deploy`. La migración `202612150019_discovery` añade las funciones de PostgreSQL `npt_fold` y `npt_close` y un índice parcial para obras publicadas. No requiere extensiones, paquetes adicionales ni nuevas variables de entorno.
+
+El catálogo consulta `POST /api/discover` con filtros y orden, en páginas de 12 resultados. La búsqueda admite tildes y una edición o transposición adyacente en palabras de cuatro o más caracteres. Solo se busca en el cuerpo de las obras gratuitas publicadas. Para comprobar la integración con los datos de demostración, busca «Herbaroi» y verifica que aparezca «Herbario» como coincidencia aproximada.
+
+La opción «Autores por descubrir» envía, solo al seleccionarla, hasta 2.000 identificadores de autores seguidos y 2.000 de obras conocidas para excluirlos de los resultados. Las recomendaciones y el buscador de notas se calculan en el navegador con los datos disponibles. La búsqueda privada de la biblioteca no envía la consulta al servidor.
+
+En el lector, «Concentración» oculta la conversación y los elementos sociales. El índice aparece cuando hay subtítulos en el texto disponible. La tecla Escape cierra primero el índice abierto y después permite salir del modo de concentración.
