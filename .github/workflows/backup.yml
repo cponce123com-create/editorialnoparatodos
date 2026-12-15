@@ -31,7 +31,7 @@ jobs:
           chmod +x "$RUNNER_TEMP/pg-tools/pg_dump"
           export PATH="$RUNNER_TEMP/pg-tools:$PATH"
           node scripts/backup.mjs save "$RUNNER_TEMP/editorial.nptbackup"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: editorial-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/editorial.nptbackup
