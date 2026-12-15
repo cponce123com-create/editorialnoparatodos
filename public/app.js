@@ -8,6 +8,15 @@ bindUIEvent(dlg, "close", () => {
   if (dlg.open) return;
   const opener = dialogOpener;
   dialogOpener = null;
+  // El evento close llega después de la restauración nativa del foco.
+  const active = document.activeElement;
+  if (
+    active &&
+    active !== document.body &&
+    active !== opener &&
+    !dlg.contains(active)
+  )
+    return;
   if (
     opener?.isConnected &&
     !opener.disabled &&

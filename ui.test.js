@@ -484,6 +484,25 @@ test("El subtítulo del logo tiene al menos 12 píxeles", async () => {
     w.close();
   }
 });
+test("Un cierre tardío respeta el foco elegido después de salir del diálogo", async () => {
+  const w = await view("/");
+  try {
+    const menu = w.document.querySelector("header .mobile");
+    const next = w.document.querySelector('[aria-label="Siguiente destacado"]');
+    const dialog = w.document.querySelector("dialog");
+    dialog.showModal = () => {
+      dialog.open = true;
+    };
+    menu.focus();
+    w.popup("<p>Menú</p>");
+    dialog.open = false;
+    next.focus();
+    dialog.dispatchEvent(new w.Event("close"));
+    assert.equal(w.document.activeElement, next);
+  } finally {
+    w.close();
+  }
+});
 test("Cerrar un diálogo devuelve el foco al control original incluso tras reemplazar su contenido", async () => {
   const w = await view("/");
   try {
