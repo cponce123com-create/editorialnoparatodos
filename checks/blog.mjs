@@ -278,7 +278,7 @@ try {
     page.locator("#mediumImport input[type=file]").setInputFiles(zip);
   await choose();
   await page.locator(".mediumRow").nth(1).waitFor();
-  await page.locator(".mediumRow summary").first().click();
+  await page.locator(".mediumRow > details > summary").first().click();
   await page.locator(".mediumRow .articleBody strong").first().waitFor();
   await audit(page, "importar de Medium");
   const run = page.locator(".mediumRun .run");
@@ -310,7 +310,7 @@ try {
   );
   await run.click();
   await page.getByText(/Pendiente · Imagen no disponible/).waitFor();
-  await page.locator(".mediumRow summary").last().click();
+  await page.locator(".mediumRow > details > summary").last().click();
   await page.locator(".mediumRow [name=skip]").check();
   await run.click();
   await page.getByText(/Proceso terminado · 1 de 1/).waitFor();
@@ -320,6 +320,60 @@ try {
     await page.locator(".headline").inputValue(),
     "Una voz importada",
   );
+  await open("/#importar-medium");
+  const docx = zipSync({
+    "[Content_Types].xml": strToU8(
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>',
+    ),
+    "word/document.xml": strToU8(
+      '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Texto desde Word</w:t></w:r></w:p></w:body></w:document>',
+    ),
+  });
+  await page.locator("#mediumImport .mediumIntro input").setInputFiles({
+    name: "Crónica.docx",
+    mimeType:
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    buffer: Buffer.from(docx),
+  });
+  await page.getByText("Crónica", { exact: true }).waitFor();
+  await page.locator(".mediumRow > details > summary").first().click();
+  await page.getByText("Texto desde Word", { exact: true }).waitFor();
+  await page.locator("#mediumImport .mediumIntro input").setInputFiles({
+    name: "voz.md",
+    mimeType: "text/markdown",
+    buffer: Buffer.from("# Viaje editorial\n\nVoz **propia**."),
+  });
+  await page.getByText("Viaje editorial", { exact: true }).waitFor();
+  await run.click();
+  await page.getByText(/Proceso terminado · 1 de 1/).waitFor();
+  await open("/#panel-blog");
+  await page.locator('a[href="#exportar"]').click();
+  await page.route("https://res.cloudinary.com/**", (r) =>
+    r.fulfill({ status: 404, headers: { "Access-Control-Allow-Origin": "*" } }),
+  );
+  await page.locator("#exportLibrary [name=drafts]").check();
+  await audit(page, "exportar publicaciones");
+  const pendingFile = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Preparar ZIP" }).click();
+  const download = await pendingFile;
+  const { unzipSync, strFromU8 } = createRequire(pathToFileURL("package.json"))(
+    "fflate",
+  );
+  const files = unzipSync(
+    await (await import("node:fs/promises")).readFile(await download.path()),
+  );
+  const index = JSON.parse(strFromU8(files["indice.json"]));
+  const imported = index.works.find((w) => w.title === "Viaje editorial");
+  assert.equal(imported.state, "DRAFT");
+  assert.match(
+    strFromU8(files[imported.folder + "/texto.md"]),
+    /\*\*propia\*\*/,
+  );
+  assert(
+    !index.warnings.some((w) => w.src === "/hills.webp"),
+    JSON.stringify(index.warnings),
+  );
+  assert(Object.keys(files).some((path) => path.startsWith("imagenes/")));
   assert.deepEqual(errors, []);
   console.log(
     "Blog, párrafos, selección de enlaces, YouTube, imagen con créditos y recuperación del seudónimo verificados. Cloudinary se simula en esta prueba.",

@@ -17,9 +17,11 @@ export async function downloadMedium(src, request = fetch) {
     url.username ||
     url.password ||
     url.port ||
-    !/^(miro|cdn-images-\d+)\.medium\.com$/.test(url.hostname)
+    !/^(?:(?:miro|cdn-images-\d+)\.medium\.com|substackcdn\.com|substack-post-media\.s3\.amazonaws\.com|[a-z0-9-]+\.files\.wordpress\.com|i[0-3]\.wp\.com)$/.test(
+      url.hostname,
+    )
   )
-    throw invalid("La imagen no está alojada en Medium");
+    throw invalid("Servidor de imagen no admitido. Adjunta una copia local.");
   for (let i = 0; i < 2; i++) {
     try {
       const r = await request(url, {
@@ -47,7 +49,7 @@ export async function downloadMedium(src, request = fetch) {
       return Buffer.concat(chunks);
     } catch (error) {
       if (error.codeHttp) throw error;
-      if (i) throw invalid("No se pudo descargar la imagen de Medium", 502);
+      if (i) throw invalid("No se pudo descargar la imagen", 502);
     }
   }
 }
@@ -180,7 +182,7 @@ export function mediumRoutes({
     check(
       job.revision === b.revision,
       409,
-      "La selección cambió en otra pestaña. Vuelve a elegir el ZIP para revisar las opciones.",
+      "La selección cambió en otra pestaña. Vuelve a elegir el archivo para revisar las opciones.",
     );
     const choice = job.selection.find((x) => x.source === source);
     check(choice, 404, "Selecciona el artículo antes de importarlo");
