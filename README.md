@@ -288,7 +288,7 @@ Para renovar las referencias tras revisar un cambio de diseño, reproduce desde 
 
 ## Importar artículos de Medium
 
-Desde **Mi blog → Importar de Medium** (`/#importar-medium`), los escritores y el superadmin pueden abrir su exportación ZIP. El navegador examina los HTML de `posts/`. El archivo completo permanece en el dispositivo. La comprobación inicial envía huellas del ZIP y los artículos para recuperar el progreso y detectar duplicados de esa cuenta.
+Desde **Mi blog → Importar publicaciones** (`/#importar-medium`), los escritores y el superadmin pueden abrir su exportación ZIP. El navegador examina los HTML de `posts/`. El archivo completo permanece en el dispositivo. La comprobación inicial envía huellas del ZIP y los artículos para recuperar el progreso y detectar duplicados de esa cuenta.
 
 1. Revisa los artículos y desmarca los que no quieras importar. Abre cada vista previa para cambiar formato, tema, etiquetas, fecha y portada. El seudónimo está disponible para panfletos. Las fotos remotas se representan mediante marcadores hasta que se importan.
 2. Pulsa **Importar como borradores**. Mantén abierta la pestaña. La cola procesa una imagen o un artículo por vez. Cada artículo terminado se guarda como borrador gratuito, sin publicar ni notificar a seguidores.
@@ -303,3 +303,24 @@ Desde **Mi blog → Importar de Medium** (`/#importar-medium`), los escritores y
 - Imágenes JPEG, PNG y WebP del archivo o descargadas por HTTPS desde `miro.medium.com` y `cdn-images-N.medium.com`, sin redirecciones. Hasta 5 MB y 16 megapíxeles por foto. Sharp las convierte a WebP de hasta 1200 × 1800. El servidor aplica un límite de 300 peticiones de imágenes por IP cada diez minutos. Si lo alcanzas, espera y continúa con el mismo ZIP.
 - Las fotos en Cloudinary tienen URL pública incluso antes de publicar. El tamaño estimado es orientativo. Los archivos se reutilizan por huella SHA-256 y cuenta. Una pausa o eliminación de la obra no borra las imágenes ya subidas, que podrían estar compartidas entre varios borradores.
 - En Render se mantienen los comandos actuales y la variable existente `CLOUDINARY_URL`. La migración `202612150020_medium` crea `ImportJob`, `ImportItem` e `ImportAsset`. No hace falta un proceso adicional.
+
+## Portabilidad del archivo editorial
+
+**Panel → Exportar publicaciones** (`/#exportar`) prepara un ZIP en el navegador. Incluye los libros y artículos publicados de la cuenta activa y, si se marca la casilla, sus borradores. El filtro usa la fecha de creación y días completos en horario de Perú. Los textos en revisión y las obras ocultas quedan fuera. El superadmin solo puede exportar su propia autoría con esta función.
+
+Descomprime el archivo y abre `index.html`. Cada carpeta de publicación contiene una página HTML, una versión Markdown y un JSON con los textos y metadatos. Las imágenes disponibles, incluidas portadas y galerías, se guardan una vez por URL. Revisa las descargas pendientes en `indice.json`. Si un recurso de Cloudinary dejó de estar disponible o bloqueó la descarga, el documento conserva un marcador y el JSON conserva su referencia. El límite es de 10 MB por imagen y 150 MB antes de comprimir. Para colecciones más grandes, divide por fechas. Guarda el ZIP de forma privada porque contiene originales de pago y puede incluir seudónimos, enlaces de origen y borradores. El ZIP editorial sirve como archivo personal y no se reconoce como exportación de Medium.
+
+### Otros formatos de entrada
+
+En **Mi blog → Importar publicaciones** se elige un archivo por lote. Todos los formatos usan la misma selección, vista previa, reanudación y creación de borradores que Medium.
+
+| Formato | Contenido que se procesa |
+| --- | --- |
+| WordPress XML o WXR | Entradas de tipo post, extractos, categorías, etiquetas, fecha, enlaces e imagen destacada enlazada como adjunto. Se omiten páginas, comentarios, papelera y borradores automáticos. |
+| Substack ZIP | Fichas de posts.csv asociadas a posts/*.html por identificador. No se importan listas de suscriptores. |
+| Word DOCX | Texto, formato compatible e imágenes incrustadas. Hasta 30 MB extraídos. Se omiten objetos externos. |
+| Markdown MD o MARKDOWN | Un artículo de hasta 1 MB. Se toma como título el primer encabezado principal o el nombre del archivo. |
+
+Para WordPress y Substack se permiten también descargas HTTPS sin redirección desde `*.files.wordpress.com`, `i0.wp.com` a `i3.wp.com`, `substackcdn.com` y `substack-post-media.s3.amazonaws.com`. Para otros alojamientos o rutas locales abre **Vista previa y opciones → Adjuntar o reemplazar imágenes**. Los reemplazos manuales se deben elegir de nuevo tras cerrar la pestaña. Revisa las entradas privadas, firmas, enlaces, bloques y fotografías antes de publicar.
+
+Se reutilizan las tablas del importador de Medium. No hay migraciones ni variables adicionales. Los módulos de conversión se cargan solo al abrir la herramienta correspondiente. Turndown convierte el HTML en Markdown, Marked interpreta los bloques Markdown y Papa Parse maneja campos CSV entrecomillados y multilínea. Word utiliza Mammoth y los ZIP usan fflate.

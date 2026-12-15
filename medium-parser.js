@@ -19,7 +19,7 @@ export async function fingerprint(data) {
     .join("");
 }
 const postPath = /(^|\/)posts\/[^/]+\.html?$/i;
-export function unpack(data) {
+export function unpack(data, substack = false) {
   if (data.length > 50000000) throw Error("El ZIP supera 50 MB.");
   let total = 0,
     count = 0,
@@ -37,7 +37,8 @@ export function unpack(data) {
         throw Error("ZIP con demasiados archivos o rutas inválidas.");
       if (name.startsWith("__MACOSX/")) return false;
       const post = postPath.test(name);
-      if (!post && !/\.(jpe?g|png|webp)$/i.test(name)) return false;
+      const csv = substack && /(^|\/)posts\.csv$/i.test(name);
+      if (!post && !csv && !/\.(jpe?g|png|webp)$/i.test(name)) return false;
       total += Math.max(size, originalSize);
       if (
         seen.has(name) ||
@@ -71,7 +72,7 @@ const tags = new Set(
     " ",
   ),
 );
-export function parsePost(doc, path, html) {
+export function parsePost(doc, path, html, meta = {}) {
   // El contenido de template permanece inerte. Solo se serializan etiquetas permitidas.
   const t = doc.createElement("template");
   t.innerHTML = html;
@@ -82,13 +83,16 @@ export function parsePost(doc, path, html) {
   const body =
     root.querySelector(".e-content") || root.querySelector("article") || root;
   const title =
+    meta.title ||
     text(root.querySelector(".p-name,header h1")) ||
     text(body.querySelector("h1,h3")) ||
     text(root.querySelector("title"));
   const summary =
+    meta.summary ||
     text(root.querySelector(".p-summary")) ||
     text(body.querySelector(".graf--subtitle"));
   const date =
+    meta.date ||
     root.querySelector(".dt-published,time")?.getAttribute("datetime") ||
     path
       .split("/")
@@ -99,9 +103,10 @@ export function parsePost(doc, path, html) {
       ? new Date(date).toISOString()
       : null;
   const originalUrl = safe(
-    root
-      .querySelector("a.p-canonical,link[rel=canonical],footer a.u-url")
-      ?.getAttribute("href"),
+    meta.url ||
+      root
+        .querySelector("a.p-canonical,link[rel=canonical],footer a.u-url")
+        ?.getAttribute("href"),
   ).replace(/^http:/, "https:");
   const id =
     originalUrl.split(/[?#]/)[0].match(/[-/]([a-f0-9]{12})\/?$/i)?.[1] ||
@@ -200,19 +205,33 @@ export function parsePost(doc, path, html) {
       JSON.stringify([title, markup, images]),
     labels,
     warnings,
-    draft: /draft/i.test(path.split("/").pop().split("_")[0]) || !originalDate,
+    draft:
+      meta.draft ??
+      (/draft/i.test(path.split("/").pop().split("_")[0]) || !originalDate),
   };
 }
-export async function analyze(data, doc) {
-  const files = unpack(data),
-    posts = [],
+export async function analyze(data, doc, files = unpack(data), substack) {
+  const posts = [],
     errors = [],
     seen = new Set();
   for (const [path, bytes] of Object.entries(files)) {
     if (!postPath.test(path)) continue;
     try {
-      const post = parsePost(doc, path, strFromU8(bytes));
-      post.source = await fingerprint(post.identity);
+      const name = path
+        .split("/")
+        .pop()
+        .replace(/\.html?$/i, "");
+      const meta = substack?.get(name) || substack?.get(name.split(".")[0]);
+      const post = parsePost(doc, path, strFromU8(bytes), meta);
+      if (substack && !meta)
+        post.warnings.push(
+          "Sin ficha en posts.csv. Revisa el título y la fecha.",
+        );
+      post.source = await fingerprint(
+        substack
+          ? "substack:" + (/^\d+\./.test(name) ? name.split(".")[0] : name)
+          : post.identity,
+      );
       if (seen.has(post.source))
         throw Error("Artículo repetido dentro del ZIP");
       seen.add(post.source);

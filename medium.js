@@ -1,11 +1,12 @@
-import { analyze, escapeText as esc, renderPost } from "./medium-parser.js";
+import { importFile } from "./portability.js";
+import { escapeText as esc, renderPost } from "./medium-parser.js";
 const kinds = ["Opinión", "Panfleto", "Ensayo", "Relato", "Poema", "Capítulo"];
 export function mountMedium(root, api) {
   const q = (s) => root.querySelector(s);
   root.innerHTML = `<div class="mediumIntro"><div class="label">Archivo de autor</div><h2>Trae tus historias</h2>
- <p>Elige el ZIP que descargaste de Medium. Analizamos los artículos en tu dispositivo. El ZIP completo nunca se envía al servidor.</p>
- <label>Archivo ZIP de Medium<input type="file" accept=".zip,application/zip"></label>
- <small>Hasta 50 MB y 250 artículos. Para retomar una importación, elige el mismo archivo. Las fotos que subas a Cloudinary tendrán URL pública aunque el borrador sea privado.</small></div>
+ <p>Elige tu archivo de Medium o Substack (ZIP), WordPress (XML o WXR), Word (DOCX) o Markdown (MD). Analizamos el contenido en tu dispositivo.</p>
+ <label>Archivo de publicaciones<input type="file" accept=".zip,.docx,.md,.markdown,.xml,.wxr"></label>
+ <small>Hasta 50 MB y 250 artículos. Para retomar una importación, elige el mismo archivo y vuelve a adjuntar las fotos manuales. Las fotos que subas a Cloudinary tendrán URL pública aunque el borrador sea privado.</small></div>
  <p role="status"></p><div class="mediumResults"></div><div class="mediumHistory"></div>`;
   const file = q("input"),
     status = q('[role="status"]'),
@@ -42,10 +43,15 @@ export function mountMedium(root, api) {
     results.replaceChildren();
     status.textContent = "Analizando el archivo…";
     try {
-      if (zip.size > 50000000) throw Error("El ZIP supera 50 MB.");
-      const { posts, archive, errors } = await analyze(
+      if (zip.size > 50000000) throw Error("El archivo supera 50 MB.");
+      const { posts, archive, errors, platform } = await importFile(
         new Uint8Array(await zip.arrayBuffer()),
+        zip.name,
         document,
+        async (data) => {
+          const path = "/vendor/word.mjs";
+          return (await import(path)).wordArticle(data);
+        },
       );
       const { items, selection } = await api("medium/inspect", {
         archive,
@@ -54,7 +60,7 @@ export function mountMedium(root, api) {
       const done = new Map(items.map((i) => [i.source, i]));
       const saved = new Map(selection?.map((i) => [i.source, i]));
       const cache = new Map();
-      results.innerHTML = `<div class="row between"><h2>Elige tus artículos</h2><button class="pill" type="button">Seleccionar todos</button></div>
+      results.innerHTML = `<div class="row between"><h2>${esc(platform)} · Elige tus artículos</h2><button class="pill" type="button">Seleccionar todos</button></div>
  ${errors.length ? `<details><summary>Archivos omitidos · ${errors.length}</summary><p>${errors.map(esc).join("<br>")}</p></details>` : ""}
  <div class="mediumList"></div><div class="mediumRun"><p class="estimate"></p><progress aria-label="Artículos guardados" value="0" max="${posts.length}"></progress>
  <div class="row"><button class="btn run">Importar como borradores</button><button class="pill pause" hidden>Pausar</button></div><small>Solo se guardan borradores privados. Mantén la pestaña abierta. Si falta una foto, puedes reintentar o aceptar marcadores en su lugar.</small></div>`;
@@ -80,10 +86,10 @@ export function mountMedium(root, api) {
  <label><input type="checkbox" name="date" ${p.originalDate && (opt?.date ?? true) ? "checked" : ""} ${!p.originalDate ? "disabled" : ""}> Conservar fecha original</label>
  ${
    p.images.length
-     ? `<label><input type="checkbox" name="cover" ${(opt?.cover ?? true) ? "checked" : ""}> Usar también la primera imagen como portada</label>
+     ? `<label><input type="checkbox" name="cover" ${(opt?.cover ?? true) ? "checked" : ""}> Usar ${p.coverIndex !== undefined ? "la imagen destacada" : "la primera imagen"} como portada</label>
  <label><input type="checkbox" name="skip" ${opt?.skip ? "checked" : ""}> Guardar con marcadores si faltan imágenes</label>`
      : ""
- }</fieldset>
+ }${p.images.length ? `<details><summary>Adjuntar o reemplazar imágenes · ${p.images.length}</summary><p>Para imágenes de servidores externos, adjunta una copia local de hasta 5 MB.</p>${p.images.map((img, i) => `<label>Imagen ${i + 1} · ${esc(img.alt || img.caption || img.src.split("/").pop().slice(0, 80))}<input type="file" data-photo="${i}" accept="image/jpeg,image/png,image/webp"></label>`).join("")}</details>` : ""}</fieldset>
  ${p.originalUrl ? `<a href="${esc(p.originalUrl)}" target="_blank" rel="noopener noreferrer">Ver original ↗</a>` : ""}
  <p>${esc(p.summary)}</p><div class="articleBody"></div></details>`;
         const find = (s) => row.querySelector(s),
@@ -95,6 +101,22 @@ export function mountMedium(root, api) {
         const signature = () =>
           (input("penName").parentElement.hidden =
             input("kind").value !== "Panfleto");
+        for (const picker of fields.querySelectorAll("[data-photo]")) {
+          const img = p.images[Number(picker.dataset.photo)],
+            initial = img.file;
+          picker.addEventListener("change", () => {
+            const f = picker.files[0];
+            if (f?.size > 5000000) {
+              picker.value = "";
+              img.file = initial;
+              out.textContent = "La foto supera 5 MB.";
+            } else {
+              img.file = f || initial;
+              out.textContent = f ? "Imagen local seleccionada." : "";
+            }
+            update();
+          });
+        }
         signature();
         input("kind").addEventListener("change", signature);
         details.addEventListener("toggle", () => {
@@ -222,6 +244,7 @@ export function mountMedium(root, api) {
             try {
               for (const [i, img] of p.images.entries()) {
                 if (paused || !root.isConnected) break;
+                if (img.onlyCover && !choice.cover) continue;
                 out.textContent =
                   "Procesando imagen " + (i + 1) + " de " + p.images.length;
                 const key = img.file || img.src;
@@ -247,7 +270,8 @@ export function mountMedium(root, api) {
                 out.textContent = "En pausa";
                 break;
               }
-              const { alt, credit, caption } = p.images[0] || {};
+              const coverIndex = p.coverIndex ?? 0;
+              const { alt, credit, caption } = p.images[coverIndex] || {};
               const result = await api("medium/draft", {
                 archive,
                 revision,
@@ -258,7 +282,7 @@ export function mountMedium(root, api) {
                 originalUrl: p.originalUrl,
                 originalDate: p.originalDate,
                 warnings,
-                cover: urls[0],
+                cover: urls[coverIndex],
                 alt,
                 credit,
                 caption,
