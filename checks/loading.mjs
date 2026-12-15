@@ -7,7 +7,7 @@ try {
     page = await context.newPage();
   let release;
   const gate = new Promise((r) => (release = r));
-  await page.route("**/api/catalog", async (route) => {
+  await page.route("**/api/catalog?ambito=inicio", async (route) => {
     await gate;
     await route.continue();
   });

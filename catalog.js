@@ -1,3 +1,4 @@
+import { blogPage, frontIds, filterPosts } from "./catalog-feed.js";
 import { Prisma } from "@prisma/client";
 import { currentFront } from "./management.js";
 import { publicAuthorWhere, publicByline } from "./blog.js";
@@ -48,21 +49,40 @@ export function catalogRoute({ db, check, publicWork, editionInfo, safeUser }) {
       "Página no válida",
     );
     const all = r.query.ambito === "todo";
-    const { obra, autor } = r.query;
-    for (const ref of [obra, autor])
+    const home = r.query.ambito === "inicio";
+    const blog = r.query.ambito === "blog";
+    const filtered = r.method === "POST";
+    const { obra, autor, serie } = r.query;
+    for (const ref of [obra, autor, serie])
       if (ref !== undefined)
         check(
           typeof ref === "string" && ref.length > 0 && ref.length <= 200,
           400,
           "Referencia no válida",
         );
+    check(
+      !serie || Object.keys(r.query).length === 1,
+      400,
+      "Consulta no válida",
+    );
     check(!(obra && autor) && !(obra && paged), 400, "Consulta no válida");
+    check(
+      !(blog || home || filtered) ||
+        (!obra &&
+          !autor &&
+          (!blog || paged) &&
+          (!home || !paged) &&
+          (!filtered || Object.keys(r.query).length === 0)),
+      400,
+      "Consulta no válida",
+    );
     const orderBy = [{ featured: "desc" }, { created: "desc" }, { id: "asc" }];
     let where = autor
       ? { ...publicWork, ...publicAuthorWhere(autor) }
       : paged && !all
         ? { ...publicWork, kind: "Libro" }
         : publicWork;
+    if (serie) where = { ...publicWork, seriesId: serie, penName: "" };
     if (obra) {
       const target = await db.work.findFirst({
         where: { ...publicWork, id: obra },
@@ -95,6 +115,25 @@ export function catalogRoute({ db, check, publicWork, editionInfo, safeUser }) {
       ? await profilePage(db, autor, page, r.query, check)
       : null;
     if (profile) where.id = { in: profile.ids };
+    const cover = home ? await currentFront(db) : null;
+    const feed = blog
+      ? await blogPage(db, page)
+      : filtered
+        ? await filterPosts(db, r.body || {}, check)
+        : null;
+    if (home)
+      where = {
+        ...publicWork,
+        id: { in: await frontIds(db, cover?.settings.hero) },
+      };
+    if (feed)
+      where = {
+        ...publicWork,
+        kind: { not: "Libro" },
+        id: {
+          in: [...feed.ids, ...(feed.voices || []), ...(feed.picks || [])],
+        },
+      };
     const [works, front, genres, places] = await Promise.all([
       db.work.findMany({
         where,
@@ -110,7 +149,7 @@ export function catalogRoute({ db, check, publicWork, editionInfo, safeUser }) {
             },
           },
         },
-        ...(obra || autor
+        ...(obra || autor || serie || feed || home
           ? { orderBy }
           : paged
             ? {
@@ -120,18 +159,20 @@ export function catalogRoute({ db, check, publicWork, editionInfo, safeUser }) {
               }
             : { take: 1000, orderBy }),
       }),
-      currentFront(db),
+      home ? cover : filtered ? null : currentFront(db),
 
-      paged && !autor
+      paged && !autor && !feed
         ? db.work.groupBy({ by: ["genre"], where, _count: true })
         : [],
-      paged && !autor
+      paged && !autor && !feed
         ? db.user.groupBy({
             by: ["country", "city"],
             where: { works: { some: { ...where, penName: "" } } },
           })
         : [],
     ]);
+    if (filtered)
+      works.sort((a, b) => feed.ids.indexOf(a.id) - feed.ids.indexOf(b.id));
     if (profile)
       works.sort(
         (a, b) => profile.ids.indexOf(a.id) - profile.ids.indexOf(b.id),
@@ -143,9 +184,10 @@ export function catalogRoute({ db, check, publicWork, editionInfo, safeUser }) {
       _count: true,
     });
     const map = new Map(ratings.map((x) => [x.workId, x]));
-    s.set("Cache-Control", "public, max-age=0, s-maxage=60");
+    if (!filtered) s.set("Cache-Control", "public, max-age=0, s-maxage=60");
     s.json({
-      ...(paged
+      ...(feed ? { feed } : {}),
+      ...(paged && !feed
         ? {
             pagination: {
               all,

@@ -282,6 +282,76 @@ test("editorial con PostgreSQL desechable", async (t) => {
     },
   );
   await t.test(
+    "El inicio y el blog cargan selecciones acotadas y buscan fuera de la primera página",
+    async () => {
+      const demo = await db.work.findUnique({ where: { id: "demo6" } });
+      const rows = Array.from({ length: 30 }, (_, i) => ({
+        ...demo,
+        id: "blog-prueba-" + i,
+        title: "Estampa de prueba " + i,
+        featured: false,
+        created: new Date(i * 1000),
+      }));
+      await db.work.createMany({ data: rows });
+      try {
+        const home = await guest.get("/api/catalog?ambito=inicio").expect(200);
+        assert(home.body.works.length <= 25);
+        const blog = async (page) =>
+          (
+            await guest
+              .get("/api/catalog?ambito=blog&pagina=" + page)
+              .expect(200)
+          ).body;
+        await db.work.update({
+          where: { id: rows[0].id },
+          data: {
+            articleHtml:
+              '<section data-block="book"><a href="/obra/demo0">Libro</a></section>',
+          },
+        });
+        const linked = await guest.get("/api/read/" + rows[0].id).expect(200);
+        assert.equal(linked.body.linkedBooks[0].id, "demo0");
+        assert(!("content" in linked.body.linkedBooks[0]));
+        const first = await blog(1),
+          second = await blog(2);
+        assert(first.works.length <= 21);
+        assert.equal(first.feed.ids.length, 12);
+        assert.equal(new Set([...first.feed.ids, ...second.feed.ids]).size, 24);
+        assert(!first.feed.ids.includes(rows[0].id));
+        assert(
+          first.works.every((w) => w.kind !== "Libro" && !("content" in w)),
+        );
+        for (const stream of [
+          "Populares",
+          "Para ti",
+          "Guardados",
+          "Recientes",
+          "Siguiendo",
+        ]) {
+          const result = await post(guest, "blog-filter", {
+            stream,
+            q: rows[0].title,
+            follow: [demo.authorId],
+            fav: [rows[0].id],
+            read: [rows[1].id],
+          })
+            .expect("Cache-Control", /no-store/)
+            .expect(200);
+          assert.deepEqual(result.body.feed.ids, [rows[0].id]);
+          assert.equal(result.body.works[0].id, rows[0].id);
+        }
+        await post(guest, "blog-filter", { stream: "otro" }).expect(400);
+        await guest
+          .get("/api/catalog?ambito=blog&autor=abc&pagina=1")
+          .expect(400);
+      } finally {
+        await db.work.deleteMany({
+          where: { id: { startsWith: "blog-prueba-" } },
+        });
+      }
+    },
+  );
+  await t.test(
     "Catálogo paginado estable, sin repetir ni descargar manuscritos",
     async () => {
       await guest.get("/api/catalog?pagina=0").expect(400);
@@ -932,6 +1002,18 @@ test("editorial con PostgreSQL desechable", async (t) => {
       const list = (await guest.get("/api/series/" + seriesId)).body;
       assert(!("authorId" in list));
       assert.equal(list.upcoming.length, 1);
+      const feed = await guest
+        .get("/api/catalog?ambito=blog&pagina=1")
+        .expect(200);
+      assert.equal(
+        feed.body.feed.series.find((x) => x.seriesId === seriesId).episodes,
+        1,
+      );
+      const episodes = await guest
+        .get("/api/catalog?serie=" + seriesId)
+        .expect(200);
+      assert.equal(episodes.body.works.length, 1);
+      assert(!episodes.text.includes("Segunda parte"));
       assert(!JSON.stringify(list).includes("Segunda parte"));
       await guest.get("/api/read/" + next.id).expect(404);
       await db.work.update({

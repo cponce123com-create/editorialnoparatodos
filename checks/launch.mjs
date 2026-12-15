@@ -97,6 +97,26 @@ try {
     assert.equal(await slider.getAttribute("aria-valuetext"), "Contraportada");
     assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
   }
+  await page.goto("http://localhost:3000/blog");
+  const blogQuery = page.getByPlaceholder("Buscar en el blog");
+  const firstPost = await page
+    .locator("#entries .entry h2")
+    .first()
+    .innerText();
+  await blogQuery.fill("sincoincidenciaszzzz");
+  await page
+    .locator("#entries")
+    .getByText("No hay lecturas en esta selección.")
+    .waitFor();
+  await blogQuery.fill(firstPost);
+  await page
+    .locator("#entries")
+    .getByText(firstPost, { exact: true })
+    .first()
+    .waitFor();
+  await blogQuery.clear();
+  await page.getByRole("button", { name: "Populares", exact: true }).click();
+  await page.locator("#entries .entry").first().waitFor();
   const samples = [];
   for (let batch = 0; batch < 5; batch++) {
     const rows = await Promise.all(

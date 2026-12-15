@@ -165,9 +165,17 @@ async function api(path, data, signal) {
   if (!r.ok) throw Object.assign(Error(body.error), { status: r.status });
   return body;
 }
+let blogIndex = null,
+  filteredPosts = null,
+  blogRequest,
+  blogTimer;
 let catalogPage = null,
   sessionUnavailable = false;
 function setCatalog(data) {
+  blogRequest?.abort();
+  clearTimeout(blogTimer);
+  blogIndex = data.feed || null;
+  filteredPosts = null;
   catalogPage = data.pagination || null;
   works = data.works;
   coverSettings = data.front || initialFront;
@@ -180,7 +188,15 @@ function setCatalog(data) {
 let scopedCatalog = "";
 function scopeForRoute() {
   const { pathname, hash } = location;
-  if (pathname.startsWith("/obra/") && (!hash || hash === "#leer"))
+  if ((pathname === "/" && !hash) || hash === "#inicio") return "ambito=inicio";
+  if ((pathname === "/blog" && !hash) || hash === "#revista")
+    return "ambito=blog&pagina=" + (hash ? 1 : requestedPage());
+  if (hash.startsWith("#serie/"))
+    return "serie=" + encodeURIComponent(hash.slice(7));
+  if (
+    pathname.startsWith("/obra/") &&
+    (!hash || hash === "#leer" || hash === "#continuar")
+  )
     return "obra=" + encodeURIComponent(pathname.slice(6));
   if (pathname.startsWith("/autor/") && !hash)
     return (
@@ -725,7 +741,7 @@ function follow(id) {
 }
 function avatar(a) {
   return a.photo
-    ? `<img alt="${esc("Retrato de " + a.name)}" class="face" width="34" height="34" src="${esc(a.photo)}">`
+    ? `<img alt="${esc("Retrato de " + a.name)}" class="face" width="34" height="34" src="${esc(jacketSource(a.photo))}">`
     : `<span class="face">${esc(a.name[0])}</span>`;
 }
 function byline(w) {
@@ -733,9 +749,19 @@ function byline(w) {
 }
 const short = (w) => `${w.minutes || 1} min de lectura · ${dateLabel(w)}`;
 function storyCard(w) {
-  return `<article class="entry"><div class="row entryAuthor">${byline(w)} <small>${esc(w.genre)}</small></div><a href="${url(w)}" class="entryLink"><div><h2>${esc(w.title)}</h2><p>${esc(w.summary)}</p></div><img loading="lazy" alt="" src="${esc(w.cover)}"></a><div class="row between entryMeta"><small>${short(w)}　 ♡ ${w._count?.reactions || 0}　 ◯ ${w._count?.responses || 0}</small>${bookmark(w)}</div></article>`;
+  return `<article class="entry"><div class="row entryAuthor">${byline(w)} <small>${esc(w.genre)}</small></div><a href="${url(w)}" class="entryLink"><div><h2>${esc(w.title)}</h2><p>${esc(w.summary)}</p></div><img loading="lazy" alt="" src="${esc(jacketSource(w.cover))}"></a><div class="row between entryMeta"><small>${short(w)}　 ♡ ${w._count?.reactions || 0}　 ◯ ${w._count?.responses || 0}</small>${bookmark(w)}</div></article>`;
+}
+function feedRows(ids) {
+  return ids.map((id) => works.find((w) => w.id === id)).filter(Boolean);
 }
 function entries() {
+  if (blogIndex && stream === "Recientes" && !topic && !query)
+    return (
+      feedRows(blogIndex.ids).map(storyCard).join("") +
+      pageLinks(requestedPage(), blogIndex.total)
+    );
+  if (blogIndex && !filteredPosts) return "";
+
   let rows = mag().filter(
     (w) =>
       (!topic || w.genre === topic) &&
@@ -746,7 +772,8 @@ function entries() {
       (stream !== "Siguiendo" || followed(w.authorId)) &&
       (stream !== "Guardados" || item("fav", w.id)),
   );
-  if (stream === "Para ti") rows = rank(rows);
+  if (blogIndex) rows = filteredPosts.rows;
+  else if (stream === "Para ti") rows = rank(rows);
   else if (stream === "Populares")
     rows.sort(
       (a, b) => (b._count?.reactions || 0) - (a._count?.reactions || 0),
@@ -768,7 +795,7 @@ function entries() {
   }
   return rows.length
     ? rows.slice(0, pageLimit).map(storyCard).join("") +
-        (rows.length > pageLimit
+        ((blogIndex ? filteredPosts.total : rows.length) > pageLimit
           ? '<button class="pill" data-action="abb51ef44cb88">Mostrar más</button>'
           : "")
     : "<p>" +
@@ -783,9 +810,70 @@ function resetPage() {
   u.searchParams.delete("pagina");
   history.replaceState(null, "", u);
 }
-function refreshEntries() {
+function blogSignals(kind, value) {
+  const ids = user
+    ? shelf.items
+        .filter((x) => x.kind === kind && (!value || x.value === value))
+        .map((x) => x.target)
+    : Object.keys(localStorage)
+        .filter(
+          (k) =>
+            k.startsWith(kind) && (!value || localStorage.getItem(k) === value),
+        )
+        .map((k) => k.slice(kind.length));
+  return [...new Set(ids)].slice(-2000);
+}
+async function updateBlog(more = false) {
+  clearTimeout(blogTimer);
+  blogRequest?.abort();
+  const node = $("#entries");
+  if (!node || !blogIndex) return;
+  const request = (blogRequest = new AbortController());
+  const prev = more && filteredPosts ? filteredPosts.rows : [];
+  const body = {
+    stream,
+    q: query,
+    topic,
+    page: 1 + Math.floor(prev.length / 10),
+  };
+  if (stream === "Siguiendo" || stream === "Para ti")
+    body.follow = blogSignals("follow");
+  if (stream === "Guardados") body.fav = blogSignals("fav");
+  if (stream === "Para ti") {
+    body.pending = blogSignals("status", "Quiero leer");
+    body.topics = blogSignals("topic");
+    body.read = [
+      ...new Set([
+        ...blogSignals("fav"),
+        ...blogSignals("notes"),
+        ...blogSignals("progress"),
+        ...blogSignals("status", "Terminado"),
+      ]),
+    ].slice(-2000);
+  }
+  try {
+    const data = await api("blog-filter", body, request.signal);
+    if (!node.isConnected || request.signal.aborted) return;
+    filteredPosts = { rows: prev.concat(data.works), total: data.feed.total };
+    pageLimit = body.page * 10;
+    node.innerHTML = entries();
+  } catch (err) {
+    if (!request.signal.aborted) notify(err);
+  }
+}
+function refreshEntries(more = false) {
   resetPage();
   if ($(".leadStory")) $(".leadStory").hidden = !!(topic || query);
+  if (blogIndex) {
+    clearTimeout(blogTimer);
+    blogRequest?.abort();
+    if (stream !== "Recientes" || topic || query) {
+      if (more) return updateBlog(true);
+      blogTimer = setTimeout(() => updateBlog(), 200);
+      return;
+    }
+    if (scopedCatalog !== scopeForRoute()) return render();
+  }
   $("#entries").innerHTML = entries();
 }
 function changeStream(name) {
@@ -795,9 +883,14 @@ function changeStream(name) {
   render();
 }
 function magazine() {
-  const topics = [...new Set(mag().map((w) => w.genre))],
-    writers = [...new Map(mag().map((w) => [w.authorId, w])).values()];
-  return `<div class="magazine"><div class="row between"><div><div class="label">No Para Todos · Lecturas libres</div><h1>Blog <i>abierto</i></h1></div><a class="btn" href="${user && user.role !== "READER" ? "#columna" : "#publicar"}">✎ Escribir</a></div>${folioLinks()}${leadStory()}<div class="columns"><div><div class="tabs">${["Recientes", "Para ti", "Siguiendo", "Populares", "Guardados"].map((x) => `<button class="${stream === x ? "current" : ""}" data-action="ad9b0af7d55f4" data-click-args="${esc(JSON.stringify([x]))}">${x}</button>`).join("")}</div><div class="row searchrow"><input type="search" aria-label="Buscar en el blog" placeholder="Buscar en el blog" value="${esc(query)}" data-input-action="abfe139eaee1a"><select aria-label="Tema" data-change-action="a35d607747117"><option value="">Todos los temas</option>${topics.map((x) => `<option ${topic === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></div><div id="entries">${entries()}</div></div><aside><h3>Selección editorial</h3>${mag()
+  const topics = blogIndex?.genres ?? [...new Set(mag().map((w) => w.genre))],
+    writers = blogIndex
+      ? feedRows(blogIndex.voices)
+      : [...new Map(mag().map((w) => [w.authorId, w])).values()];
+  return `<div class="magazine"><div class="row between"><div><div class="label">No Para Todos · Lecturas libres</div><h1>Blog <i>abierto</i></h1></div><a class="btn" href="${user && user.role !== "READER" ? "#columna" : "#publicar"}">✎ Escribir</a></div>${folioLinks()}${leadStory()}<div class="columns"><div><div class="tabs">${["Recientes", "Para ti", "Siguiendo", "Populares", "Guardados"].map((x) => `<button class="${stream === x ? "current" : ""}" data-action="ad9b0af7d55f4" data-click-args="${esc(JSON.stringify([x]))}">${x}</button>`).join("")}</div><div class="row searchrow"><input type="search" aria-label="Buscar en el blog" maxlength="200" placeholder="Buscar en el blog" value="${esc(query)}" data-input-action="abfe139eaee1a"><select aria-label="Tema" data-change-action="a35d607747117"><option value="">Todos los temas</option>${topics.map((x) => `<option ${topic === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></div><div id="entries">${entries()}</div></div><aside><h3>Selección editorial</h3>${(blogIndex
+    ? feedRows(blogIndex.picks)
+    : mag()
+  )
     .slice()
     .sort(
       (a, b) =>
@@ -878,6 +971,7 @@ function community(w, d) {
 async function read(w) {
   const d = await api("read/" + w.id),
     parts = d.content.split("\n---\n");
+  w.linkedBooks = d.linkedBooks;
   if (location.hash === "#continuar" && item("progress", w.id))
     step = Math.min(
       parts.length - 1,
@@ -1593,6 +1687,7 @@ async function render() {
       inner = await folioPage(r, id);
       break;
     case "revista":
+      filteredPosts = null;
       full = magazine();
       break;
     case "guardados":
@@ -1768,7 +1863,7 @@ async function render() {
   if ($("#workRows")) filterWorks();
   if (r === "portada" && $("#frontFields")) frontPreview();
   if (r === "ventas") refreshRate($("[data-management=rate]"));
-  hydrate(main);
+  hydrate(main, w?.linkedBooks);
   contents(main);
   if ($("#annotations") && w) {
     setReading();
@@ -1810,6 +1905,12 @@ async function render() {
     (!catalogPage || catalogPage.total > 12)
   )
     filter();
+  if (
+    r === "revista" &&
+    blogIndex &&
+    (stream !== "Recientes" || topic || query)
+  )
+    updateBlog();
   if (r === "herramientas")
     document.querySelectorAll("main .section").forEach((el, i) => {
       if (toolLinks[i]) {
@@ -1877,7 +1978,7 @@ load(true)
   })
   .catch(() => window.finishInitialLoading?.(true));
 
-function hydrate(root) {
+function hydrate(root, linkedBooks = []) {
   for (const block of root.querySelectorAll(
     ".articleBody section[data-block]",
   )) {
@@ -1887,7 +1988,7 @@ function hydrate(root) {
     if (!link) continue;
     const kind = block.dataset.block;
     if (kind === "book") {
-      const w = works.find(
+      const w = [...linkedBooks, ...works].find(
         (x) => x.kind === "Libro" && url(x) === link.getAttribute("href"),
       );
       if (w)
@@ -1920,7 +2021,9 @@ function hydrate(root) {
   }
 }
 function leadStory() {
-  const w = mag().find((x) => x.featured) || mag()[0];
+  const w = blogIndex
+    ? feedRows(blogIndex.voices)[0]
+    : mag().find((x) => x.featured) || mag()[0];
   if (!w || stream !== "Recientes") return "";
   return `<a class="leadStory" ${query || topic ? "hidden" : ""} href="${url(w)}"><img src="${esc(w.cover)}" alt="${esc(w.coverAlt || "Portada de " + w.title)}"><div><span class="label">En portada · ${esc(w.genre)}</span><h2>${esc(w.title)}</h2><p>${esc(w.summary)}</p><strong>${esc(w.author.name)}　↗</strong></div></a>`;
 }

@@ -1061,6 +1061,11 @@ app.get("/api/session", async (r, s) => {
     s.cookie("visitor", issueVisitor(), { ...cookie, maxAge: 31536000000 });
   s.json({ user: r.user || null });
 });
+app.post(
+  "/api/blog-filter",
+  limit(240),
+  catalogRoute({ db, check, publicWork, editionInfo, safeUser }),
+);
 app.get(
   "/api/catalog",
   catalogRoute({ db, check, publicWork, editionInfo, safeUser }),
@@ -1327,8 +1332,49 @@ app.get("/api/read/:id", async (r, s) => {
       },
     },
   }));
+  const refs = w.articleHtml?.includes('data-block="book"')
+    ? [
+        ...new Set(
+          Array.from(
+            w.articleHtml.matchAll(/href="\/obra\/([a-z0-9_-]+)"/gi),
+            (m) => m[1],
+          ),
+        ),
+      ].slice(0, 50)
+    : [];
+  const linkedBooks = refs.length
+    ? (
+        await db.work.findMany({
+          where: { ...publicWork, kind: "Libro", id: { in: refs } },
+          select: {
+            id: true,
+            kind: true,
+            title: true,
+            cover: true,
+            coverAlt: true,
+            cents: true,
+            penName: true,
+            signatureId: true,
+            author: { select: { name: true } },
+            edition: { select: { authorName: true } },
+          },
+        })
+      ).map((row) => {
+        const { id, kind, title, cover, coverAlt, cents, author } = byline(row);
+        return {
+          id,
+          kind,
+          title,
+          cover,
+          coverAlt,
+          cents,
+          author: { name: author.name },
+        };
+      })
+    : [];
   s.json({
     ...readingFields(w),
+    ...(linkedBooks.length ? { linkedBooks } : {}),
     responses: responses.flatMap(({ children, ...row }) => [row, ...children]),
     applauded,
   });
