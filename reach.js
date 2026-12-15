@@ -1,3 +1,4 @@
+import { discover } from "./discovery.js";
 import { Prisma } from "@prisma/client";
 export const peruDay = (offset = 0) =>
   new Date(Date.now() - 18000000 - offset * 86400000)
@@ -26,6 +27,9 @@ export function reach({ app, db, editorial, limit, check, field, digest }) {
     check(work, 404, "Obra no disponible");
     return work;
   };
+  app.post("/api/discover", limit(180), async (r, s) =>
+    s.json(await discover(db, r.body || {}, check)),
+  );
   app.get("/api/search", limit(240), async (r, s) => {
     const query = field(r.query.q, 100);
     const result = await db.$queryRaw`

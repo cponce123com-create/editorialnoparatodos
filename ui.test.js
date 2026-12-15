@@ -151,22 +151,49 @@ test("Las colecciones no muestran citas ni interpretan HTML del lector", async (
   assert.doesNotMatch(html, /Secreto|<b>/);
   w.close();
 });
-test("Catálogo tolera tildes, transposiciones y filtros combinados", async () => {
-  const w = await view("/#catalogo");
-  const q = w.document.querySelector("#q");
-  q.value = "Herbaroi";
-  w.filter();
-  assert.equal(
-    w.document.querySelector("#results .card").getAttribute("href"),
-    "/obra/demo1",
-  );
-  q.value = "Rios";
-  w.filter();
-  assert.match(w.document.querySelector("#results").textContent, /Elena/);
-  w.document.querySelector("#discoverType").value = "free";
-  w.filter();
-  assert.equal(w.document.querySelectorAll("#results .card").length, 0);
-  w.close();
+test("La búsqueda paginada conserva filtros, descarta respuestas antiguas y no descarga el catálogo entero", async () => {
+  const calls = [];
+  let release;
+  const w = await view("/catalogo", async (path, options) => {
+    let result;
+    if (path === "/api/session") result = {};
+    else if (path === "/api/catalog?pagina=1")
+      result = { works: works.slice(0, 2), pagination: { page: 1, total: 14 } };
+    else {
+      calls.push(path);
+      const body = JSON.parse(options.body);
+      calls.push(body);
+      if (body.q === "vieja")
+        await new Promise((resolve) => (release = resolve));
+      result = { works: [works[body.q === "vieja" ? 0 : 1]], total: 14 };
+    }
+    return { ok: true, json: async () => result };
+  });
+  try {
+    const q = w.document.querySelector("#q");
+    q.value = "vieja";
+    const previous = w.filter();
+    q.value = "Herbaroi";
+    w.document.querySelector("#discoverType").value = "free";
+    w.document.querySelector("#catalogOrder").value = "title";
+    await w.filter();
+    release();
+    await previous;
+    assert.equal(
+      w.document.querySelector("#results .card").getAttribute("href"),
+      "/obra/demo1",
+    );
+    assert(w.document.querySelector(".pageLinks button"));
+    await w.filter(2);
+    assert.equal(calls[4], "/api/discover");
+    assert.equal(calls[5].page, 2);
+    assert.equal(calls[5].q, "Herbaroi");
+    assert.equal(calls[5].mode, "free");
+    assert.equal(calls[5].sort, "title");
+    assert(!calls.includes("/api/catalog"));
+  } finally {
+    w.close();
+  }
 });
 test("Herramientas muestra descargas locales de Lee.pe y excluye libros de pago", async () => {
   const w = await view("/#herramientas");
@@ -663,6 +690,113 @@ test("El panel divide las filas y filtra todas las páginas sin distinguir tilde
     w.filterWorks();
     assert.equal(q("#workCount").textContent, "1 de 21");
     assert(!q("#workPages button"));
+  } finally {
+    w.close();
+  }
+});
+
+test("Las sugerencias explican preferencias y omiten lecturas terminadas", async () => {
+  const w = await view("/");
+  try {
+    w.localStorage.setItem("follow" + works[1].authorId, "1");
+    w.localStorage.setItem("status" + works[0].id, "Terminado");
+    w.localStorage.setItem("progress" + works[2].id, "0:42");
+    await w.render();
+    const pick = w.document.querySelector(".homePicks .card");
+    assert.equal(pick.getAttribute("href"), "/obra/demo1");
+    assert.match(pick.textContent, /Sigues a /);
+    assert(!w.document.querySelector('.homePicks [href="/obra/demo0"]'));
+    assert.equal(w.document.querySelector(".resumeLink progress").value, 42);
+  } finally {
+    w.close();
+  }
+});
+
+test("El modo concentración mantiene la compra, permite salir y salta a los subtítulos", async () => {
+  const w = await view("/obra/demo0#leer", async (path) => ({
+    ok: true,
+    json: async () =>
+      path.includes("/read/")
+        ? { ...works[0], content: "## Inicio\nTexto de muestra\n## Final\nFin" }
+        : { works },
+  }));
+  try {
+    const q = (s) => w.document.querySelector(s);
+    let target;
+    w.HTMLElement.prototype.scrollIntoView = function () {
+      target = this;
+    };
+    const focus = q('[data-action="focusReading"]');
+    focus.click();
+    assert.equal(focus.getAttribute("aria-pressed"), "true");
+    assert(q(".concentrated [data-purchase]"));
+    assert.equal(w.document.querySelectorAll(".jumpIndex button").length, 2);
+    q(".jumpIndex button").click();
+    assert.equal(target.textContent, "Inicio");
+    w.document.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape" }));
+    assert(!q(".concentrated"));
+  } finally {
+    w.close();
+  }
+});
+test("La biblioteca encuentra notas y colecciones privadas y separa las lecturas terminadas", async () => {
+  const rows = [
+    {
+      kind: "annotation",
+      target: "demo0",
+      value: JSON.stringify({ quote: "cita", note: "Reflexión secreta" }),
+    },
+    { kind: "progress", target: "demo0", value: "0:61" },
+    { kind: "progress", target: "demo1", value: "0:100" },
+    { kind: "status", target: "demo1", value: "Terminado" },
+    { kind: "collection", target: "demo2", value: "Mi selección" },
+  ];
+  const w = await view("/#biblioteca", async (path) => ({
+    ok: true,
+    json: async () =>
+      path.includes("/library")
+        ? { userId: "reader", items: rows, alerts: [] }
+        : path.endsWith("session")
+          ? { user: { id: "reader", role: "READER", name: "Ana" } }
+          : { works },
+  }));
+  try {
+    const q = (s) => w.document.querySelector(s);
+    const find = (text, kind) => {
+      q("#shelfQuery").value = text;
+      q("#shelfKind").value = kind;
+      w.searchShelf();
+      return q("#shelfMatches a")?.getAttribute("href");
+    };
+    assert.equal(find("reflexion", "notes"), "/obra/demo0#continuar");
+    assert.equal(find("seleccion", "collection"), "/obra/demo2");
+    assert.equal(find("", "finished"), "/obra/demo1");
+    assert.equal(find("", "progress"), "/obra/demo0#continuar");
+    assert.equal(w.document.querySelectorAll("#shelfMatches a").length, 1);
+  } finally {
+    w.close();
+  }
+});
+test("El perfil solo busca y ordena publicaciones de la firma seleccionada", async () => {
+  const list = [
+    { ...works[0], title: "Zenit" },
+    { ...works[1], authorId: "u0", author: works[0].author, title: "Árbol" },
+    works[2],
+  ];
+  const w = await view("/autor/u0", async () => ({
+    ok: true,
+    json: async () => ({ works: list }),
+  }));
+  try {
+    const q = (s) => w.document.querySelector(s);
+    assert(q(".profilePick"));
+    q("#profileOrder").value = "title";
+    w.searchProfile();
+    assert.equal(q("#books h3").textContent, "Árbol");
+    q("#profileQuery").value = "arbol";
+    w.searchProfile();
+    assert.equal(w.document.querySelectorAll("#books .card").length, 1);
+    assert(!q('#books [href="/obra/demo2"]'));
   } finally {
     w.close();
   }

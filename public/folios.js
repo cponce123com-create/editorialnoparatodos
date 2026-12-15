@@ -327,3 +327,65 @@ function annotationShelf() {
       : "")
   );
 }
+
+// El índice flotante se mantiene fuera del texto para conservar las posiciones
+// de los subrayados guardados y respetar los fragmentos de la muestra.
+function readingBar() {
+  return `<div class="readingBar" role="group" aria-label="Navegación de lectura">
+ <button data-action="focusReading" aria-pressed="false">Concentración</button>
+ <details class="jumpIndex" hidden><summary>Índice</summary><div></div></details>
+ <span class="percentRead" aria-hidden="true">0 %</span>
+ <button aria-label="Volver al título" data-action="readingTop">↑</button></div>`;
+}
+function jumpToText(el) {
+  el.tabIndex = -1;
+  el.focus({ preventScroll: true });
+  el.scrollIntoView({ block: "start" });
+}
+function setupReadingBar() {
+  const drawer = $(".jumpIndex");
+  if (!drawer) return;
+  const headings = main.querySelectorAll(".essay .prose :is(h2,h3,.subhead)");
+  for (const heading of headings) {
+    const link = document.createElement("button");
+    link.textContent = heading.textContent;
+    bindUIEvent(link, "click", () => {
+      drawer.open = false;
+      jumpToText(heading);
+    });
+    drawer.querySelector("div").append(link);
+  }
+  drawer.hidden = !headings.length;
+  updatePercent();
+}
+function toggleConcentration(button) {
+  const article = button.closest(".essay");
+  const before = button.getBoundingClientRect().top;
+  const active = article.classList.toggle("concentrated");
+  button.setAttribute("aria-pressed", String(active));
+  button.textContent = active ? "Salir del modo" : "Concentración";
+  const delta = button.getBoundingClientRect().top - before;
+  if (delta) window.scrollBy({ top: delta, behavior: "instant" });
+  updatePercent();
+}
+function updatePercent() {
+  const p = $("#readingProgress"),
+    text = $(".essay .prose");
+  if (!p || !text) return;
+  const rect = text.getBoundingClientRect();
+  p.value = rect.height
+    ? Math.max(0, Math.min(100, ((innerHeight - rect.top) * 100) / rect.height))
+    : 0;
+  $(".percentRead").textContent = Math.floor(p.value) + " %";
+}
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || dlg.open) return;
+  const drawer = $(".jumpIndex[open]");
+  if (drawer) {
+    drawer.open = false;
+    drawer.querySelector("summary").focus();
+    return;
+  }
+  const button = $('.concentrated [data-action="focusReading"]');
+  if (button) toggleConcentration(button);
+});

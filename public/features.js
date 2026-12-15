@@ -431,3 +431,82 @@ function contents(root) {
 function followSeries(id, on) {
   return user ? changeItem("series", id, on) : access();
 }
+
+function shelfFinder() {
+  return `<section class="shelfFinder"><label for="shelfQuery">Buscar en mi biblioteca</label>
+ <div class="finderInputs"><input type="search" id="shelfQuery" placeholder="Título, autor, colección, cita o nota" data-input-action="findShelf">
+ <select id="shelfKind" aria-label="Filtrar mi biblioteca" data-change-action="findShelf"><option value="">Toda mi biblioteca</option><option value="fav">Guardados</option><option value="progress">En curso</option><option value="collection">Colecciones</option><option value="notes">Citas y subrayados</option><option value="finished">Terminados</option></select></div>
+ <div id="shelfMatches" aria-live="polite"></div></section>`;
+}
+function searchShelf() {
+  const q = fold($("#shelfQuery").value),
+    kind = $("#shelfKind").value,
+    box = $("#shelfMatches");
+  if (!q && !kind) {
+    box.replaceChildren();
+    return;
+  }
+  const byId = new Map(works.map((w) => [w.id, w]));
+  const groups = new Map();
+  for (const row of shelf.items) {
+    if (
+      ![
+        "fav",
+        "progress",
+        "status",
+        "collection",
+        "notes",
+        "annotation",
+        "finished",
+      ].includes(row.kind) ||
+      !byId.has(row.target)
+    )
+      continue;
+    if (!groups.has(row.target)) groups.set(row.target, new Map());
+    const entries = groups.get(row.target);
+    if (!entries.has(row.kind)) entries.set(row.kind, []);
+    entries.get(row.kind).push(row.value);
+  }
+  const hits = [];
+  for (const [id, entries] of groups) {
+    const w = byId.get(id),
+      status = entries.get("status")?.[0],
+      done = status === "Terminado",
+      ongoing = entries.has("progress") && !done && status !== "Abandonado";
+    if (
+      kind &&
+      !(kind === "progress"
+        ? ongoing
+        : kind === "finished"
+          ? done
+          : kind === "notes"
+            ? entries.has("notes") || entries.has("annotation")
+            : entries.has(kind))
+    )
+      continue;
+    const fields = [
+      w.title,
+      w.author.name,
+      w.genre,
+      status,
+      ...(entries.get("collection") || []),
+      ...(entries.get("notes") || []),
+    ];
+    for (const raw of entries.get("annotation") || []) {
+      const mark = JSON.parse(raw);
+      fields.push(mark.quote, mark.note);
+    }
+    if (!fold(fields.join(" ")).includes(q)) continue;
+    hits.push(
+      ongoing
+        ? resumeLink(w)
+        : `<a class="shelfResult" href="${url(w)}"><strong>${esc(w.title)}</strong><span>${esc([w.author.name, status, entries.get("collection")?.[0]].filter(Boolean).join(" · "))}</span></a>`,
+    );
+  }
+  box.innerHTML =
+    "<p>" +
+    hits.length +
+    (hits.length === 1 ? " publicación" : " publicaciones") +
+    "</p>" +
+    hits.join("");
+}

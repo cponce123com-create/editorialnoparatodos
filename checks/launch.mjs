@@ -4,6 +4,10 @@ import { readFile } from "node:fs/promises";
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const full = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith("/api/catalog")) full.push(r.url());
+  });
   await page.goto("http://localhost:3000/catalogo");
   await page.locator("#q").waitFor();
   await page.route("**/qa-axe.js", (r) =>
@@ -57,6 +61,12 @@ try {
   await page.selectOption("#genre", { index: 1 });
   await page.locator("#activeFilters").getByText("(1)").waitFor();
   await checkWidths("Filtros abiertos");
+  await page.selectOption("#genre", "");
+  await page.fill("#q", "Herbaroi");
+  await page.locator("#results .card[href='/obra/demo1']").waitFor();
+  await page.getByText("Coincidencia aproximada", { exact: true }).waitFor();
+  assert.equal(await page.locator("#results .card").count(), 1);
+  assert.deepEqual(full, []);
   await page.locator('[data-layout="grid"]').click();
   assert.equal(await page.locator("#results.listView").count(), 0);
   await page.goto("http://localhost:3000/");
@@ -82,9 +92,17 @@ try {
   await page.locator(".readerSignature").waitFor();
   await page.locator(".typeTools summary").click();
   await checkWidths("Lectura con herramientas abiertas");
+  await page.locator('[data-action="focusReading"]').click();
+  assert.equal(await page.locator(".readerSignature").isVisible(), false);
+  await checkWidths("Modo concentración");
+  await page.keyboard.press("Escape");
   await page.locator(".readerSignature .byline").click();
   await page.locator(".profileTitle").waitFor();
   await checkWidths("Perfil");
+  await page.fill("#profileQuery", "sin_resultados_12345");
+  assert.equal(await page.locator("#posts .entry").count(), 0);
+  await page.fill("#profileQuery", "");
+  assert((await page.locator("#posts .entry").count()) > 0);
   await page.goto("http://localhost:3000/obra/demo0");
   const slider = page.locator(".rotate input");
   await slider.waitFor();
