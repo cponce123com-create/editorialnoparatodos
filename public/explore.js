@@ -46,7 +46,10 @@ function chooseFilter(id, label, values) {
   );
   return `<select id="${id}" aria-label="${label}" data-change-action="a188c4cc69c1a"><option value="">${label}</option>${options.map((v) => `<option>${esc(v)}</option>`).join("")}</select>`;
 }
-const catalogWorks = () => location.pathname === "/catalogo" ? works.filter((w) => w.kind === "Libro") : works;
+const catalogWorks = () =>
+  location.pathname === "/catalogo"
+    ? works.filter((w) => w.kind === "Libro")
+    : works;
 function explore() {
   const works = catalogWorks();
   return `<div class="discover"><div class="label">${location.pathname === "/catalogo" ? "Editorial · Libros" : "Buscar en toda la web"}</div><h1>¿Qué quieres leer?</h1>
@@ -204,7 +207,8 @@ function filter() {
   }, 280);
 }
 function surprise() {
-  const list = searchResults?.el === $("#q") ? searchResults.list : works;
+  const list =
+    searchResults?.el === $("#q") ? searchResults.list : catalogWorks();
   if (!list.length) return popup("No hay coincidencias. Prueba otros filtros.");
   location.assign(url(list[Math.floor(Math.random() * list.length)]));
 }

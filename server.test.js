@@ -94,10 +94,12 @@ test("editorial con PostgreSQL desechable", async (t) => {
     "Páginas públicas navegables y datos estructurados sin JavaScript",
     async () => {
       const work = await db.work.findUnique({ where: { id: "demo6" } });
+      const book = await db.work.findUnique({ where: { id: "demo0" } });
       for (const [route, type] of [
         ["/", "WebSite"],
         ["/catalogo", "CollectionPage"],
         ["/revista", "CollectionPage"],
+        ["/blog", "CollectionPage"],
         ["/autor/" + work.authorId, "ProfilePage"],
         ["/obra/demo0", "Book"],
         ["/obra/demo6", "Article"],
@@ -112,7 +114,10 @@ test("editorial con PostgreSQL desechable", async (t) => {
         assert(text.includes('name="twitter:card"'));
         assert(text.includes('name="twitter:description"'));
         if (type === "Book") assert.equal(schema.offers.priceCurrency, "PEN");
-        else assert(text.includes(work.title));
+        else if (route === "/catalogo") {
+          assert(text.includes(book.title));
+          assert(!text.includes(work.title));
+        } else assert(text.includes(work.title));
       }
       await guest.get("/catalogo/").expect(301);
       await guest
@@ -376,6 +381,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
   await t.test("Moderación previa y aplauso único por navegador", async () => {
     await post(guest, "comments/demo6", {
       name: "Lector",
+      email: "lector@example.test",
       body: "Mi opinión",
     }).expect(200);
     const c = await db.response.findFirst();
@@ -722,7 +728,12 @@ test("editorial con PostgreSQL desechable", async (t) => {
   await t.test(
     "Reseñas, spoilers y respuestas respetan moderación y obra",
     async () => {
-      const review = { review: true, spoiler: true, body: "El desenlace" };
+      const review = {
+        review: true,
+        spoiler: true,
+        body: "El desenlace",
+        email: "resena@example.test",
+      };
       await post(guest, "comments/demo1", review)
         .set("X-Forwarded-For", "192.0.2.10")
         .expect(403);
@@ -1523,19 +1534,19 @@ test("editorial con PostgreSQL desechable", async (t) => {
     async () => {
       const u = await db.user.findUnique({ where: { email: user.email } });
       await db.work.createMany({
-        data: Array.from({ length: 14 }, (_, i) => ({
+        data: Array.from({ length: 28 }, (_, i) => ({
           authorId: u.id,
           title: "Página " + i,
           summary: "Resumen paginado " + i,
           cover: "/0.webp",
-          kind: "Opinión",
+          kind: i < 14 ? "Libro" : "Opinión",
           genre: "Opinión",
           content: "Texto",
           cents: 0,
           state: "PUBLISHED",
         })),
       });
-      for (const route of ["/catalogo", "/revista"]) {
+      for (const route of ["/catalogo", "/revista", "/blog"]) {
         const first = (await guest.get(route).expect(200)).text;
         const second = (await guest.get(route + "?pagina=2").expect(200)).text;
         assert(first.includes('rel="next" href="' + route + '?pagina=2"'));
@@ -1887,6 +1898,206 @@ test("editorial con PostgreSQL desechable", async (t) => {
       } finally {
         delete env.PUBLICATION_TOKEN;
       }
+    },
+  );
+  const blogWriter = request.agent(app);
+  const blogCreds = {
+    email: "blog-regresion@example.test",
+    name: "Autor de regresión",
+    password: randomUUID(),
+  };
+  await post(root, "users", blogCreds).expect(200);
+  await post(blogWriter, "login", blogCreds).expect(200);
+  await t.test(
+    "Publicación directa conserva permisos, revisión de libros y control de versiones",
+    async () => {
+      const data = {
+        kind: "Opinión",
+        price: "0",
+        action: "publish",
+        title: "Columna directa de prueba",
+        summary: "Bajada",
+        genre: "Ciudad",
+        content: "Texto directo público",
+      };
+      await post(guest, "works", data).expect(401);
+      await post(a, "works", data).expect(403);
+      for (const kind of ["Libro", "Ensayo"])
+        await post(blogWriter, "works", { ...data, kind }).expect(403);
+      const { body: work } = await post(blogWriter, "works", data).expect(200);
+      assert.equal(
+        (await guest.get("/api/read/" + work.id).expect(200)).body.content,
+        data.content,
+      );
+      await post(root, "blog-draft/" + work.id, {
+        updated: work.updated,
+      }).expect(409);
+      const preview = { updated: work.updated };
+      const changes = await Promise.all([
+        post(blogWriter, "blog-draft/" + work.id, preview),
+        post(blogWriter, "blog-draft/" + work.id, preview),
+      ]);
+      assert.deepEqual(changes.map((r) => r.status).sort(), [200, 409]);
+      await guest.get("/api/read/" + work.id).expect(404);
+      const current = await db.work.findUniqueOrThrow({
+        where: { id: work.id },
+      });
+      await post(blogWriter, "works", {
+        ...data,
+        id: work.id,
+        updated: work.updated,
+      }).expect(409);
+      const { body: published } = await post(blogWriter, "works", {
+        ...data,
+        id: work.id,
+        updated: current.updated.toISOString(),
+      }).expect(200);
+      await guest.get("/api/read/" + published.id).expect(200);
+      const owner = await db.user.findUniqueOrThrow({
+        where: { email: blogCreds.email },
+      });
+      assert.equal(
+        await db.alert.count({ where: { workId: work.id, userId: owner.id } }),
+        2,
+      );
+      assert.equal(await db.revision.count({ where: { workId: work.id } }), 2);
+      await db.work.update({
+        where: { id: work.id },
+        data: { state: "HIDDEN" },
+      });
+    },
+  );
+  await t.test(
+    "El seudónimo se conserva en lectura, perfiles, metadatos y descargas",
+    async () => {
+      const owner = await db.user.findUniqueOrThrow({
+        where: { email: blogCreds.email },
+      });
+      await db.user.update({
+        where: { id: owner.id },
+        data: {
+          bio: "Biografía de la cuenta real",
+          photo: "/0.webp",
+          banner: "/1.webp",
+          website: "https://cuenta-real.example.test",
+          city: "Lima",
+          country: "Perú",
+          links: [
+            { label: "Cuenta real", href: "https://cuenta-real.example.test" },
+          ],
+        },
+      });
+      const data = {
+        kind: "Panfleto",
+        price: "0",
+        action: "publish",
+        signature: "pen",
+        penName: "Firma reservada de prueba",
+        title: "Panfleto de identidad separada",
+        summary: "Bajada pública",
+        genre: "Sociedad",
+        content: "Cuerpo público de prueba",
+      };
+      const { body: saved } = await post(blogWriter, "works", data).expect(200);
+      const publicWork = (await guest.get("/api/catalog")).body.works.find(
+        (w) => w.id === saved.id,
+      );
+      const publicId = publicWork.authorId;
+      assert.match(publicId, /^firma-/);
+      assert.equal(publicWork.author.name, data.penName);
+      for (const key of [
+        "bio",
+        "photo",
+        "banner",
+        "website",
+        "city",
+        "country",
+      ])
+        assert.equal(publicWork.author[key], "");
+      assert.deepEqual(publicWork.author.links, []);
+      assert(!JSON.stringify(publicWork).includes(owner.id));
+      assert(!JSON.stringify(publicWork).includes(owner.name));
+      const reading = (await guest.get("/api/read/" + saved.id).expect(200))
+        .body;
+      assert.equal(reading.authorId, publicId);
+      assert.equal(reading.author.name, data.penName);
+      assert.equal(
+        (await guest.get("/api/offline/" + saved.id).expect(200)).body.author,
+        data.penName,
+      );
+      for (const route of ["/obra/" + saved.id, "/autor/" + publicId]) {
+        const html = (await guest.get(route).expect(200)).text;
+        assert(html.includes(data.penName));
+        assert(!html.includes("/autor/" + owner.id));
+      }
+      await post(blogWriter, "works", {
+        kind: "Opinión",
+        price: "0",
+        action: "publish",
+        title: "Texto firmado con nombre",
+        summary: "Firma visible",
+        genre: "Ciudad",
+        content: "Otro contenido público",
+      }).expect(200);
+      const realProfile = (await guest.get("/autor/" + owner.id).expect(200))
+        .text;
+      assert(!realProfile.includes(data.title));
+      const xml = (await guest.get("/sitemap.xml")).text;
+      assert(xml.includes("/autor/" + publicId));
+      const epub = await guest
+        .get("/api/epub/" + saved.id)
+        .buffer(true)
+        .parse((s, done) => {
+          const chunks = [];
+          s.on("data", (x) => chunks.push(x));
+          s.on("end", () => done(null, Buffer.concat(chunks)));
+        })
+        .expect(200);
+      assert(
+        strFromU8(unzipSync(epub.body)["book.opf"]).includes(data.penName),
+      );
+      await guest.get("/api/pdf/" + saved.id).expect(200);
+      await db.work.update({
+        where: { id: saved.id },
+        data: { state: "HIDDEN" },
+      });
+    },
+  );
+  await t.test(
+    "Los comentarios de invitados exigen correo privado y conservan moderación",
+    async () => {
+      const contact = "contacto-privado@example.test";
+      const send = (data) =>
+        post(guest, "comments/demo6", data).set(
+          "X-Forwarded-For",
+          "198.51.100.45",
+        );
+      await send({ body: "Sin correo" }).expect(400);
+      await send({ email: "invalido", body: "Correo inválido" }).expect(400);
+      await send({
+        email: contact,
+        website: "https://spam.example.test",
+        body: "Trampa",
+      }).expect(400);
+      await send({
+        email: contact,
+        body: "Comentario con contacto privado",
+      }).expect(200);
+      const row = await db.response.findFirstOrThrow({
+        where: { email: contact },
+      });
+      assert(!row.approved);
+      assert.equal(row.name, "Lector");
+      const before = (await guest.get("/api/read/demo6")).body.responses;
+      assert(!before.some((r) => r.id === row.id));
+      await post(root, "moderate/" + row.id, { action: "approve" }).expect(200);
+      const after = (await guest.get("/api/read/demo6")).body.responses.find(
+        (r) => r.id === row.id,
+      );
+      assert(after);
+      assert(!("email" in after));
+      assert(!JSON.stringify(after).includes(contact));
+      await post(root, "moderate/" + row.id, { action: "remove" }).expect(200);
     },
   );
   await t.test("Cierre y revocación de sesiones", async () => {

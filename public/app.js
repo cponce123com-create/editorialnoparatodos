@@ -990,8 +990,11 @@ function activateEditor() {
           "coverAlt",
           "coverCaption",
           "coverCredit",
+          "signature",
+          "penName",
         ])
-          f.elements[key].value = data[key] || "";
+          f.elements[key].value =
+            data[key] || (key === "signature" ? "name" : "");
         f.restoreColumn?.();
       }
       restore.remove();
@@ -1077,8 +1080,10 @@ async function panel(area = "editorial") {
   const root = user.role === "SUPERADMIN",
     { orders } = panelData;
   const blog = area === "blog";
-  const items = panelData.works.filter((w) => blog ? w.kind !== "Libro" : w.kind === "Libro");
-  return `<div class="row between"><span class="label">${root ? "Superadmin" : "Escritor"}</span><button data-action="ab079fbffe9c9">Cerrar sesión</button></div><h1>${blog ? "Mi blog" : "Mi editorial"} · ${esc(user.name)}</h1><nav aria-label="Área de trabajo"><a class="pill" href="#panel">Editorial · libros</a> <a class="pill" href="#panel-blog">Blog · panfletos y columnas</a></nav>${root && !blog ? deskTasks(await api("control")) : '<a class="pill" href="#ventas">Mis ventas y regalías</a>'}<div class="deskLinks"><a href="#mesa">Mesa editorial</a><a href="#difusion">Lectores y difusión</a><a href="/convocatorias">Convocatorias</a>${root ? '<a href="#ediciones">Ediciones</a><a href="#clubes">Clubes</a>' : ""}<a href="#biblioteca">Mi biblioteca y avisos</a></div><div class="row">${blog ? '<a href="#columna" class="btn">+ Escribir columna o panfleto</a>' : '<a href="#editar" class="pill">+ Libro</a><button class="btn" data-action="a9f4c0392695a">+ Original privado</button>'}<button data-action="ad303ee0cc076">Mi perfil</button><button data-action="ad9c4f4ef340b">Cambiar contraseña</button>${root ? '<button class="pill" data-action="a86849427b1fd">Crear escritor</button>' : ""}</div><div class="stats"><div>Publicaciones<b>${items.length}</b></div><div>En revisión<b>${items.filter((w) => w.state === "REVIEW").length}</b></div><div>Pedidos recientes<b>${orders.length}</b></div></div>${root && !blog ? staffPanel() : ""}${insights(root)}${blog ? sagaPanel() : ""}<h2>Obras</h2><div class="row"><input placeholder="Buscar por título o autor" id="workQuery" aria-label="Buscar obras del panel por título o autor" data-input-action="aeac2c43379f6"><select id="workFilter" aria-label="Estado" data-change-action="a8b9d0e58fed6"><option value="">Todos los estados</option><option value="REVIEW">En revisión</option><option value="DRAFT">Borradores</option><option value="PUBLISHED">Publicados</option><option value="HIDDEN">Ocultos</option></select></div>${items.map((w, j) => `<div class="row item" data-work-state="${w.state}"><img src="${esc(w.cover)}" alt="${esc("Portada de " + (w.title || "publicación"))}"><strong>${esc(w.title || "Sin título")} · ${esc(w.author.name)}</strong>${{ REVIEW: "En revisión", DRAFT: "Borrador", PUBLISHED: "Publicado", HIDDEN: "Oculto" }[w.state]}${w.seriesId ? " · T" + w.season + " / " + w.episode : ""}${w.state === "REVIEW" && w.authorId === user.id ? `<button data-action="a130416ee489e" data-click-args="${esc(JSON.stringify([w.id]))}">Notas privadas</button>` : ""}${w.scheduled ? " · " + localDate(w.scheduled) : ""}${w.state === "DRAFT" && w.kind === "Libro" && w.authorId === user.id ? `<button class="pill" data-action="a18d6d0f877c0" data-click-args="${esc(JSON.stringify([w.id]))}">Copiar a mesa</button>` : ""}${w.state === "DRAFT" && w.authorId === user.id ? '<a href="#editar/' + w.id + '">Editar</a>' : ""}${w.state === "PUBLISHED" ? `<button class="pill" data-action="aa51855fb3238" data-click-args="${esc(JSON.stringify([w.id]))}">Crear para redes</button>` : ""}${w.state === "PUBLISHED" && ["Opinión", "Panfleto"].includes(w.kind) && w.authorId === user.id ? `<form data-path="blog-draft/${w.id}"><input type="hidden" name="updated" value="${w.updated}"><button class="pill" value="draft">Retirar a borrador para editar</button></form>` : ""}${root ? reviewButton(panelData.works.indexOf(w)) : ""}</div>`).join("")}<h3>Pedidos</h3><a class="pill" href="#ventas">Consultar ventas y liquidaciones →</a>`;
+  const items = panelData.works.filter((w) =>
+    blog ? w.kind !== "Libro" : w.kind === "Libro",
+  );
+  return `<div class="row between"><span class="label">${root ? "Superadmin" : "Escritor"}</span><button data-action="ab079fbffe9c9">Cerrar sesión</button></div><h1>${blog ? "Mi blog" : "Mi editorial"} · ${esc(user.name)}</h1><nav class="workspaceTabs" aria-label="Área de trabajo"><a class="pill" href="#panel">Editorial · libros</a> <a class="pill" href="#panel-blog">Blog · panfletos y columnas</a></nav>${root && !blog ? deskTasks(await api("control")) : '<a class="pill" href="#ventas">Mis ventas y regalías</a>'}<div class="deskLinks"><a href="#mesa">Mesa editorial</a><a href="#difusion">Lectores y difusión</a><a href="/convocatorias">Convocatorias</a>${root ? '<a href="#ediciones">Ediciones</a><a href="#clubes">Clubes</a>' : ""}<a href="#biblioteca">Mi biblioteca y avisos</a></div><div class="row">${blog ? '<a href="#columna" class="btn">+ Escribir columna o panfleto</a>' : '<a href="#editar" class="pill">+ Libro</a><button class="btn" data-action="a9f4c0392695a">+ Original privado</button>'}<button data-action="ad303ee0cc076">Mi perfil</button><button data-action="ad9c4f4ef340b">Cambiar contraseña</button>${root ? '<button class="pill" data-action="a86849427b1fd">Crear escritor</button>' : ""}</div><div class="stats"><div>Publicaciones<b>${items.length}</b></div><div>En revisión<b>${items.filter((w) => w.state === "REVIEW").length}</b></div><div>Pedidos recientes<b>${orders.length}</b></div></div>${root && !blog ? staffPanel() : ""}${insights(root)}${blog ? sagaPanel() : ""}<h2>Obras</h2><div class="row"><input placeholder="Buscar por título o autor" id="workQuery" aria-label="Buscar obras del panel por título o autor" data-input-action="aeac2c43379f6"><select id="workFilter" aria-label="Estado" data-change-action="a8b9d0e58fed6"><option value="">Todos los estados</option><option value="REVIEW">En revisión</option><option value="DRAFT">Borradores</option><option value="PUBLISHED">Publicados</option><option value="HIDDEN">Ocultos</option></select></div>${items.map((w, j) => `<div class="row item" data-work-state="${w.state}"><img src="${esc(w.cover)}" alt="${esc("Portada de " + (w.title || "publicación"))}"><strong>${esc(w.title || "Sin título")} · ${esc(w.author.name)}</strong>${{ REVIEW: "En revisión", DRAFT: "Borrador", PUBLISHED: "Publicado", HIDDEN: "Oculto" }[w.state]}${w.seriesId ? " · T" + w.season + " / " + w.episode : ""}${w.state === "REVIEW" && w.authorId === user.id ? `<button data-action="a130416ee489e" data-click-args="${esc(JSON.stringify([w.id]))}">Notas privadas</button>` : ""}${w.scheduled ? " · " + localDate(w.scheduled) : ""}${w.state === "DRAFT" && w.kind === "Libro" && w.authorId === user.id ? `<button class="pill" data-action="a18d6d0f877c0" data-click-args="${esc(JSON.stringify([w.id]))}">Copiar a mesa</button>` : ""}${w.state === "DRAFT" && w.authorId === user.id ? '<a href="#editar/' + w.id + '">Editar</a>' : ""}${w.state === "PUBLISHED" ? `<button class="pill" data-action="aa51855fb3238" data-click-args="${esc(JSON.stringify([w.id]))}">Crear para redes</button>` : ""}${w.state === "PUBLISHED" && ["Opinión", "Panfleto"].includes(w.kind) && w.authorId === user.id ? `<form data-path="blog-draft/${w.id}"><input type="hidden" name="updated" value="${w.updated}"><button class="pill" value="draft">Retirar a borrador para editar</button></form>` : ""}${root ? reviewButton(panelData.works.indexOf(w)) : ""}</div>`).join("")}<h3>Pedidos</h3><a class="pill" href="#ventas">Consultar ventas y liquidaciones →</a>`;
 }
 function review(j) {
   const w = panelData.works[j];
@@ -1287,7 +1292,7 @@ async function render() {
                 : "inicio")
     ).split("/");
   const active = $('form[data-path="works"]');
-  if (active && !active.completed && r === "panel") {
+  if (active && !active.completed && ["panel", "panel-blog"].includes(r)) {
     await active.flush();
     if (version !== frame) return;
   }
@@ -1303,7 +1308,7 @@ async function render() {
   })
     .map(
       ([k, v]) =>
-        `<a href="${["catalogo", "blog", ...realSections].includes(k) ? "/" + k : "#" + k}" ${(r === k || (k === "blog" && r === "revista")) ? 'aria-current="page"' : ""} class="${(r === k || (k === "blog" && r === "revista")) ? "on" : ""}">${v}</a>`,
+        `<a href="${["catalogo", "blog", ...realSections].includes(k) ? "/" + k : "#" + k}" ${r === k || (k === "blog" && r === "revista") ? 'aria-current="page"' : ""} class="${r === k || (k === "blog" && r === "revista") ? "on" : ""}">${v}</a>`,
     )
     .join("");
   let inner = "",
@@ -1454,7 +1459,8 @@ async function render() {
           r === "panel"
             ? libraryView()
             : '<a href="/publicar">Solicitar acceso de escritor →</a>';
-      else if (["panel", "panel-blog"].includes(r)) inner = await panel(r === "panel-blog" ? "blog" : "editorial");
+      else if (["panel", "panel-blog"].includes(r))
+        inner = await panel(r === "panel-blog" ? "blog" : "editorial");
       else {
         panelData = await api("panel");
         inner =

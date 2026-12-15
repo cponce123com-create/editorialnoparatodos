@@ -2369,5 +2369,16 @@ footer {
   }
 }
 
-.commentTrap { display: none; }
-.signatureChoice { margin: 1rem 0; }
+.commentTrap {
+  display: none;
+}
+.signatureChoice {
+  margin: 1rem 0;
+}
+
+.workspaceTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-block: 18px;
+}
