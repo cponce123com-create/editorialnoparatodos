@@ -997,6 +997,7 @@ function protectDraft(f, status) {
     return inFlight;
   }
   bindUIEvent(f, "input", (e) => {
+    if (e.target.closest(".writingDesk")) return;
     if (
       e.target.type === "file" &&
       e.target.name !== "image" &&
@@ -1056,6 +1057,8 @@ function activateEditor() {
     (f.elements.id.value || (isColumn ? "column" : "new"));
   f.dataset.key = key;
   const status = document.createElement("small");
+  status.className = "draftState";
+  status.setAttribute("role", "status");
   f.prepend(status);
   const cached = sessionStorage.getItem(key);
   if (cached) {

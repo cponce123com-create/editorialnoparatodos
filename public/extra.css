@@ -1339,6 +1339,129 @@ dialog:has(.articleBody) {
   aspect-ratio: 1;
   object-fit: cover;
 }
+/* Herramientas de composición */
+.writingDesk {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #d2cbbb;
+  border-radius: 14px;
+  background: #f1ecdf;
+  color: #23352d;
+}
+.blockTools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(4, auto);
+  gap: 5px;
+  align-items: center;
+}
+.columnStudio .blockTools select {
+  min-width: 0;
+  width: 100%;
+  text-overflow: ellipsis;
+  background: #fffdf6;
+  font:
+    15px/1.4 Georgia,
+    serif;
+  padding: 10px;
+}
+.blockTools button,
+.draftReview button {
+  min-height: 42px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+.blockTools button:hover,
+.draftReview button:hover {
+  background: #e1d9c7;
+  color: #61281f;
+}
+.blockTools button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.blockTools .toggleFocus,
+.blockTools .toggleFocus:hover {
+  color: #fffaf2;
+  background: #153d36;
+}
+.writingDesk .draftReview {
+  margin: 8px 0 0;
+  padding: 0;
+  border: 0;
+}
+.writingDesk .draftReview summary {
+  padding: 9px 4px;
+  font:
+    600 14px/1.4 Arial,
+    sans-serif;
+  color: #25483c;
+}
+.draftReview summary span {
+  color: #893325;
+}
+.draftReview p {
+  font-size: 14px;
+  margin: 8px 4px;
+}
+.draftReview > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.draftReview button {
+  background: #fffdf6;
+  text-align: left;
+}
+.columnStudio.focused .draftReview {
+  display: none;
+}
+.columnStudio.focused .writingDesk {
+  position: sticky;
+  top: -20px;
+  z-index: 8;
+  box-shadow: 0 4px 18px #2b251019;
+}
+.columnStudio.focused .formatbar {
+  top: 56px;
+}
+.columnStudio > .draftState {
+  font-size: 13px;
+  line-height: 1.4;
+  color: #25483c;
+  overflow-wrap: anywhere;
+}
+.versionMeta {
+  font:
+    15px/1.5 Arial,
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+.versionMeta p {
+  padding: 8px;
+  background: #eee9dd;
+}
+@media (max-width: 640px) {
+  .blockTools {
+    grid-template-columns: repeat(2, auto) minmax(0, 1fr) minmax(0, 1.3fr);
+    gap: 3px;
+  }
+  .columnStudio .blockIndex {
+    grid-column: 1/-1;
+  }
+  .blockTools button {
+    padding: 8px 5px;
+    font-size: 13px;
+    min-width: 32px;
+  }
+  .columnStudio.focused .formatbar {
+    top: 102px;
+  }
+  .columnStudio .writingDesk {
+    padding: 8px;
+  }
+}
+
 .columnStudio.focused {
   position: fixed;
   inset: 0;

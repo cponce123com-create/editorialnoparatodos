@@ -65,6 +65,49 @@ try {
   await text.press("Enter");
   await text.pressSequentially("Segundo párrafo.");
   assert.equal(await text.locator("p").count(), 2);
+  await page
+    .locator(".blockIndex option")
+    .nth(1)
+    .waitFor({ state: "attached" });
+  await page.selectOption(".blockIndex", "1");
+  await page.getByRole("button", { name: "Subir bloque", exact: true }).click();
+  assert.equal(
+    await text.locator("p").first().textContent(),
+    "Segundo párrafo.",
+  );
+  await page.getByRole("button", { name: "Bajar bloque", exact: true }).click();
+  assert.equal(
+    await text.locator("p").first().textContent(),
+    "Primer párrafo con enlace.",
+  );
+  await page.click(".duplicateBlock");
+  assert.equal(await text.locator("p").count(), 3);
+  await page.locator('.formatbar [aria-label="Deshacer"]').click();
+  assert.equal(await text.locator("p").count(), 2);
+  await page.click(".draftReview summary");
+  await page
+    .locator(".draftReview")
+    .getByText("Revisar · Crédito de portada", { exact: true })
+    .click();
+  assert(
+    await page
+      .locator('[name="coverCredit"]')
+      .evaluate((e) => e === document.activeElement),
+  );
+  await page.click(".draftReview summary");
+  await page.click(".toggleFocus");
+  await page.locator(".columnStudio.focused").waitFor();
+  for (const width of [320, 390, 1366]) {
+    await page.setViewportSize({ width, height: 844 });
+    assert(
+      await page
+        .locator(".columnStudio")
+        .evaluate((f) => f.scrollWidth <= f.clientWidth),
+    );
+  }
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator(".columnStudio.focused").count(), 0);
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => {
     const node = document.querySelector(".tiptap p").firstChild;
     const range = document.createRange();

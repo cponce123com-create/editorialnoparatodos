@@ -53,3 +53,27 @@ test("El CSV conserva comillas, neutraliza fórmulas y solo enlaza obras publica
     w.close();
   }
 });
+
+test("La lista de revisión distingue la portada de las imágenes del texto", async () => {
+  const { draftChecks } = await import("./studio.js");
+  const fields = Object.fromEntries(
+    ["title", "genre", "summary", "content", "coverAlt", "coverCredit"].map(
+      (name) => [name, { value: "Dato" }],
+    ),
+  );
+  const doc = {
+    descendants: (fn) => {
+      fn({ type: { name: "photo" }, attrs: { alt: "Vista", credit: "" } }, 15);
+      fn(
+        { type: { name: "photo" }, attrs: { alt: "Vista", credit: "Ana" } },
+        18,
+      );
+    },
+  };
+  const missing = draftChecks(fields, false, doc).filter((x) => !x.ok);
+  assert.deepEqual(
+    missing.map((x) => x.label),
+    ["Portada", "Imagen sin crédito"],
+  );
+  assert.equal(missing[1].pos, 15);
+});
