@@ -1410,8 +1410,13 @@ test("editorial con PostgreSQL desechable", async (t) => {
       await post(root, agreement, { rateBps: 2000, revision: 1 }).expect(409);
       const path = "/api/receipt/" + o.id;
       await writer.get(path).expect(404);
+      const summary = async () =>
+        (await root.get("/api/launch").expect(200)).body.commerce;
+      const beforePayment = await summary();
+      assert(beforePayment.commercial >= 1 && beforePayment.missingSample >= 1);
       const pay = { status: "Pagado", reference: "OP-999" };
       await post(root, "order/" + o.id, pay).expect(200);
+      assert.equal((await summary()).delivery, beforePayment.delivery + 1);
       await guest.get(path).expect(401);
       await writer.get(path).expect(200).expect("content-type", /pdf/);
       const second = await db.order.create({
@@ -1426,12 +1431,17 @@ test("editorial con PostgreSQL desechable", async (t) => {
         "Iniciado",
       );
       await post(root, "order/" + o.id, { status: "Entregado" }).expect(200);
+      assert.deepEqual(await summary(), {
+        ...beforePayment,
+        settlement: beforePayment.settlement + 1,
+      });
       const results = await Promise.all(
         [1, 2].map(() =>
           post(root, "settle/" + o.id, { cents: 560, reference: "REG-777" }),
         ),
       );
       assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+      assert.deepEqual(await summary(), beforePayment);
       const sales = (await root.get("/api/ledger?filter=Liquidado&q=OP-999"))
         .body;
       assert.equal(sales.total, 1);
@@ -1457,6 +1467,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
       await guest.get("/api/launch").expect(403);
       await writer.get("/api/launch").expect(403);
       const status = (await root.get("/api/launch").expect(200)).body;
+      assert(status.runtime.api.count > 0);
       assert.equal(typeof status.demo, "number");
       assert.equal(typeof status.scheduler, "boolean");
       assert.equal(typeof status.overdue, "number");

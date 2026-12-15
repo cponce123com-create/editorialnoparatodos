@@ -93,17 +93,21 @@ try {
   const download = page.waitForEvent("download");
   await click("Constancia PDF");
   assert((await download).suggestedFilename().endsWith(".pdf"));
-  for (const route of ["panel", "ventas", "portada"]) {
+  for (const route of ["panel", "ventas", "portada", "lanzamiento"]) {
     await page.setViewportSize({ width: 390, height: 850 });
     await open("/#" + route);
     await page
       .locator(
-        { panel: ".commandDesk", ventas: "#ledger", portada: "#frontPreview" }[
-          route
-        ],
+        {
+          lanzamiento: "#launchSummary",
+          panel: ".commandDesk",
+          ventas: "#ledger",
+          portada: "#frontPreview",
+        }[route],
       )
       .waitFor();
     await page.waitForTimeout(650);
+    if (route === "lanzamiento") await audit(page, "lanzamiento");
     if (route === "panel") {
       await page.click(".deskMore");
       assert(await page.locator("#deskLinks").isVisible());

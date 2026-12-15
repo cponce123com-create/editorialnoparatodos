@@ -1,3 +1,4 @@
+import { runtime } from "./runtime.js";
 export const mailReady = () =>
   Boolean(process.env.BREVO_API_KEY && process.env.MAIL_FROM);
 export async function sendMail(to, subject, text, request = fetch) {
@@ -31,20 +32,38 @@ export function launchRoutes({
   base,
 }) {
   app.get("/api/launch", admin, async (_, s) => {
-    const [demo, real, review] = await Promise.all([
-      db.work.count({
-        where: { id: { startsWith: "demo" }, state: "PUBLISHED" },
-      }),
-      db.work.count({
-        where: { state: "PUBLISHED", NOT: { id: { startsWith: "demo" } } },
-      }),
-      db.work.count({ where: { state: "REVIEW" } }),
-    ]);
+    // Un recorrido por tabla, con la misma instantánea para todos los indicadores.
+    const [
+      {
+        demo,
+        real,
+        review,
+        overdue,
+        commercial,
+        missingSample,
+        delivery,
+        settlement,
+      },
+    ] = await db.$queryRaw`
+    SELECT * FROM (
+      SELECT
+        count(*) FILTER (WHERE state='PUBLISHED' AND id LIKE 'demo%')::int AS demo,
+        count(*) FILTER (WHERE state='PUBLISHED' AND id NOT LIKE 'demo%')::int AS real,
+        count(*) FILTER (WHERE state='REVIEW')::int AS review,
+        count(*) FILTER (WHERE state='REVIEW' AND scheduled <= (now() AT TIME ZONE 'UTC'))::int AS overdue,
+        count(*) FILTER (WHERE state='PUBLISHED' AND id NOT LIKE 'demo%' AND cents>0)::int AS commercial,
+        count(*) FILTER (WHERE state='PUBLISHED' AND id NOT LIKE 'demo%' AND cents>0 AND btrim("sampleText")='')::int AS "missingSample"
+      FROM "Work" WHERE state IN ('PUBLISHED','REVIEW')
+    ) works CROSS JOIN (
+      SELECT count(*) FILTER (WHERE status='Pagado')::int AS delivery,
+        count(*) FILTER (WHERE status='Entregado' AND settled IS NULL)::int AS settlement
+      FROM "Order" WHERE "workId" NOT LIKE 'demo%' AND status IN ('Pagado','Entregado')
+    ) orders`;
     s.json({
       scheduler: (process.env.PUBLICATION_TOKEN || "").length >= 32,
-      overdue: await db.work.count({
-        where: { state: "REVIEW", scheduled: { lte: new Date() } },
-      }),
+      overdue,
+      commerce: { commercial, missingSample, delivery, settlement },
+      runtime: runtime.snapshot(),
       mail: mailReady(),
       publicUrl: base,
       google: Boolean(

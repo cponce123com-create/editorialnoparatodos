@@ -363,6 +363,19 @@ async function requestMail(f) {
     notify(e);
   }
 }
+function launchSummary({ commerce: c, runtime: r, whatsapp }) {
+  const line = (name, m) =>
+    `<li>${name} · ${m.count} solicitudes · ${m.errors} errores 5xx · p95 ${m.p95 === null ? "sin datos" : m.p95 + " ms"}</li>`;
+  return `<section id="launchSummary"><h2>Ventas y entregas</h2>
+  <p>Hay ${c.commercial} obras de pago publicadas, sin contar demostraciones.</p>
+  ${c.commercial && !whatsapp ? "<p><strong>Configura WhatsApp antes de anunciar ventas.</strong></p>" : ""}
+  <ul><li><a href="#mesa">Obras de pago sin muestra · ${c.missingSample}</a></li>
+  <li><a href="#ventas/Pagado">Pedidos por entregar · ${c.delivery}</a></li>
+  <li><a href="#ventas/Pendiente">Entregas por liquidar · ${c.settlement}</a></li></ul>
+  <p>Los recuentos excluyen demostraciones. El registro de ventas también incluye las pruebas.</p>
+  <h2>Rendimiento de la API</h2><ul>${line("Toda la API", r.api)}${line("Catálogo", r.catalog)}</ul>
+  <p>Últimas ${r.capacity} respuestas del proceso actual. El 95 % tardó como máximo el tiempo indicado por p95. Los datos se reinician con el servidor.</p></section>`;
+}
 async function launchView() {
   const d = await api("launch");
   return `<a href="#panel">← Mi panel</a><h1>Preparar lanzamiento</h1><p>Revisa los servicios y las publicaciones antes de anunciar tu editorial.</p><div class="stats">${[
@@ -372,7 +385,9 @@ async function launchView() {
     ["Publicaciones vencidas", d.overdue],
   ]
     .map(([k, v]) => `<div>${k}<b>${v}</b></div>`)
-    .join("")}</div><p>Dirección pública · ${esc(d.publicUrl)}</p><ul>${[
+    .join(
+      "",
+    )}</div>${launchSummary(d)}<h2>Servicios</h2><p>Dirección pública · ${esc(d.publicUrl)}</p><ul>${[
     ["Token de programación externa", d.scheduler],
     ["Correo", d.mail],
     ["Google", d.google],

@@ -3726,3 +3726,10 @@ footer .red {
 footer :focus-visible {
   outline-color: #ffda9a;
 }
+#launchSummary li a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
