@@ -97,7 +97,7 @@ function setup() {
 }
 function jacketSource(url) {
   return url.replace(
-    /^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/)(?=v[0-9]+\/)/,
+    /^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/)(?![a-z]{1,3}_[^/]+\/)/,
     "$1c_limit,w_520,q_auto,f_auto/",
   );
 }
@@ -659,7 +659,7 @@ async function purchase(btn, id) {
   }
 }
 function author(a) {
-  return `<div class="row">${a.photo ? '<img class="portrait" src="' + esc(a.photo) + '" alt="Retrato de ' + esc(a.name) + '">' : ""}<a class="author" href="/autor/${a.id}">${esc(a.name)} ↗</a></div>`;
+  return `<div class="row">${a.photo ? '<img class="portrait" width="82" height="82" src="' + esc(a.photo) + '" alt="Retrato de ' + esc(a.name) + '">' : ""}<a class="author" href="/autor/${a.id}">${esc(a.name)} ↗</a></div>`;
 }
 function detail(w) {
   const i = works.indexOf(w);
@@ -703,7 +703,7 @@ function follow(id) {
 }
 function avatar(a) {
   return a.photo
-    ? `<img alt="${esc("Retrato de " + a.name)}" class="face" src="${esc(a.photo)}">`
+    ? `<img alt="${esc("Retrato de " + a.name)}" class="face" width="34" height="34" src="${esc(a.photo)}">`
     : `<span class="face">${esc(a.name[0])}</span>`;
 }
 function byline(w) {

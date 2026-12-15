@@ -1237,6 +1237,11 @@ app.post("/api/reset/:id", admin, limit(12), async (r, s) => {
   ]);
   s.json({ temporary });
 });
+const thumbnail = (src) =>
+  src.replace(
+    /^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/)(?![a-z]{1,3}_[^/]+\/)/,
+    "$1c_limit,w_520,q_auto,f_auto/",
+  );
 const fixedModified = statSync("template.html").mtime.toISOString();
 app.get(
   [
@@ -1696,7 +1701,7 @@ app.get(
  <h1>${escape(w?.title || author?.name || pageTitle)}</h1>
  ${w ? `<a href="/autor/${w.authorId}">${escape(w.author.name)}</a>` : ""}
  <p>${escape(description)}</p>
- ${w ? (w.cents ? "" : `<article style="white-space:pre-wrap">${escape(w.content)}</article>`) : `<ul>${entries.map((x) => `<li><article><a href="/obra/${x.id}"><img loading="lazy" width="120" src="${escape(x.cover)}" alt="${escape(x.coverAlt || x.title)}"><h2>${escape(x.title)}</h2></a><a href="/autor/${x.signatureId || x.authorId}">${escape(x.penName || x.edition?.authorName || x.author.name)}</a><p>${escape(x.summary)}</p></article></li>`).join("")}</ul>`}
+ ${w ? (w.cents ? "" : `<article style="white-space:pre-wrap">${escape(w.content)}</article>`) : `<ul>${entries.map((x) => `<li><article><a href="/obra/${x.id}"><img loading="lazy" width="120" style="aspect-ratio:auto 2/3" src="${escape(thumbnail(x.cover))}" alt="${escape(x.coverAlt || x.title)}"><h2>${escape(x.title)}</h2></a><a href="/autor/${x.signatureId || x.authorId}">${escape(x.penName || x.edition?.authorName || x.author.name)}</a><p>${escape(x.summary)}</p></article></li>`).join("")}</ul>`}
  ${pagination}</section>`;
 
     if (fixed) {

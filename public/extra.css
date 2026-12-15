@@ -3813,3 +3813,13 @@ footer :focus-visible {
   padding: 6px;
   text-decoration: underline;
 }
+.book img,
+.articleBody .shelf img,
+.profilePick img {
+  aspect-ratio: auto 2 / 3;
+}
+.coverDrop img,
+.coverFigure img,
+.leadStory img {
+  aspect-ratio: auto 3 / 2;
+}
