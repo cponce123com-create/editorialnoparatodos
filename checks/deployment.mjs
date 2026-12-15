@@ -49,6 +49,8 @@ for (const path of ["/healthz", "/readyz"]) {
   assert((await r.json()).ok);
 }
 for (const path of [
+  "/api/launch",
+  "/api/panel",
   "/api/ledger",
   "/api/control",
   "/api/front",
@@ -61,3 +63,25 @@ console.log(
   "Compilación publicada, caché inmutable, servicio y permisos verificados",
   expected.build,
 );
+
+const catalog = await fetch(base + "/api/catalog", {
+  signal: AbortSignal.timeout(20000),
+});
+assert(catalog.ok);
+const { google, emailRecovery, works } = await catalog.json();
+assert(Array.isArray(works));
+assert.equal(typeof google, "boolean");
+assert.equal(typeof emailRecovery, "boolean");
+console.log(
+  "Configuración pública detectada (no acredita entrega ni inicio de sesión)",
+  { google, emailRecovery },
+);
+for (const route of ["/blog", "/revista"]) {
+  const page = await fetch(base + route, {
+    signal: AbortSignal.timeout(20000),
+  });
+  assert(page.ok);
+  assert(
+    (await page.text()).includes('rel="canonical" href="' + base + '/blog"'),
+  );
+}

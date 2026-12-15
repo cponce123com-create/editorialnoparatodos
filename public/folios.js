@@ -8,7 +8,7 @@ async function folioPage(route, id) {
   currentFolios = list;
   const club = route === "clubes";
   const label = club ? "Clubes de lectura" : "Ediciones y especiales";
-  const header = `<div class="label">Revista abierta</div><div class="row between"><h1>${label}</h1>${isCurator() ? `<button class="btn" data-action="a47d2c7b51eea" data-click-args="${esc(JSON.stringify([club]))}">${club ? "Crear club" : "Nueva edición"}</button>` : ""}</div>${folioLinks()}`;
+  const header = `<div class="label">Blog abierto</div><div class="row between"><h1>${label}</h1>${isCurator() ? `<button class="btn" data-action="a47d2c7b51eea" data-click-args="${esc(JSON.stringify([club]))}">${club ? "Crear club" : "Nueva edición"}</button>` : ""}</div>${folioLinks()}`;
   const selected = list.filter((x) => (x.kind === "Club") === club);
   const scores = new Map(
     selected.map((x) => [
@@ -43,7 +43,7 @@ async function folioPage(route, id) {
             `<a class="folioCard" href="#${route}/${x.id}">${cover(x) ? `<img src="${esc(jacketSource(cover(x)))}" alt="${esc("Portada de " + x.title)}">` : ""}<div><small>${badge(x)}</small><h2>${esc(x.title)}</h2><p>${esc(x.intro.slice(0, 220))}</p></div></a>`,
         )
         .join("") ||
-        `<p>${club ? "Aquí podrás conversar sobre las lecturas de cada club." : "Las próximas selecciones de la revista aparecerán aquí."}</p>`)
+        `<p>${club ? "Aquí podrás conversar sobre las lecturas de cada club." : "Las próximas selecciones del blog aparecerán aquí."}</p>`)
     );
   if (!f) return header + "<p>Esta selección ya no está disponible.</p>";
   const picks = f.works

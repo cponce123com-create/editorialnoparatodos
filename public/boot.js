@@ -1,10 +1,17 @@
 (() => {
   const root = document.documentElement;
   root.dataset.boot = "pending";
+  const slow = setTimeout(() => {
+    const status = document.querySelector("#initialLoading p");
+    if (status)
+      status.textContent =
+        "La editorial está tardando en responder. Seguimos conectando…";
+  }, 4000);
   let timer = setTimeout(() => finish(true), 20000);
   function finish(failed = false) {
     if (root.dataset.boot !== "pending") return;
     clearTimeout(timer);
+    clearTimeout(slow);
     if (failed) {
       const main = document.querySelector("main");
       if (main) {

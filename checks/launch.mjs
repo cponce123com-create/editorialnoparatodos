@@ -36,6 +36,24 @@ try {
     await page.setViewportSize({ width, height: 844 });
     assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
   }
+  await page.goto("http://localhost:3000/obra/demo0");
+  const slider = page.locator(".rotate input");
+  await slider.waitFor();
+  for (const width of [320, 390, 768, 1366]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.locator(".rotate button").first().click();
+    assert.equal(await slider.inputValue(), "0");
+    await page.locator(".rotate button").last().click();
+    assert.equal(await slider.inputValue(), "90");
+    await slider.press("End");
+    await page.waitForFunction(() =>
+      document
+        .querySelector(".book")
+        .style.transform.includes("rotateY(180deg)"),
+    );
+    assert.equal(await slider.getAttribute("aria-valuetext"), "Contraportada");
+    assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+  }
   const samples = [];
   for (let batch = 0; batch < 5; batch++) {
     const rows = await Promise.all(

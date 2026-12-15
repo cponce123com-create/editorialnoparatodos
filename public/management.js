@@ -228,9 +228,11 @@ async function launchView() {
     ["Catálogo real", d.real],
     ["Demostraciones públicas", d.demo],
     ["Obras en revisión", d.review],
+    ["Publicaciones vencidas", d.overdue],
   ]
     .map(([k, v]) => `<div>${k}<b>${v}</b></div>`)
     .join("")}</div><p>Dirección pública · ${esc(d.publicUrl)}</p><ul>${[
+    ["Token de programación externa", d.scheduler],
     ["Correo", d.mail],
     ["Google", d.google],
     ["Imágenes", d.cloudinary],
@@ -239,7 +241,7 @@ async function launchView() {
     .map(([k, v]) => `<li>${k} · ${v ? "Configurado" : "Pendiente"}</li>`)
     .join(
       "",
-    )}</ul>${d.mail ? '<button class="pill" data-action="a8e7a3cf2e399">Solicitar correo de prueba a mi cuenta</button>' : ""}<div class="row"><a class="pill" href="#portada">Identidad y portada</a><a class="pill" href="#mesa">Preparar catálogo</a><a class="pill" href="/readyz">Estado del servicio</a></div><p>Los datos reales del catálogo, la verificación del remitente y el dominio deben completarse antes del anuncio público.</p>`;
+    )}</ul><p>La configuración indica que hay credenciales. Comprueba la recepción del correo, el acceso de Google en una sesión privada y la última ejecución del programador en GitHub Actions.</p>${d.cloudinary ? '<button class="pill" data-action="testCloudImage">Subir y eliminar imagen de prueba</button>' : ""}${d.mail ? '<button class="pill" data-action="a8e7a3cf2e399">Solicitar correo de prueba a mi cuenta</button>' : ""}<div class="row"><a class="pill" href="#portada">Identidad y portada</a><a class="pill" href="#mesa">Preparar catálogo</a><a class="pill" href="/readyz">Estado del servicio</a></div><p>Los datos reales del catálogo, la verificación del remitente y el dominio deben completarse antes del anuncio público.</p>`;
 }
 
 function testLaunchMail() {

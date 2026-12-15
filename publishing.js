@@ -167,7 +167,8 @@ export function publishing({
       },
     });
     check(row, 404, "Enlace vencido o revocado");
-    s.json(row.snapshot);
+    const { signatureId, seriesId, ...preview } = row.snapshot;
+    s.json(preview);
   });
   app.get("/api/notes/:id", editorial, async (r, s) => {
     const w = await access(r);
@@ -217,7 +218,7 @@ export function publishing({
       where: { id: r.params.id },
       include: {
         works: {
-          where: { state: "PUBLISHED" },
+          where: { state: "PUBLISHED", penName: "" },
           select: { id: true },
           orderBy: order,
         },
@@ -225,16 +226,28 @@ export function publishing({
     });
     check(series?.works.length, 404);
     const upcoming = await db.work.findMany({
-      where: { seriesId: series.id, state: "REVIEW", scheduled: { not: null } },
+      where: {
+        seriesId: series.id,
+        penName: "",
+        state: "REVIEW",
+        scheduled: { not: null },
+      },
       select: { season: true, episode: true, scheduled: true },
       orderBy: order,
     });
-    s.json({ ...series, upcoming });
+    s.json({
+      id: series.id,
+      title: series.title,
+      works: series.works,
+      upcoming,
+    });
   });
   app.post("/api/compile/:id", editorial, limit(12), async (r, s) => {
     const series = await db.series.findFirst({
       where: { id: r.params.id, authorId: r.user.id },
-      include: { works: { where: { state: "PUBLISHED" }, orderBy: order } },
+      include: {
+        works: { where: { state: "PUBLISHED", penName: "" }, orderBy: order },
+      },
     });
     check(series?.works.length, 400, "Publica al menos una entrega");
     const first = series.works[0];

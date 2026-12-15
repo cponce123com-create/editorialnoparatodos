@@ -109,7 +109,11 @@ test("editorial con PostgreSQL desechable", async (t) => {
           text.match(/<script type="application\/ld\+json">(.+?)<\/script>/)[1],
         );
         assert.equal(schema["@type"], type);
-        assert(schema.url.endsWith(route));
+        assert(schema.url.endsWith(route === "/revista" ? "/blog" : route));
+        if (route.startsWith("/obra/")) {
+          assert(text.includes('property="og:image:alt"'));
+          assert(text.includes('name="twitter:image:alt"'));
+        }
         assert(!text.includes("Cargando la editorial"));
         assert(text.includes('name="twitter:card"'));
         assert(text.includes('name="twitter:description"'));
@@ -658,6 +662,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
         scheduled: new Date(Date.now() + 600000),
       }).expect(200);
       const list = (await guest.get("/api/series/" + seriesId)).body;
+      assert(!("authorId" in list));
       assert.equal(list.upcoming.length, 1);
       assert(!JSON.stringify(list).includes("Segunda parte"));
       await guest.get("/api/read/" + next.id).expect(404);
@@ -1356,6 +1361,39 @@ test("editorial con PostgreSQL desechable", async (t) => {
       await writer.get("/api/launch").expect(403);
       const status = (await root.get("/api/launch").expect(200)).body;
       assert.equal(typeof status.demo, "number");
+      assert.equal(typeof status.scheduler, "boolean");
+      assert.equal(typeof status.overdue, "number");
+      await post(guest, "cloud-test", { confirm: true }).expect(403);
+      await post(writer, "cloud-test", { confirm: true }).expect(403);
+      await post(root, "cloud-test", {}).expect(400);
+      const { v2: cloud } = await import("cloudinary");
+      const before = env.CLOUDINARY_URL;
+      const { upload, destroy } = cloud.uploader;
+      try {
+        env.CLOUDINARY_URL = "simulada";
+        let created;
+        cloud.uploader.upload = async (src, opts) => {
+          assert.match(src, /^data:image\/png;base64,/);
+          assert.equal(opts.overwrite, false);
+          created = opts.public_id;
+          return { public_id: created };
+        };
+        cloud.uploader.destroy = async (id) => {
+          assert.equal(id, created);
+          return { result: "ok" };
+        };
+        await post(root, "cloud-test", { confirm: true }).expect(200, {
+          ok: true,
+        });
+        assert.match(created, /^editorial\/diagnostico-/);
+        cloud.uploader.destroy = async () => ({ result: "error" });
+        await post(root, "cloud-test", { confirm: true }).expect(502);
+      } finally {
+        cloud.uploader.upload = upload;
+        cloud.uploader.destroy = destroy;
+        if (before === undefined) delete env.CLOUDINARY_URL;
+        else env.CLOUDINARY_URL = before;
+      }
       assert(!("key" in status));
       await guest.get("/readyz").expect(200).expect({ ok: true });
       await post(guest, "email-request", {
@@ -1466,6 +1504,10 @@ test("editorial con PostgreSQL desechable", async (t) => {
         assert.match(text, /<main[^>]*><article/);
       }
       assert((await guest.get("/privacidad")).text.includes("29733"));
+      assert((await guest.get("/privacidad")).text.includes("correo privado"));
+      const sitemap = (await guest.get("/sitemap.xml")).text;
+      assert(sitemap.includes("/blog</loc>"));
+      assert(!sitemap.includes("/revista</loc>"));
       assert(
         (await guest.get("/terminos")).text.includes("Libro de Reclamaciones"),
       );
@@ -1554,7 +1596,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
         assert(
           second.includes(
             'rel="canonical" href="http://localhost:3000' +
-              route +
+              (route === "/revista" ? "/blog" : route) +
               '?pagina=2"',
           ),
         );
@@ -1931,6 +1973,57 @@ test("editorial con PostgreSQL desechable", async (t) => {
   await post(root, "users", blogCreds).expect(200);
   await post(blogWriter, "login", blogCreds).expect(200);
   await t.test(
+    "Dos pestañas que editan una firma conservan una sola versión y permiten recuperar el original",
+    async () => {
+      const original = {
+        ...baseWork,
+        kind: "Panfleto",
+        signature: "pen",
+        penName: "Firma compartida de prueba",
+        action: "draft",
+      };
+      const { body: d } = await post(blogWriter, "works", original).expect(200);
+      const { body: link } = await post(
+        blogWriter,
+        "preview/" + d.id,
+        {},
+      ).expect(200);
+      const { body: preview } = await post(guest, "preview-open", link).expect(
+        200,
+      );
+      assert(!("signatureId" in preview));
+      assert(!("seriesId" in preview));
+      const replies = await Promise.all(
+        ["Una pestaña", "Otra pestaña"].map((content) =>
+          post(blogWriter, "works", {
+            ...original,
+            id: d.id,
+            updated: d.updated,
+            content,
+            action: "auto",
+          }),
+        ),
+      );
+      assert.deepEqual(replies.map((r) => r.status).sort(), [200, 409]);
+      const current = await db.work.findUniqueOrThrow({ where: { id: d.id } });
+      assert.equal(
+        current.content,
+        replies[0].status === 200 ? "Una pestaña" : "Otra pestaña",
+      );
+      const {
+        body: { versions },
+      } = await blogWriter.get("/api/history/" + d.id).expect(200);
+      assert.equal(versions.length, 1);
+      await post(blogWriter, "restore/" + d.id, {
+        version: versions[0].id,
+        updated: current.updated,
+      }).expect(200);
+      const restored = await db.work.findUniqueOrThrow({ where: { id: d.id } });
+      assert.equal(restored.content, original.content);
+      assert.equal(restored.signatureId, current.signatureId);
+    },
+  );
+  await t.test(
     "Publicación directa conserva permisos, revisión de libros y control de versiones",
     async () => {
       const data = {
@@ -2025,7 +2118,28 @@ test("editorial con PostgreSQL desechable", async (t) => {
         (w) => w.id === saved.id,
       );
       const publicId = publicWork.authorId;
-      assert.match(publicId, /^firma-/);
+      assert.match(publicId, /^firma-[0-9a-f]{32}$/);
+      const { createHash } = await import("node:crypto");
+      const legacy =
+        "firma-" +
+        createHash("sha256")
+          .update(owner.id + "\0" + data.penName)
+          .digest("hex")
+          .slice(0, 32);
+      assert.notEqual(publicId, legacy);
+      await guest.get("/autor/" + legacy).expect(404);
+      await guest.get("/api/history/" + saved.id).expect(401);
+      await a.get("/api/history/" + saved.id).expect(403);
+      await post(blogWriter, "comments/" + saved.id, {
+        body: "Comentario de la firma",
+      })
+        .set("X-Forwarded-For", "198.51.100.46")
+        .expect(200);
+      assert.equal(
+        (await db.response.findFirstOrThrow({ where: { workId: saved.id } }))
+          .name,
+        data.penName,
+      );
       const follow = (target, on = true) =>
         post(a, "library", { kind: "follow", target, on, userId });
       await follow(owner.id).expect(404);

@@ -22,6 +22,7 @@ enum State {
 }
 
 model User {
+  signatures Signature[]
   totpEnabled Boolean   @default(false)
   totpSecret  String?
   totpPending String?
@@ -409,4 +410,13 @@ model PendingReader {
   tokenHash String
   expires   DateTime
   requested DateTime @default(now())
+}
+
+model Signature {
+  id       String @id @default(dbgenerated("('firma-'::text || replace((gen_random_uuid())::text, '-'::text, ''::text))"))
+  authorId String
+  author   User   @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  penName  String
+
+  @@unique([authorId, penName])
 }

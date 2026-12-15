@@ -141,6 +141,7 @@ export function reach({ app, db, editorial, limit, check, field, digest }) {
         id: true,
         title: true,
         authorId: true,
+        signatureId: true,
         cents: true,
         seriesId: true,
         season: true,
@@ -150,7 +151,7 @@ export function reach({ app, db, editorial, limit, check, field, digest }) {
     });
     if (r.query.work) check(works.length, 404);
     const ids = works.map((w) => w.id);
-    const authors = [...new Set(works.map((w) => w.authorId))];
+    const authors = [...new Set(works.map((w) => w.signatureId || w.authorId))];
     if (!ids.length)
       return s.json({
         works: [],

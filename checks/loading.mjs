@@ -15,6 +15,7 @@ try {
   await page.locator("#initialLoading").waitFor();
   assert.equal(await page.locator("main").isVisible(), false);
   assert.equal(await page.locator("footer").isVisible(), false);
+  await page.getByText(/Seguimos conectando/).waitFor({ timeout: 10000 });
   release();
   await page.locator(".hero").waitFor();
   assert.equal(await page.locator("#initialLoading").count(), 0);

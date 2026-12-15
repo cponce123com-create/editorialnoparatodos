@@ -41,6 +41,10 @@ export function launchRoutes({
       db.work.count({ where: { state: "REVIEW" } }),
     ]);
     s.json({
+      scheduler: (process.env.PUBLICATION_TOKEN || "").length >= 32,
+      overdue: await db.work.count({
+        where: { state: "REVIEW", scheduled: { lte: new Date() } },
+      }),
       mail: mailReady(),
       publicUrl: base,
       google: Boolean(

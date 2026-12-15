@@ -166,6 +166,14 @@ const uiActions = {
   a76e7632f745b: function (event, args) {
     ledgerPage(1);
   },
+  testCloudImage: async function () {
+    try {
+      await api("cloud-test", { confirm: true });
+      popup("Cloudinary recibió y eliminó la imagen de prueba.");
+    } catch (err) {
+      notify(err);
+    }
+  },
   a8e7a3cf2e399: function (event, args) {
     testLaunchMail();
   },

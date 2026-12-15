@@ -1,12 +1,34 @@
 # Plan de trabajo: editorial y blog
 
-## Estado de esta entrega
+## Revisión del 15 de diciembre de 2026
 
-El PR #7 fue fusionado con pruebas de integración pendientes. Esta corrección adapta la integración y añade regresiones sobre los flujos nuevos. No acredita el estado de la versión publicada en Render.
+La base es el PR #10. Su [validación en producción](https://github.com/cponce123com-create/editorialnoparatodos/actions/runs/49473748990) terminó correctamente. La rama de los lotes A–E requiere su propia comprobación después de la fusión.
 
-Se preparan paneles diferenciados para libros y blog, publicación directa de Opinión y Panfleto para escritores autorizados, firma opcional con seudónimo en panfletos, formulario de opiniones con correo privado y mejoras del editor. Los libros conservan su revisión editorial. Los comentarios conservan la moderación previa.
+| Área | Evidencia de revisión | Alcance pendiente |
+| --- | --- | --- |
+| A · Edición | composer.js, studio.js, checks/blog.mjs y server.test.js. Importación de TXT y extracción de texto DOCX, formato, enlaces, tablas, galería y YouTube. Prueba de dos escrituras simultáneas y recuperación de la revisión anterior. | La importación de Word extrae texto. El recorrido de navegador usa TXT y simula el almacenamiento de imágenes. |
+| B · Firmas | blog.js, publishing.js, reach.js y migración 018. Identificadores aleatorios persistentes, perfiles y comentarios, restricción de versiones, separación de series y seguimiento. Migración ensayada en PostgreSQL con seguidores, estadísticas, versión y vista previa anteriores. | Las URL de perfiles antiguos dejan de ser válidas. Los datos que alguien guardó antes, créditos y enlaces personales pueden revelar identidad. No se garantiza anonimato absoluto. |
+| C · Operación | operations.js, server.js y panel de lanzamiento. Prueba restringida de subida y borrado en Cloudinary, contador de publicaciones vencidas y estado del token. Cobertura de permisos, recuperación, fallos y concurrencia del cron. | Sin credenciales externas en el entorno de pruebas. Falta verificar entrega y recuperación reales, subida real, OAuth y ejecución programada externa. El formulario de producción no mostró Google en la revisión. |
+| D · Interfaz | public/app.js, boot.js y extra.css. Carga lenta, recuperación, navegación sin JS, transición reducida y pruebas de giro mediante teclado y botones entre 320 y 1366 px. | Las pruebas usan Chrome con ventanas redimensionadas. El servidor gratuito puede tardar en despertar antes de entregar HTML. |
+| E · Publicación | server.js, legal.js y checks/deployment.mjs. Canonical de /revista hacia /blog, textos alternativos en redes, permisos de panel, catálogo público y comprobación de versión. | Completar identidad y contacto del proveedor, plazos, devoluciones y Libro de Reclamaciones operativo. Mantener el aviso de revisión jurídica. |
 
-Los registros de Render facilitados por el propietario mostraron un fallo de arranque por VISITOR_SECRET ausente o insuficiente. Ese problema de configuración es distinto del fallo de npm test corregido en esta entrega. No se ha vuelto a comprobar aquí el estado del despliegue público.
+## Comparación funcional con Medium
+
+Referencia de alcance para la experiencia de escritura y publicación — [guía de Medium](https://help.medium.com/hc/en-us/articles/225168768-Writing-and-publishing-your-first-story). La tabla indica qué puede hacer un autor aquí y cómo se valida. La comparación se limita al flujo editorial.
+
+| Tarea del autor | No Para Todos | Prioridad de validación |
+| --- | --- | --- |
+| Escribir y recuperar borradores | Guardado con versión, copia de pestaña e historial privado | Alta. Conflicto 409, conservar el contenido y permitir restauración. |
+| Aplicar formato a la selección | Barra flotante, encabezados, citas, listas, enlaces y retirada del formato | Alta. Revisar teclado y selección táctil en dispositivos físicos. |
+| Ilustrar un texto | Portada, créditos, pie, descripción, galería y vídeo | Alta. Confirmar subida externa y revisar los derechos de imágenes. |
+| Publicar y distribuir | Opinión y panfleto directos, libros con revisión, enlace público y redes | Alta. Verificar página y perfil después del despliegue. |
+| Crear comunidad | Seguimiento por firma, aplausos, respuestas moderadas y avisos | Media. Verificar los correos con el remitente definitivo. |
+
+## Pruebas de esta rama
+
+La batería local aprobó 104 pruebas sin omisiones con PostgreSQL vacío y 18 migraciones. Compilación correcta y cero vulnerabilidades en dependencias de producción. Se verificó por separado la actualización de firmas con datos sintéticos. Las pruebas de navegador y el respaldo se ejecutan también en GitHub Actions. El control público de Render se ejecuta tras la fusión en main.
+
+## Antecedentes del proyecto
 
 ## Fases, en orden
 
@@ -37,14 +59,3 @@ El nuevo checks/blog.mjs recorre el editor a 390 píxeles, párrafos, selección
 - npm run build y npm audit --omit=dev: compilación aprobada y cero vulnerabilidades.
 - Checks de Chrome: carga inicial, administración, accesibilidad con axe, blog y lectura sin conexión.
 - git diff --check y formato Prettier de los archivos modificados.
-
-## Pendientes del plan general
-
-- Completar el inventario y la matriz de equivalencia funcional con Medium.
-- Ampliar la revisión de privacidad de firmas en relaciones, series, historial y otros canales públicos. Las comprobaciones de esta entrega cubren las rutas y flujos indicados.
-- Ampliar el editor en escritorio y móvil con los demás tipos de bloques e importación.
-- Comprobar entrega real por Brevo y subida real a Cloudinary con la configuración del propietario.
-- Revisar la separación completa de métricas y ventas entre las áreas.
-- Verificar versión publicada, salud, base de datos y permisos en Render tras el despliegue.
-
-La corrección del CI no representa el cierre de las seis fases.
