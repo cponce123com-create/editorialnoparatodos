@@ -125,6 +125,16 @@ export async function init() {
   }
 }
 app.set("trust proxy", 1);
+app.use((req, _res, next) => {
+  if (env.DEBUG_IP === "true")
+    console.info(
+      JSON.stringify({
+        ip: req.ip,
+        forwardedFor: req.get("X-Forwarded-For") || null,
+      }),
+    );
+  next();
+});
 app.use(
   helmet({
     contentSecurityPolicy: {

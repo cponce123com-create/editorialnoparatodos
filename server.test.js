@@ -37,6 +37,33 @@ test("editorial con PostgreSQL desechable", async (t) => {
     name: "Autor",
     password: randomUUID(),
   };
+  await t.test(
+    "Solo DEBUG_IP=true registra la IP y la cadena de proxies",
+    async () => {
+      const previous = env.DEBUG_IP,
+        log = console.info,
+        entries = [];
+      try {
+        console.info = (value) => entries.push(value);
+        delete env.DEBUG_IP;
+        await guest.get("/healthz").expect(200);
+        assert.equal(entries.length, 0);
+        env.DEBUG_IP = "true";
+        await guest
+          .get("/healthz")
+          .set("X-Forwarded-For", "192.0.2.1, 192.0.2.2")
+          .expect(200);
+        assert.deepEqual(JSON.parse(entries[0]), {
+          ip: "192.0.2.2",
+          forwardedFor: "192.0.2.1, 192.0.2.2",
+        });
+      } finally {
+        console.info = log;
+        if (previous === undefined) delete env.DEBUG_IP;
+        else env.DEBUG_IP = previous;
+      }
+    },
+  );
   await t.test("catálogo y vistas públicas sin credenciales", async () => {
     let { body } = await guest.get("/api/catalog").expect(200);
     assert.equal(body.works.length, 10);
