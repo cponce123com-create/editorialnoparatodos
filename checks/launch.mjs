@@ -36,6 +36,30 @@ try {
     await page.setViewportSize({ width, height: 844 });
     assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
   }
+  const checkWidths = async (section) => {
+    for (const width of [320, 390, 768, 1366]) {
+      await page.setViewportSize({ width, height: 844 });
+      assert(
+        await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+        section + " a " + width + " px",
+      );
+    }
+  };
+  await page.locator('[data-layout="list"]').click();
+  await page.locator("#results.listView .card").first().waitFor();
+  await checkWidths("Lista");
+  await page.locator('[data-layout="grid"]').click();
+  assert.equal(await page.locator("#results.listView").count(), 0);
+  await page.goto("http://localhost:3000/");
+  await page.locator(".hero .controls").waitFor();
+  await checkWidths("Inicio");
+  await page.goto("http://localhost:3000/obra/demo6");
+  await page.locator(".readerSignature").waitFor();
+  await page.locator(".typeTools summary").click();
+  await checkWidths("Lectura con herramientas abiertas");
+  await page.locator(".readerSignature .byline").click();
+  await page.locator(".profileTitle").waitFor();
+  await checkWidths("Perfil");
   await page.goto("http://localhost:3000/obra/demo0");
   const slider = page.locator(".rotate input");
   await slider.waitFor();

@@ -522,3 +522,45 @@ test("El blog permite seguir seudónimos y separa sus filas del directorio de au
     w.close();
   }
 });
+
+test("El catálogo por género solo muestra libros y conserva la vista de lista al filtrar", async () => {
+  const w = await view("/#catalogo");
+  try {
+    const q = (s) => w.document.querySelector(s);
+    assert(!q('#discoverType option[value="mag"]'));
+    q('[data-layout="list"]').click();
+    q("#q").value = "Herbario";
+    w.filter();
+    assert(q("#results.listView .cardAuthor"));
+    assert.equal(
+      q('[data-layout="list"]').getAttribute("aria-pressed"),
+      "true",
+    );
+    q('[data-layout="grid"]').click();
+    assert(!q("#results.listView"));
+    w.history.replaceState(null, "", "/catalogo#buscar");
+    await w.render();
+    assert(q('#discoverType option[value="mag"]'));
+  } finally {
+    w.close();
+  }
+});
+test("La ficha del autor muestra la cantidad y el lector evita repetir el género", async () => {
+  const w = await view("/obra/demo6");
+  try {
+    const label = w.document.querySelector(".readerGenre").textContent;
+    assert.equal(
+      label,
+      [...new Set([works[6].kind, works[6].genre])].join(" · "),
+    );
+    w.history.replaceState(null, "", "/autor/u6");
+    await w.render();
+    assert.match(
+      w.document.querySelector(".profileMeta").textContent,
+      /1 publicación/,
+    );
+    assert(w.document.querySelector(".profileTitle .follow"));
+  } finally {
+    w.close();
+  }
+});

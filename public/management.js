@@ -62,6 +62,9 @@ function filterWorks() {
           !!(state && state !== el.dataset.workState) ||
           !el.querySelector("strong").textContent.toLowerCase().includes(term)),
     );
+  const rows = [...document.querySelectorAll("[data-work-state]")];
+  $("#workCount").textContent =
+    rows.filter((row) => !row.hidden).length + " de " + rows.length;
 }
 const pickOptions = (values, selected) =>
   values
