@@ -76,8 +76,8 @@ try {
   await page
     .getByRole("button", { name: "Guardar borrador", exact: true })
     .click();
-  await page.locator(".commandDesk").waitFor();
-  await page.click('a[href="#panel-blog"]');
+  await page.getByText("Audiencia del blog", { exact: true }).waitFor();
+  assert.equal(await page.locator('a[href="#ventas"]').count(), 0);
   const row = page.locator("[data-work-state]").filter({ hasText: title });
   const edit = await row
     .getByRole("link", { name: "Editar", exact: true })
@@ -111,7 +111,7 @@ try {
   );
   await text.locator('section[data-block="video"]').waitFor();
   await page.getByRole("button", { name: "Publicar", exact: true }).click();
-  await page.locator(".commandDesk").waitFor();
+  await page.getByText("Audiencia del blog", { exact: true }).waitFor();
   await open("/obra/" + id);
   await page.locator(".essay").waitFor();
   assert.match(

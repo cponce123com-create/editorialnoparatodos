@@ -708,38 +708,53 @@ app.post("/api/review/:id", admin, async (r, s) => {
 });
 app.get("/api/panel", editorial, async (r, s) => {
   let root = r.user.role === "SUPERADMIN";
+  const area = r.query.area;
+  check([undefined, "editorial", "blog"].includes(area));
+  const kind =
+    area === "blog"
+      ? { kind: { not: "Libro" } }
+      : area === "editorial"
+        ? { kind: "Libro" }
+        : {};
+  const work = { ...kind, ...(root ? {} : { authorId: r.user.id }) };
+  const scope = { work };
+  const financial = area !== "blog";
   let works = await db.work.findMany({
-    where: { edition: null, ...(root ? {} : { authorId: r.user.id }) },
+    where: { edition: null, ...work },
     include: { author: { select: safeUser } },
     orderBy: { updated: "desc" },
   });
-  let orders = await db.order.findMany({
-    select: {
-      id: true,
-      status: true,
-      workId: true,
-      cents: true,
-      created: true,
-      preorder: true,
-      work: { select: { title: true } },
-    },
-    where: root ? {} : { work: { authorId: r.user.id } },
-    orderBy: { created: "desc" },
-    take: 100,
-  });
-  const scope = root ? {} : { work: { authorId: r.user.id } };
+  let orders = financial
+    ? await db.order.findMany({
+        select: {
+          id: true,
+          status: true,
+          workId: true,
+          cents: true,
+          created: true,
+          preorder: true,
+          work: { select: { title: true } },
+        },
+        where: scope,
+        orderBy: { created: "desc" },
+        take: 100,
+      })
+    : [];
   const stats = await db.metric.groupBy({
     by: ["workId"],
     where: scope,
     _sum: { reads: true, downloads: true },
   });
-  const sales = await db.order.aggregate({
-    where: { ...scope, status: { in: ["Pagado", "Entregado"] } },
-    _sum: { cents: true, royalty: true },
-    _count: true,
-  });
+  const sales = financial
+    ? await db.order.aggregate({
+        where: { ...scope, status: { in: ["Pagado", "Entregado"] } },
+        _sum: { cents: true, royalty: true },
+        _count: true,
+      })
+    : null;
   const comments = root
     ? await db.response.findMany({
+        where: scope,
         orderBy: [{ approved: "asc" }, { created: "desc" }],
         take: 100,
         include: { work: { select: { title: true } } },
@@ -751,15 +766,17 @@ app.get("/api/panel", editorial, async (r, s) => {
         select: { id: true, email: true, name: true, craft: true },
       })
     : [];
-  const pending = await db.order.findMany({
-    omit: { paymentRef: true, settlementRef: true },
-    take: 100,
-    orderBy: { created: "asc" },
-    where: { ...scope, status: "Entregado", settled: null },
-    include: {
-      work: { select: { title: true, author: { select: { name: true } } } },
-    },
-  });
+  const pending = financial
+    ? await db.order.findMany({
+        omit: { paymentRef: true, settlementRef: true },
+        take: 100,
+        orderBy: { created: "asc" },
+        where: { ...scope, status: "Entregado", settled: null },
+        include: {
+          work: { select: { title: true, author: { select: { name: true } } } },
+        },
+      })
+    : [];
   const month = await db.metric.groupBy({
     by: ["day"],
     where: {
