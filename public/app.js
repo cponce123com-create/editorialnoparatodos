@@ -8,6 +8,7 @@ bindUIEvent(dlg, "close", () => {
   if (dlg.open) return;
   const opener = dialogOpener;
   dialogOpener = null;
+  $("header .mobile")?.setAttribute("aria-expanded", "false");
   // El evento close llega después de la restauración nativa del foco.
   const active = document.activeElement;
   if (
@@ -40,9 +41,19 @@ function popup(html) {
     '<button style="float:right;font-size:24px" aria-label="Cerrar" data-action="abb8582837aae">×</button><div style="display:grid;gap:17px;padding:14px">' +
     html +
     "</div>";
+  const name =
+    dlg.querySelector("h1,h2,h3")?.textContent.trim() ||
+    dlg.querySelector("nav")?.getAttribute("aria-label") ||
+    "Información de la editorial";
+  dlg.setAttribute("aria-label", name);
+  $("header .mobile")?.setAttribute(
+    "aria-expanded",
+    String(!!dlg.querySelector(".mobileMenu")),
+  );
   hydrate(dlg);
   contents(dlg);
-  dlg.showModal();
+  if (!dlg.open) dlg.showModal();
+  else dlg.querySelector("button").focus();
 }
 function stage(i) {
   return `<div class="stage"><div class="book"><div class="spine">${titles[i]} · NPT</div><div class="pages"></div><div class="back">${works[i].gallery?.length ? '<img class="rear" src="' + esc(works[i].gallery[0]) + '" alt="Contraportada de ' + esc(works[i].title) + '">' : ""}${esc(works[i].summary.slice(0, 130))}<b>NO PARA TODOS.</b></div><img fetchpriority="high" src="${esc(works[i].cover)}" alt="${esc(works[i].coverAlt || works[i].title)}"><div class="edge"></div></div><div class="rotate"><button data-action="adf3d3e71a888" aria-label="Portada">↶</button><input aria-label="Ángulo del libro" type="range" min="-180" max="180" data-input-action="a261e30aa993b"><button data-action="a38114af71781" style="font-size:13px">Girar libro ⟳</button></div></div>`;
@@ -481,10 +492,10 @@ function libraryView() {
  }
  <h3>Guardados · ${saved.length}</h3>${saved.length ? cards(saved) : '<a href="/blog">Explorar el blog →</a>'}
  ${annotationShelf()}<h3>Mis citas</h3>${citations.map((w) => '<a href="' + url(w) + '">' + esc(w.title) + "</a>" + notes(w.id)).join("") || "<p>Selecciona un fragmento al leer y pulsa Guardar cita.</p>"}</section>
- <aside><h3>Avisos · ${unread}</h3>${emailRecovery ? '<button data-action="a7659c397da4a">Recibir avisos pendientes por correo</button>' : ""}<button class="follow" data-action="aa2d165ff2687" data-click-args="${esc(JSON.stringify([!shelf.notify]))}">${shelf.notify ? "Pausar avisos" : "Activar avisos"}</button> ${unread ? '<button class="mark" data-action="a80bd8005fbef">Marcar como leídos</button>' : ""}
+ <section class="accountSidebar" aria-label="Avisos y cuenta"><h3>Avisos · ${unread}</h3>${emailRecovery ? '<button data-action="a7659c397da4a">Recibir avisos pendientes por correo</button>' : ""}<button class="follow" data-action="aa2d165ff2687" data-click-args="${esc(JSON.stringify([!shelf.notify]))}">${shelf.notify ? "Pausar avisos" : "Activar avisos"}</button> ${unread ? '<button class="mark" data-action="a80bd8005fbef">Marcar como leídos</button>' : ""}
  ${shelf.alerts.map((x) => `<a class="notice" href="${works.some((w) => w.id === x.workId) ? "/obra/" + x.workId : "#mesa"}">${x.seen ? "" : "● "}${esc(x.message)}<small>${dateLabel(x)}</small></a>`).join("") || "<p>Aquí verás nuevas publicaciones de los autores que sigues y respuestas aprobadas.</p>"}
  <h3>Siguiendo</h3>${follows.map((w) => '<div class="row voices">' + byline(w) + followButton(w.authorId) + "</div>").join("") || '<a href="/autores">Descubrir autores →</a>'}
- <h3>Cuenta</h3><div class="accountTools"><button data-action="a4baa4430e324">Autenticación de dos factores</button>${user.googleLinked ? "Google vinculado ✓" : googleEnabled ? '<button data-action="a654aac16e237">Vincular Google</button>' : ""}${user.googleOnly ? "<small>Gestiona tu acceso desde Google.</small>" : '<button data-action="ad9c4f4ef340b">Cambiar contraseña</button><button data-action="a07c15a08ed7b">Nuevo código de respaldo</button>'}<button data-action="aeba8db1b5e89">Importar lecturas de este navegador</button></div></aside></div></div>`;
+ <h3>Cuenta</h3><div class="accountTools"><button data-action="a4baa4430e324">Autenticación de dos factores</button>${user.googleLinked ? "Google vinculado ✓" : googleEnabled ? '<button data-action="a654aac16e237">Vincular Google</button>' : ""}${user.googleOnly ? "<small>Gestiona tu acceso desde Google.</small>" : '<button data-action="ad9c4f4ef340b">Cambiar contraseña</button><button data-action="a07c15a08ed7b">Nuevo código de respaldo</button>'}<button data-action="aeba8db1b5e89">Importar lecturas de este navegador</button></div></section></div></div>`;
 }
 async function refreshLibrary() {
   await load();
@@ -597,7 +608,7 @@ function home(settings = coverSettings, index = featured) {
         (x) => `<a href="${url(x)}">　✳　${esc(x.title)} · Lectura libre　</a>`,
       )
       .join("");
-  return `${settings.announcement ? '<div class="homeNotice">' + esc(settings.announcement) + "</div>" : ""}${heroMarkup(settings, i)}${settings.rail && links ? '<div class="rail"><span>' + links + '</span><span aria-hidden="true" inert>' + links + "</span></div>" : ""}<section class="wrap newBooks"><div class="row between"><h2>${esc(settings.heading)}</h2><a href="/catalogo">Catálogo completo →</a></div><div class="genreTrail">${[
+  return `${settings.announcement ? '<div class="homeNotice">' + esc(settings.announcement) + "</div>" : ""}${heroMarkup(settings, i)}${settings.rail && links ? '<div class="newsStrip"><button class="railToggle" data-action="toggleRail" aria-label="Pausar novedades">Ⅱ</button><div class="rail"><span>' + links + '</span><span aria-hidden="true" inert>' + links + "</span></div></div>" : ""}<section class="wrap newBooks"><div class="row between"><h2>${esc(settings.heading)}</h2><a href="/catalogo">Catálogo completo →</a></div><div class="genreTrail">${[
     ...new Set(list.map((x) => x.genre)),
   ]
     .slice(0, 8)
@@ -1198,7 +1209,7 @@ function insights(root, blog) {
   const sum = (k) => stats.reduce((n, x) => n + x._sum[k], 0);
   const amount = (n) => "S/ " + ((n || 0) / 100).toFixed(2);
   return `<details id="audience" class="dashboard" open><summary>${blog ? "Audiencia del blog" : "Audiencia y ventas"}</summary><div class="stats"><div>Lecturas<b>${sum("reads")}</b></div><div>Descargas<b>${sum("downloads")}</b></div>${blog ? "" : `<div>Ventas cobradas<b>${amount(sales?._sum.cents)}</b></div><div>Liquidado<b>${amount(sales?._sum.royalty)}</b></div>`}</div>${stats.map((x) => `<div class="row item"><strong>${esc(titleById.get(x.workId) || "Obra retirada")}</strong>${x._sum.reads} lecturas · ${x._sum.downloads} descargas</div>`).join("")}</details>
- <section class="activityBox"><div class="row between"><h3>Actividad diaria</h3><select aria-label="Periodo de actividad" data-change-action="activityRange"><option value="30">Últimos 30 días</option><option value="7">Últimos 7 días</option></select></div><div id="activityData">${activityChart(panelData.month || [])}</div></section>
+ <section class="activityBox"><div class="row between"><h2>Actividad diaria</h2><select aria-label="Periodo de actividad" data-change-action="activityRange"><option value="30">Últimos 30 días</option><option value="7">Últimos 7 días</option></select></div><div id="activityData">${activityChart(panelData.month || [])}</div></section>
  ${blog ? "" : `<details><summary>Liquidaciones pendientes (hasta 100) · ${pending.length}</summary><p>Registra el monto efectivamente pagado al autor según su acuerdo. El registro no transfiere dinero.</p>${pending.map((o) => `<div class="row item"><strong>${esc(o.work.title)} · ${esc(o.work.author.name)}<br>${o.id}</strong>${money(o)} ${root ? `<button class="pill" data-action="a07082cceba12" data-click-args="${esc(JSON.stringify([o.id]))}">Registrar liquidación</button>` : ""}</div>`).join("")}</details>`}
  ${
    root
@@ -1237,7 +1248,7 @@ function settle(id) {
 function column(w = {}) {
   const meta = (key, label, max) =>
     `<label>${label}<input name="${key}" maxlength="${max}" value="${esc(w[key])}"></label>`;
-  return `<form class="columnStudio" data-author="${esc(user.name)}" data-path="works"><input type="hidden" name="id" value="${w.id || ""}"><input type="hidden" name="updated" value="${w.updated || ""}"><input type="hidden" name="price" value="0"><textarea hidden name="content">${esc(w.content)}</textarea><textarea hidden name="articleHtml">${esc(w.articleHtml)}</textarea>
+  return `<h1 class="srOnly">Editor de publicaciones</h1><form aria-label="Editar publicación" class="columnStudio" data-author="${esc(user.name)}" data-path="works"><input type="hidden" name="id" value="${w.id || ""}"><input type="hidden" name="updated" value="${w.updated || ""}"><input type="hidden" name="price" value="0"><textarea hidden name="content">${esc(w.content)}</textarea><textarea hidden name="articleHtml">${esc(w.articleHtml)}</textarea>
  <div class="row between desk"><a href="#panel-blog">← Panel</a><span class="wordcount"></span><button type="button" class="previewColumn">Vista previa ↗</button><button type="submit" value="draft" disabled class="pill">Guardar borrador</button><button type="submit" value="publish" disabled class="btn">Publicar</button></div>
  ${drafts(w)}<div class="row"><select name="kind" aria-label="Formato">${["Opinión", "Panfleto", "Ensayo", "Relato", "Poema", "Capítulo"].map((k) => "<option " + (w.kind === k ? "selected" : "") + ">" + k + "</option>").join("")}</select><input name="genre" placeholder="Tema de la publicación" aria-label="Tema" required maxlength="120" value="${esc(w.genre)}"></div>
  <fieldset class="signatureChoice" ${w.kind === "Panfleto" ? "" : "hidden"}><legend>Firma pública del panfleto</legend><label>Firmar con<select name="signature"><option value="name">Mi nombre</option><option value="pen" ${w.penName ? "selected" : ""}>Seudónimo</option></select></label><label>Seudónimo<input name="penName" maxlength="60" value="${esc(w.penName)}"></label><small>Con seudónimo, el perfil público de esta firma no mostrará tu nombre, foto ni enlaces personales.</small></fieldset>
@@ -1245,7 +1256,7 @@ function column(w = {}) {
  <textarea name="summary" class="subtitle" placeholder="Subtítulo o bajada…" aria-label="Subtítulo" required maxlength="1500">${esc(w.summary)}</textarea>
  <label class="coverDrop"><img class="coverPreview" data-original="${esc(w.cover)}" ${w.cover ? 'src="' + esc(w.cover) + '"' : "hidden"} alt="Portada"><span>＋ Añadir o cambiar portada</span><input type="file" name="image" accept="image/jpeg,image/png,image/webp"></label>
  <div class="creditGrid">${meta("coverCaption", "Pie de portada", 300)}${meta("coverCredit", "Crédito de portada", 180)}${meta("coverAlt", "Descripción accesible", 300)}</div>
- <div class="formatbar"></div><div class="floating" hidden></div><div class="paper articleBody"></div>
+ <div class="formatbar" role="group" aria-label="Formato del texto"></div><div class="floating" role="group" aria-label="Formato de la selección" hidden></div><div class="paper articleBody"></div>
  <small>Enter crea un párrafo; Mayúsculas + Enter inserta un salto de línea. Usa + Bloque o escribe / en una línea vacía para insertar multimedia. Selecciona texto para darle formato. Pulsa una imagen para editarla. Puedes pegar imágenes desde el portapapeles.</small></form>`;
 }
 function editor(w = {}) {
@@ -1441,7 +1452,8 @@ function announceRoute() {
   if (route === announcedRoute) return;
   const heading = main.querySelector("h1") || main;
   heading.setAttribute("tabindex", "-1");
-  heading.focus({ preventScroll: true });
+  if (announcedRoute !== null && !dlg.open)
+    heading.focus({ preventScroll: true });
   const region = document.getElementById("routeAnnouncement");
   if (region) region.textContent = heading.textContent.trim() || document.title;
   announcedRoute = route;

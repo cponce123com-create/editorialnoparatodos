@@ -1,7 +1,9 @@
+import { pathToFileURL } from "node:url";
 import { finishQaMfa } from "./mfa-auth.mjs";
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 
+const { audit, visual } = await import(pathToFileURL("checks/quality.mjs"));
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
@@ -53,6 +55,15 @@ try {
   await page.click('a[href="#panel-blog"]');
   await page.click('a[href="#columna"]');
   await page.locator(".formatbar button").first().waitFor();
+  await page
+    .locator(".blockIndex option")
+    .first()
+    .waitFor({ state: "attached" });
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await audit(page, "editor");
+    await visual(page, "editor", ".writingDesk");
+  }
   const title = "Panfleto de prueba en navegador";
   await page.fill(".headline", title);
   await page.fill(".subtitle", "Una bajada para probar el blog");

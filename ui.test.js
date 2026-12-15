@@ -820,3 +820,33 @@ test("El perfil solo busca y ordena publicaciones de la firma seleccionada", asy
     w.close();
   }
 });
+
+test("El menú anuncia su estado y la cinta de novedades se puede pausar", async () => {
+  const w = await view("/");
+  try {
+    const q = (s) => w.document.querySelector(s);
+    assert.equal(w.document.activeElement, w.document.body);
+    const toggle = q(".railToggle");
+    for (const paused of [true, false]) {
+      toggle.click();
+      assert.equal(q(".newsStrip").classList.contains("paused"), paused);
+      assert.equal(
+        toggle.getAttribute("aria-label"),
+        paused ? "Reanudar novedades" : "Pausar novedades",
+      );
+    }
+    const dialog = q("dialog"),
+      menu = q("header .mobile");
+    dialog.showModal = () => {
+      dialog.open = true;
+    };
+    menu.click();
+    assert.equal(menu.getAttribute("aria-expanded"), "true");
+    assert.equal(dialog.getAttribute("aria-label"), "Menú móvil");
+    dialog.open = false;
+    dialog.dispatchEvent(new w.Event("close"));
+    assert.equal(menu.getAttribute("aria-expanded"), "false");
+  } finally {
+    w.close();
+  }
+});

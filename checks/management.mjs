@@ -1,8 +1,10 @@
+import { pathToFileURL } from "node:url";
 import { finishQaMfa } from "./mfa-auth.mjs";
 // Executed only against an isolated database by the CI job.
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 
+const { audit, visual } = await import(pathToFileURL("checks/quality.mjs"));
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 try {
   const context = await browser.newContext();
@@ -19,6 +21,20 @@ try {
   await page.fill("[name=password]", process.env.SUPERADMIN_PASSWORD);
   await page.click("dialog form button");
   await finishQaMfa(page);
+  await page.locator("dialog").waitFor({ state: "hidden" });
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await audit(page, "panel");
+    await visual(page, "panel", ".commandDesk");
+  }
+  await open("/#biblioteca");
+  await page.locator(".shelf").waitFor();
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await audit(page, "biblioteca");
+  }
+  await open("/#panel");
+  await page.locator(".commandDesk").waitFor();
   page.on("dialog", (dialog) => dialog.accept());
   assert.equal(
     await page.locator(".workspaceTabs [aria-current]").getAttribute("href"),
@@ -55,7 +71,7 @@ try {
   await page.uncheck('[name="rail"]');
   assert.equal(await page.locator("#frontPreview .card").count(), 3);
   await click("Publicar portada");
-  await page.locator("main .hero.tone-bosque").waitFor();
+  await page.locator("main > .hero.tone-bosque").waitFor();
   assert.equal(await page.locator(".rail").count(), 0);
   await open("/#ventas");
   await click("Acuerdos de regalías");
