@@ -12,7 +12,11 @@ export function compare(a, b, esc) {
               : esc(p.value),
         )
         .join("")
-    : esc(b);
+    : "<p>Comparación extensa. Se muestran ambas versiones.</p><del>" +
+        esc(a) +
+        "</del><br><ins>" +
+        esc(b) +
+        "</ins>";
 }
 export function draftChecks(fields, cover, doc) {
   const checks = [

@@ -86,20 +86,47 @@ export function catalogRoute({ db, check, publicWork, editionInfo, safeUser }) {
     if (obra) {
       const target = await db.work.findFirst({
         where: { ...publicWork, id: obra },
-        select: { genre: true, kind: true, seriesId: true, penName: true },
+        select: {
+          genre: true,
+          kind: true,
+          seriesId: true,
+          penName: true,
+          authorId: true,
+          signatureId: true,
+          tags: true,
+        },
       });
       where = { ...publicWork, id: obra };
       if (target) {
-        const related = await db.work.findMany({
-          where: {
-            ...publicWork,
-            id: { not: obra },
-            OR: [{ genre: target.genre }, { kind: target.kind }],
-          },
-          orderBy,
-          take: 12,
-          select: { id: true },
-        });
+        const candidates = (criteria, take) =>
+          db.work.findMany({
+            where: { ...publicWork, id: { not: obra }, ...criteria },
+            orderBy,
+            take,
+            select: { id: true },
+          });
+        const related = (
+          await Promise.all([
+            candidates(
+              publicAuthorWhere(
+                target.penName ? target.signatureId : target.authorId,
+              ),
+              3,
+            ),
+            candidates({ genre: target.genre }, 5),
+            candidates(
+              {
+                OR: [
+                  { kind: target.kind },
+                  ...(target.tags.length
+                    ? [{ tags: { hasSome: target.tags } }]
+                    : []),
+                ],
+              },
+              4,
+            ),
+          ])
+        ).flat();
         where = {
           ...publicWork,
           OR: [

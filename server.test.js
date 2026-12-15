@@ -833,6 +833,33 @@ test("editorial con PostgreSQL desechable", async (t) => {
       ]);
       await send(b, "notes", "demo6", "Una frase").expect(200);
       await send(a, "progress", "demo6", "0:42").expect(200);
+      await post(b, "library", {
+        userId,
+        kind: "progress",
+        on: true,
+        target: "demo6",
+        value: "0:0",
+        initial: true,
+      }).expect(200);
+      assert.equal(
+        (await a.get("/api/library")).body.items.find(
+          (x) => x.kind === "progress",
+        ).value,
+        "0:42",
+      );
+      for (const kind of ["progress", "follow"]) {
+        const path = "/api/reading-list?kind=" + kind;
+        await guest.get(path).expect(401);
+        const { body } = await b
+          .get(path)
+          .expect(200)
+          .expect("Cache-Control", /no-store/);
+        assert.equal(body.userId, userId);
+        assert(body.entries.some((x) => x.id === "demo6"));
+        assert(body.entries.every((x) => !("content" in x) && !("email" in x)));
+        assert.equal((await other.get(path)).body.total, 0);
+        await b.get(path + "&pagina=0").expect(400);
+      }
       await send(b, "topic", "Opinión").expect(200);
       await send(other, "fav", "demo0").expect(409);
       assert.equal((await other.get("/api/library")).body.items.length, 0);
@@ -855,6 +882,10 @@ test("editorial con PostgreSQL desechable", async (t) => {
         }).expect(200);
       };
       await publish("HIDDEN");
+      assert.equal(
+        (await a.get("/api/reading-list?kind=progress")).body.total,
+        0,
+      );
       await publish("PUBLISHED");
       await publish("PUBLISHED");
       assert.equal((await b.get("/api/library")).body.alerts.length, 1);

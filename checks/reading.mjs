@@ -39,6 +39,15 @@ try {
   await page.keyboard.press("Escape");
   await open("/obra/demo6");
   await page.locator(".essay .prose").waitFor();
+  await page.locator(".typeTools summary").click();
+  await click("Columna estrecha");
+  await page.locator(".prose.narrowReading").waitFor();
+  await page.reload();
+  await page.locator(".prose.narrowReading").waitFor();
+  await open("/#biblioteca");
+  await click("Historial de lectura");
+  await page.locator('.readingList a[href="/obra/demo6#continuar"]').click();
+  await page.locator(".essay .prose").waitFor();
   await page.evaluate(() => {
     const range = document.createRange();
     const node = document
@@ -70,7 +79,23 @@ try {
     await page.locator("#offlineList section a").first().getAttribute("href"),
     /demo6$/,
   );
-  process.kill(Number(process.env.BROWSER_SERVER_PID), "SIGTERM");
+  const pid = Number(process.env.BROWSER_SERVER_PID);
+  process.kill(pid, "SIGTERM");
+  // El service worker puede seguir recibiendo HTML mientras termina el cierre.
+  const deadline = Date.now() + 15000;
+  for (;;) {
+    try {
+      process.kill(pid, 0);
+    } catch (err) {
+      if (err.code === "ESRCH") break;
+      throw err;
+    }
+    assert(
+      Date.now() < deadline,
+      "El servidor de pruebas no terminó tras SIGTERM",
+    );
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
   await context.setOffline(true);
   await open("/obra/demo6");
   console.log(

@@ -83,7 +83,15 @@ async function draftAction(action) {
           import("/studio.js"),
         ]);
         if (picker.value !== v) return;
-        const parts = ["title", "summary", "genre", "content"];
+        const parts = [
+          ["title", "Título"],
+          ["summary", "Resumen"],
+          ["genre", "Tema"],
+          ["content", "Texto"],
+        ];
+        const previousWords = (old.content || "").match(/\S+/g)?.length || 0;
+        const currentWords =
+          f.elements.content.value.match(/\S+/g)?.length || 0;
         const metadata = [
           ["kind", "Formato"],
           ["penName", "Seudónimo"],
@@ -116,13 +124,24 @@ async function draftAction(action) {
               : "") +
             "</div>"
           : "";
+        const changes = parts
+          .filter(([key]) => (old[key] || "") !== f.elements[key].value)
+          .map(
+            ([key, label]) =>
+              "<h3>" +
+              label +
+              "</h3>" +
+              compare(old[key] || "", f.elements[key].value, esc),
+          )
+          .join("");
         out.innerHTML =
+          `<p>Palabras · ${previousWords} antes, ${currentWords} ahora</p>` +
           preview +
-          compare(
-            parts.map((k) => old[k]).join("\n"),
-            parts.map((k) => f.elements[k].value).join("\n"),
-            esc,
-          );
+          (changes ||
+            "<p>El título, el resumen, el tema y el texto coinciden.</p>") +
+          '<details><summary>Leer versión anterior completa</summary><div style="white-space:pre-wrap">' +
+          esc(old.content || "") +
+          "</div></details>";
         btn.disabled = false;
         bindUIEvent(btn, "click", () =>
           attempt(async () => {

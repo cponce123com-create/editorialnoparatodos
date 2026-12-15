@@ -3834,3 +3834,75 @@ footer :focus-visible {
 .leadStory img {
   aspect-ratio: auto 3 / 2;
 }
+
+.firstPublication li {
+  margin-bottom: 0.6em;
+}
+.batchTopic {
+  margin-block: 16px;
+  align-items: end;
+}
+.batchTopic label {
+  min-width: 0;
+}
+@media (max-width: 640px) {
+  .columnStudio :is(.formatbar, .floating, .blockTools) button {
+    min-height: 44px;
+    min-width: 40px;
+    touch-action: manipulation;
+  }
+  .columnStudio .formatbar {
+    scroll-padding-inline: 12px;
+    overscroll-behavior-inline: contain;
+  }
+  .columnStudio .paper {
+    scroll-margin-top: 80px;
+    padding-bottom: max(96px, env(safe-area-inset-bottom));
+  }
+  .columnStudio :is(input:not(.headline), select) {
+    font-size: max(16px, 1em);
+  }
+}
+
+.readingList .item {
+  display: grid;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.readingList .item strong {
+  font:
+    600 20px/1.3 Lora,
+    Georgia,
+    serif;
+}
+.readingList .item small {
+  font-size: 14px;
+}
+.essay .prose.narrowReading {
+  max-width: min(48ch, 92%);
+  margin-inline: auto;
+}
+.typeTools [aria-pressed="true"] {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+@media (max-width: 640px) {
+  .essay .typeTools :is(button, select, summary) {
+    min-height: 44px;
+    touch-action: manipulation;
+  }
+  .essay .typeTools select {
+    max-width: 100%;
+    font-size: 16px;
+  }
+  .essay .prose {
+    overflow-wrap: anywhere;
+    hyphens: auto;
+  }
+  .essay .prose img {
+    max-width: 100%;
+  }
+  .readingList .pageLinks {
+    flex-wrap: wrap;
+  }
+}

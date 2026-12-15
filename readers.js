@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { publicAuthorWhere } from "./blog.js";
 import { equalCredential } from "./credentials.js";
 import { mailReady, sendMail } from "./operations.js";
@@ -196,6 +197,29 @@ export function readerRoutes({
     });
     s.json({ backup });
   });
+  app.get("/api/reading-list", signed, limit(120), async (r, s) => {
+    const page = Number(r.query.pagina ?? 1),
+      kind = r.query.kind;
+    check(
+      Number.isSafeInteger(page) &&
+        page > 0 &&
+        page <= 100000 &&
+        ["progress", "follow"].includes(kind),
+    );
+    const signature = Prisma.sql`CASE WHEN w."penName"<>'' THEN w."signatureId" ELSE w."authorId" END`;
+    const [result] = await db.$queryRaw`
+    WITH visible AS (
+      SELECT w.id,w.title,w.genre,w.kind,${signature} AS "authorId",
+      coalesce(nullif(w."penName",''),e."authorName",u.name) AS author,
+      ${kind === "progress" ? Prisma.sql`i.updated` : Prisma.sql`w.created`} AT TIME ZONE 'UTC' AS created
+      FROM "ReaderItem" i JOIN "Work" w ON i.target=${kind === "progress" ? Prisma.sql`w.id` : signature}
+      JOIN "User" u ON u.id=w."authorId" LEFT JOIN "Edition" e ON e."workId"=w.id
+      WHERE i."userId"=${r.user.id} AND i.kind=${kind} AND w.state='PUBLISHED'
+    )
+    SELECT count(*)::int AS total,coalesce((SELECT json_agg(t) FROM
+      (SELECT * FROM visible ORDER BY created DESC,id LIMIT 12 OFFSET ${(page - 1) * 12}) t),'[]'::json) AS entries FROM visible`;
+    s.json({ ...result, page, userId: r.user.id });
+  });
   app.get("/api/library", signed, async (r, s) => {
     const userId = r.user.id;
     // xmin cambia con cada escritura. La huella solo sirve para evitar transferir
@@ -326,6 +350,13 @@ export function readerRoutes({
           create: { ...id, value: id.key },
           update: {},
         });
+      }
+      if (kind === "progress" && on && r.body.initial === true) {
+        await tx.readerItem.createMany({
+          data: [{ ...where, value }],
+          skipDuplicates: true,
+        });
+        return;
       }
       if (kind === "follow") {
         const result = on

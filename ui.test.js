@@ -897,3 +897,45 @@ test("La ficha y el perfil consultan su identificador directamente", async () =>
     }
   }
 });
+
+test("La guía inicial distingue libros, artículos y borradores propios", async () => {
+  const w = await view("/");
+  try {
+    assert.match(w.firstPublication([], true), /#importar-medium/);
+    assert.match(w.firstPublication([], false), /#editar/);
+    assert.equal(w.firstPublication([{ state: "PUBLISHED" }], true), "");
+    const guide = w.firstPublication(
+      [{ id: "a1", state: "DRAFT", title: "<texto>" }],
+      true,
+    );
+    assert.match(guide, /#editar\/a1/);
+    assert.match(guide, /&lt;texto&gt;/);
+  } finally {
+    w.close();
+  }
+});
+
+test("Las recomendaciones alternan autores y completan los huecos sin repetir obras", async () => {
+  const w = await view("/");
+  try {
+    const list = ["a", "a", "b", "a", "c"].map((authorId, id) => ({
+      work: { id, authorId },
+    }));
+    assert.deepEqual(
+      Array.from(w.variety(list, 3), (r) => r.work.id),
+      [0, 2, 4],
+    );
+    assert.deepEqual(
+      Array.from(w.variety(list, 4), (r) => r.work.id),
+      [0, 2, 4, 1],
+    );
+    w.localStorage.setItem("statusdemo1", "Terminado");
+    assert(
+      !w
+        .relatedWorks(works[0])
+        .some((x) => x.id === "demo1" || x.id === "demo0"),
+    );
+  } finally {
+    w.close();
+  }
+});
