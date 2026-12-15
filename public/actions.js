@@ -16,6 +16,9 @@ const uiActions = {
   findShelf: function () {
     searchShelf();
   },
+  profilePage: function () {
+    return searchProfile(Number(this.dataset.page));
+  },
   findProfile: function () {
     searchProfile();
   },
@@ -364,7 +367,7 @@ const uiActions = {
   },
   abb51ef44cb88: function (event, args) {
     pageLimit += 10;
-    refreshEntries();
+    refreshEntries(true);
   },
   ad9b0af7d55f4: function (event, args) {
     changeStream(args[0]);

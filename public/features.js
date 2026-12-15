@@ -203,7 +203,7 @@ function episodeNav(w) {
   return `<div class="episodeNav row between">${i > 0 ? `<a href="${url(rows[i - 1])}">← Anterior</a>` : ""}<a href="#serie/${w.seriesId}">${esc(w.series.title)} · T${w.season} / ${w.episode}</a>${rows[i + 1] ? `<a href="${url(rows[i + 1])}">Siguiente →</a>` : ""}</div>`;
 }
 function seriesGrid() {
-  const list = [
+  const list = blogIndex?.series ?? [
     ...new Map(
       works.filter((w) => w.seriesId).map((w) => [w.seriesId, w]),
     ).values(),
@@ -213,7 +213,7 @@ function seriesGrid() {
         list
           .map(
             (w) =>
-              `<a class="item row" href="#serie/${w.seriesId}"><img src="${esc(w.cover)}" alt="${esc(w.coverAlt || "Portada de " + w.title)}"><strong>${esc(w.series.title)}</strong> · ${esc(w.author.name)} · ${ordered(w.seriesId).length} entregas →</a>`,
+              `<a class="item row" href="#serie/${w.seriesId}"><img loading="lazy" src="${esc(jacketSource(w.cover))}" alt="${esc(w.coverAlt || "Portada de " + w.title)}"><strong>${esc(w.seriesTitle ?? w.series.title)}</strong> · ${esc(w.authorName ?? w.author.name)} · ${w.episodes ?? ordered(w.seriesId).length} entregas →</a>`,
           )
           .join("")
     : "";
