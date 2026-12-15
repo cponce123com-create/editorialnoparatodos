@@ -95,6 +95,10 @@ try {
   assert.equal(await text.locator("p").count(), 3);
   await page.locator('.formatbar [aria-label="Deshacer"]').click();
   assert.equal(await text.locator("p").count(), 2);
+  assert.deepEqual(await text.locator("p").allTextContents(), [
+    "Primer párrafo con enlace.",
+    "Segundo párrafo.",
+  ]);
   await page.click(".draftReview summary");
   await page
     .locator(".draftReview")

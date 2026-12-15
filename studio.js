@@ -1,3 +1,4 @@
+import { closeHistory } from "@tiptap/pm/history";
 import { diffWords } from "diff";
 export function compare(a, b, esc) {
   const parts = diffWords(a, b, { timeout: 300, maxEditLength: 2000 });
@@ -167,7 +168,9 @@ function writingDesk(editor, f, { focus, photo }) {
       );
       target = direction < 0 ? base : base + other.nodeSize;
     }
-    editor.view.dispatch(tr);
+    // Cada movimiento o copia se deshace por separado, incluso al escribir enseguida.
+    editor.view.dispatch(closeHistory(tr));
+    editor.view.dispatch(closeHistory(editor.state.tr));
     jump(target, node);
   }
   function jump(pos, node) {
