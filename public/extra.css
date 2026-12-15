@@ -2782,6 +2782,233 @@ main h1[tabindex="-1"]:focus-visible {
   padding: 16px;
   font: 14px Arial;
 }
+/* Espacio de trabajo editorial */
+.deskLayout {
+  display: grid;
+  grid-template-columns: 196px minmax(0, 1fr);
+  gap: clamp(20px, 3vw, 48px);
+  align-items: start;
+}
+.deskLayout #overview {
+  min-width: 0;
+}
+.deskLayout :is(#overview, #audience, #myWorks) {
+  scroll-margin-top: 22px;
+}
+.deskNav {
+  display: grid;
+  position: sticky;
+  top: 20px;
+  gap: 3px;
+  padding: 20px 12px;
+  background: #efeadd;
+  border-radius: 15px;
+  font:
+    14px/1.4 Arial,
+    sans-serif;
+}
+.deskNav .deskMore {
+  display: none;
+}
+#deskLinks {
+  display: grid;
+  overflow-wrap: anywhere;
+}
+.deskNav .label {
+  padding: 4px 10px 14px;
+}
+.deskNav :is(a, button) {
+  padding: 12px 10px;
+  text-align: left;
+  border-radius: 8px;
+  min-height: 44px;
+}
+.deskNav :is(a, button):hover,
+.deskNav :focus-visible {
+  color: #fff9ec;
+  background: #183e36;
+}
+.deskNav button {
+  font-weight: 600;
+}
+.deskNav button:last-of-type {
+  border-bottom: 1px solid #d4cbb9;
+}
+.deskLayout .stats {
+  grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+}
+.deskLayout .stats div {
+  overflow-wrap: anywhere;
+}
+.activityBox {
+  border: 1px solid #d7cfbd;
+  border-radius: 16px;
+  padding: clamp(14px, 2vw, 24px);
+  margin-block: 18px;
+  background: #fffdf6;
+}
+.activityBox h3 {
+  margin: 0;
+}
+.activityBox select {
+  width: auto;
+  max-width: 100%;
+  padding: 10px;
+}
+.activityKey {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin: 18px 0;
+  font-size: 14px;
+}
+.activityKey span:before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  background: #215446;
+  border-radius: 3px;
+}
+.activityKey span + span:before {
+  background: #ce713e;
+}
+.activityPlot {
+  display: flex;
+  gap: clamp(2px, 0.5vw, 8px);
+  height: 124px;
+  border-bottom: 1px solid #cbbfa5;
+  margin-bottom: 10px;
+}
+.activityPlot div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: flex-end;
+  background: #f3eee4;
+  border-radius: 5px 5px 0 0;
+  overflow: hidden;
+}
+.activityPlot b {
+  background: #215446;
+}
+.activityPlot i {
+  background: #ce713e;
+}
+.activityPlot div:hover {
+  outline: 2px solid #c6794c;
+}
+.activityBox details:last-of-type {
+  margin: 0;
+  padding-bottom: 0;
+  border: 0;
+}
+.activityBox summary {
+  font: 14px Arial;
+  cursor: pointer;
+}
+.activityBox table {
+  width: 100%;
+  margin-top: 12px;
+  text-align: right;
+  font-size: 14px;
+}
+.activityBox :is(td, th) {
+  padding: 6px 0;
+  border-bottom: 1px solid #e3dccd;
+}
+.activityBox :is(td, th):first-child {
+  text-align: left;
+}
+.batchTools {
+  gap: 12px;
+  padding: 10px 0;
+  font-size: 14px;
+}
+.batchTools label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.batchTools button:disabled {
+  opacity: 0.56;
+  cursor: default;
+  transform: none;
+  box-shadow: none;
+}
+.batchTools input,
+#workRows input.workChoice {
+  width: 19px;
+  height: 19px;
+  accent-color: #215446;
+  flex: none;
+  margin: 0;
+}
+#workRows .item:has(.workChoice:checked) {
+  background: #e6f1e9;
+  border-radius: 10px;
+}
+#workRows .item {
+  padding: 14px 8px;
+  gap: 12px;
+}
+#workRows strong {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1100px) {
+  .deskLayout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .deskNav {
+    display: grid;
+    grid-template-columns: auto auto auto auto;
+    gap: 0;
+    padding: 4px;
+    font-size: clamp(12px, 3.5vw, 14px);
+  }
+  .deskNav button {
+    padding: 10px 2px;
+    text-align: center;
+  }
+  .deskNav .deskMore {
+    display: block;
+  }
+  #deskLinks {
+    grid-column: 1/-1;
+    grid-template-columns: 1fr 1fr;
+    white-space: normal;
+    border-top: 1px solid #d4cbb9;
+  }
+  .deskMore[aria-expanded="false"] + #deskLinks {
+    display: none;
+  }
+  .deskNav .label {
+    display: none;
+  }
+  .deskNav button:last-of-type {
+    border: 0;
+  }
+}
+@media (max-width: 600px) {
+  .deskLayout .workFilters select {
+    width: 100%;
+  }
+  .deskLayout .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #workRows .item strong {
+    flex-basis: 110px;
+  }
+  .activityBox table {
+    font-size: 12px;
+  }
+  .batchTools button {
+    min-height: 44px;
+  }
+}
+
 .workFilters {
   gap: 12px;
   padding: 14px;

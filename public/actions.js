@@ -411,6 +411,60 @@ const uiActions = {
   a86849427b1fd: function (event, args) {
     newUser();
   },
+  deskMore: function () {
+    const open = this.getAttribute("aria-expanded") === "true";
+    this.setAttribute("aria-expanded", String(!open));
+    this.textContent = open ? "Más" : "Menos";
+  },
+  deskSection: function () {
+    const target = document.getElementById(this.dataset.target);
+    if (target.tagName === "DETAILS") target.open = true;
+    target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: "start" });
+  },
+  activityRange: function () {
+    $("#activityData").innerHTML = activityChart(
+      panelData.month || [],
+      Number(this.value),
+    );
+  },
+  chooseWork: function () {
+    updateBatch();
+  },
+  selectWorks: function () {
+    for (const box of document.querySelectorAll(
+      "#workRows [data-work-state]:not([hidden]) .workChoice",
+    ))
+      box.checked = this.checked;
+    updateBatch();
+  },
+  clearWorks: function () {
+    for (const box of document.querySelectorAll("#workRows .workChoice"))
+      box.checked = false;
+    updateBatch();
+    $("#selectWorks").focus();
+  },
+  copyWorks: async function () {
+    const links = selectedWorks()
+      .filter((w) => w.state === "PUBLISHED")
+      .map((w) => location.origin + url(w));
+    if (!links.length) return;
+    await navigator.clipboard.writeText(links.join("\n"));
+    $("#selectionCount").textContent = links.length + " enlaces copiados";
+  },
+  exportWorks: function () {
+    const href = URL.createObjectURL(
+      new Blob(["\ufeff", worksCSV(selectedWorks())], {
+        type: "text/csv;charset=utf-8",
+      }),
+    );
+    const link = document.createElement("a");
+    link.href = href;
+    link.download = "obras-seleccionadas.csv";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(href), 1000);
+  },
   aeac2c43379f6: function (event, args) {
     filterWorks();
   },

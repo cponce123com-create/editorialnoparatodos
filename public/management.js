@@ -51,10 +51,127 @@ function jumpDesk(k) {
   }
   target.scrollIntoView({ block: "start" });
 }
+function deskNavigation() {
+  return `<nav class="deskNav" aria-label="Secciones del panel"><span class="label">Mi espacio</span>
+ <button data-action="deskSection" data-target="overview">Resumen</button>
+ <button data-action="deskSection" data-target="audience">Audiencia</button>
+ <button data-action="deskSection" data-target="myWorks">Obras</button>
+ <button class="deskMore" aria-expanded="false" aria-controls="deskLinks" data-action="deskMore">Más</button><div id="deskLinks"><a href="#mesa">Mesa editorial ↗</a><a href="#difusion">Lectores y difusión ↗</a>
+ <a href="/convocatorias">Convocatorias ↗</a>${chief() ? '<a href="#ediciones">Ediciones ↗</a><a href="#clubes">Clubes ↗</a>' : ""}
+ <a href="#biblioteca">Biblioteca y avisos ↗</a></div></nav>`;
+}
+function activityChart(rows, days = 30, now = Date.now()) {
+  const byDate = new Map(rows.map((x) => [x.day, x._sum]));
+  const series = Array.from({ length: days }, (_, i) => {
+    const day = new Date(now - 18000000 - (days - i - 1) * 86400000)
+      .toISOString()
+      .slice(0, 10);
+    const { reads = 0, downloads = 0 } = byDate.get(day) || {};
+    return { day, reads, downloads };
+  });
+  const sum = (key) => series.reduce((n, x) => n + x[key], 0);
+  const peak = Math.max(1, ...series.map((x) => x.reads + x.downloads));
+  return `<div class="activityKey"><span>Lecturas · ${sum("reads")}</span><span>Descargas · ${sum("downloads")}</span></div>
+ <div class="activityPlot" aria-hidden="true">${series.map((x) => `<div title="${x.day} · ${x.reads} lecturas · ${x.downloads} descargas"><i style="height:${(100 * x.downloads) / peak}%"></i><b style="height:${(100 * x.reads) / peak}%"></b></div>`).join("")}</div>
+ <div class="row between"><small>${series[0].day}</small><small>${series.at(-1).day}</small></div>
+ <details><summary>Ver datos diarios</summary><table><thead><tr><th>Fecha</th><th>Lecturas</th><th>Descargas</th></tr></thead><tbody>${series
+   .reverse()
+   .map(
+     (x) =>
+       `<tr><td>${x.day}</td><td>${x.reads}</td><td>${x.downloads}</td></tr>`,
+   )
+   .join("")}</tbody></table></details>`;
+}
+function batchTools() {
+  return `<div class="row batchTools"><label><input type="checkbox" data-change-action="selectWorks" id="selectWorks"> Seleccionar página</label><output id="selectionCount" aria-live="polite">0 seleccionadas</output>
+ <button disabled data-action="exportWorks" class="pill">Descargar CSV</button>
+ <button disabled data-action="copyWorks" class="pill">Copiar enlaces públicos</button>
+ <button disabled data-action="clearWorks">Quitar selección</button></div>`;
+}
+function selectedWorks() {
+  return [...document.querySelectorAll("#workRows .workChoice:checked")].map(
+    (el) => panelData.works[Number(el.value)],
+  );
+}
+function updateBatch() {
+  const master = $("#selectWorks");
+  if (!master) return;
+  const page = [
+    ...document.querySelectorAll(
+      "#workRows [data-work-state]:not([hidden]) .workChoice",
+    ),
+  ];
+  const chosen = selectedWorks();
+  master.disabled = !page.length;
+  master.checked = page.length > 0 && page.every((x) => x.checked);
+  master.indeterminate = !master.checked && page.some((x) => x.checked);
+  const visible = page.filter((x) => x.checked).length;
+  $("#selectionCount").textContent =
+    chosen.length +
+    " seleccionadas" +
+    (chosen.length > visible
+      ? " · " + (chosen.length - visible) + " fuera de esta página"
+      : "");
+  for (const b of document.querySelectorAll(".batchTools button"))
+    b.disabled = !chosen.length;
+  const published = chosen.filter((w) => w.state === "PUBLISHED").length;
+  const copy = $('[data-action="copyWorks"]');
+  copy.disabled = !published;
+  copy.textContent =
+    "Copiar enlaces públicos" + (published ? " (" + published + ")" : "");
+}
+function worksCSV(list) {
+  const cell = (value) => {
+    let text = String(value ?? "");
+    if (/^\s*[=@+\-]/.test(text)) text = "'" + text;
+    return '"' + text.replaceAll('"', '""') + '"';
+  };
+  return [
+    ["Título", "Autor", "Formato", "Estado", "Actualización", "Enlace público"],
+    ...list.map((w) => [
+      w.title,
+      w.author.name,
+      w.kind,
+      workState(w),
+      w.updated,
+      w.state === "PUBLISHED" ? location.origin + url(w) : "",
+    ]),
+  ]
+    .map((row) => row.map(cell).join(","))
+    .join("\r\n");
+}
+function workState(w) {
+  return (
+    {
+      REVIEW: "En revisión",
+      DRAFT: "Borrador",
+      PUBLISHED: "Publicado",
+      HIDDEN: "Oculto",
+    }[w.state] || ""
+  );
+}
+
 function filterWorks(page = 1) {
   const state = $("#workFilter").value,
     term = fold($("#workQuery").value.trim());
   const rows = [...document.querySelectorAll("[data-work-state]")];
+  const order = $("#workOrder")?.value,
+    container = $("#workRows");
+  if (container && order !== container.dataset.order) {
+    const key = order === "author" ? (w) => w.author.name : (w) => w.title;
+    rows.sort((a, b) => {
+      const i = +a.dataset.index,
+        j = +b.dataset.index;
+      if (order === "recent") return i - j;
+      if (order === "old") return j - i;
+      return (
+        key(panelData.works[i]).localeCompare(key(panelData.works[j]), "es") ||
+        i - j
+      );
+    });
+    container.replaceChildren(...rows);
+    container.dataset.order = order;
+  }
   const size = 20;
   let count = 0;
   for (const row of rows) {
@@ -64,6 +181,7 @@ function filterWorks(page = 1) {
     row.hidden = !match || Math.floor(count / size) !== page - 1;
     if (match) count++;
   }
+  updateBatch();
   $("#workCount").textContent = count + " de " + rows.length;
   const last = Math.ceil(count / size);
   const button = (n, label) =>
