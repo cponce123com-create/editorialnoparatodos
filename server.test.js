@@ -226,6 +226,30 @@ test("editorial con PostgreSQL desechable", async (t) => {
     },
   );
   await t.test(
+    "El catálogo sin página devuelve como máximo mil obras",
+    async () => {
+      const demo = await db.work.findUnique({ where: { id: "demo0" } });
+      await db.work.createMany({
+        data: Array.from({ length: 1001 }, (_, i) => ({
+          ...demo,
+          id: "tope-" + i,
+          content: "Texto",
+        })),
+      });
+      try {
+        const { body } = await guest.get("/api/catalog").expect(200);
+        assert.equal(body.works.length, 1000);
+        assert(!body.pagination);
+        assert(
+          (await guest.get("/api/catalog?pagina=1")).body.pagination.total >
+            1000,
+        );
+      } finally {
+        await db.work.deleteMany({ where: { id: { startsWith: "tope-" } } });
+      }
+    },
+  );
+  await t.test(
     "Catálogo paginado estable, sin repetir ni descargar manuscritos",
     async () => {
       await guest.get("/api/catalog?pagina=0").expect(400);
