@@ -93,6 +93,11 @@ try {
   const download = page.waitForEvent("download");
   await click("Constancia PDF");
   assert((await download).suggestedFilename().endsWith(".pdf"));
+  await click("Historial del pedido");
+  await page.getByText(/Entrega confirmada ·/).waitFor();
+  const csvSales = page.waitForEvent("download");
+  await click("Exportar selección CSV");
+  assert.equal((await csvSales).suggestedFilename(), "ventas.csv");
   for (const route of ["panel", "ventas", "portada", "lanzamiento"]) {
     await page.setViewportSize({ width: 390, height: 850 });
     await open("/#" + route);

@@ -1,3 +1,4 @@
+import { deliveryRoutes } from "./delivery.js";
 import {
   cachedPage,
   sendPage,
@@ -298,6 +299,7 @@ launchRoutes({
   digest,
   base,
 });
+deliveryRoutes({ app, db, admin, limit, check, base, token, digest });
 management({ app, db, check, field, admin, editorial, limit });
 folios({ app, db, check, field, signed, admin, limit, digest });
 reach({ app, db, editorial, check, field, digest, limit });

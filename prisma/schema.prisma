@@ -135,6 +135,7 @@ model Rating {
 }
 
 model Order {
+  delivery Delivery?
   requestKey     String?   @unique
   titleSnapshot  String?
   authorSnapshot String?
@@ -476,4 +477,16 @@ model LoginThrottle {
   user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   failures     Int       @default(0)
   blockedUntil DateTime?
+}
+
+model Delivery {
+  orderId String @id
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  digest String @unique
+  revision Int
+  issued DateTime @default(now())
+  expires DateTime
+  revoked DateTime?
+  pdfAt DateTime?
+  epubAt DateTime?
 }

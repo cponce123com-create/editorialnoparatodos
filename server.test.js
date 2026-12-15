@@ -1410,7 +1410,67 @@ test("editorial con PostgreSQL desechable", async (t) => {
         .get(files + "cover")
         .expect(200)
         .expect("content-type", /jpeg/);
+      const sale = await db.order.create({
+        data: { workId: id, cents: 2500, titleSnapshot: "=Prueba CSV" },
+      });
+      const pathDelivery = "delivery/" + sale.id;
+      const issue = async () => {
+        const { body } = await post(root, pathDelivery, { action: "issue" })
+          .expect(200)
+          .expect("Cache-Control", /no-store/);
+        const remaining = Date.parse(body.expires) - Date.now();
+        assert(remaining > 47.99 * 3600000 && remaining <= 48 * 3600000);
+        const u = new URL(body.url);
+        assert.equal(u.pathname, "/entrega");
+        return u.hash.slice(1);
+      };
+      await guest
+        .get("/entrega")
+        .expect(200)
+        .expect(/Descargar PDF/);
+      await post(writer, pathDelivery, { action: "issue" }).expect(403);
+      await post(root, pathDelivery, { action: "issue" }).expect(409);
+      await post(root, "order/" + sale.id, { status: "Pagado" }).expect(200);
+      await db.work.update({
+        where: { id },
+        data: { launch: new Date(Date.now() + 600000) },
+      });
+      await post(root, pathDelivery, { action: "issue" }).expect(409);
+      await db.work.update({ where: { id }, data: { launch: null } });
+      const previous = await issue(),
+        key = await issue();
+      const download = (key, format = "pdf") =>
+        post(guest, "download", { key, format });
+      await download(previous).expect(404);
+      await download(key, "cover").expect(404);
+      for (const format of ["pdf", "epub"])
+        await download(key, format)
+          .expect(200)
+          .expect("Cache-Control", /no-store/)
+          .expect("Content-Type", new RegExp(format));
+      const report = await root.get("/api/ledger?q=" + sale.id).expect(200);
+      assert(!report.text.includes(key) && !report.text.includes("digest"));
+      assert(
+        report.body.rows[0].delivery.pdfAt &&
+          report.body.rows[0].delivery.epubAt,
+      );
+      assert.equal(report.body.rows[0].status, "Pagado");
+      const csv = await root
+        .get("/api/ledger?report=csv&q=" + sale.id)
+        .expect(200);
+      assert(csv.text.includes("'=Prueba CSV"));
+      await post(root, pathDelivery, { action: "revoke" }).expect(200);
+      await download(key).expect(404);
+      const expired = await issue();
+      await db.delivery.update({
+        where: { orderId: sale.id },
+        data: { expires: new Date(0) },
+      });
+      await download(expired).expect(404);
+      const liveKey = await issue();
       await act(root, "hide", 11, { note: "Retirar" }).expect(200);
+      await download(liveKey).expect(404);
+      await db.order.delete({ where: { id: sale.id } });
       await guest.get(files + "sample").expect(403);
       await guest.get("/api/read/" + id).expect(404);
     },
@@ -1732,6 +1792,12 @@ test("editorial con PostgreSQL desechable", async (t) => {
         ...beforePayment,
         settlement: beforePayment.settlement + 1,
       });
+      const ledger = await root
+        .get("/api/ledger?filter=Pendiente&author=" + author.id)
+        .expect(200);
+      assert.equal(ledger.body.due, 560);
+      await writer.get("/api/ledger?author=" + author.id).expect(403);
+      await writer.get("/api/ledger-authors").expect(403);
       const results = await Promise.all(
         [1, 2].map(() =>
           post(root, "settle/" + o.id, { cents: 560, reference: "REG-777" }),
@@ -1747,6 +1813,14 @@ test("editorial con PostgreSQL desechable", async (t) => {
       assert.equal(sales.paid.royalty, 560);
       const own = await writer.get("/api/ledger?filter=Liquidado").expect(200);
       assert.equal(own.body.total, 1);
+      const report = await writer
+        .get("/api/ledger?report=csv&filter=Liquidado")
+        .expect(200);
+      assert(
+        report.text.includes("Otra orilla") &&
+          !report.text.includes("OP-999") &&
+          !report.text.includes("REG-777"),
+      );
       assert(!own.text.includes("OP-999") && !own.text.includes("REG-777"));
       assert(!(await writer.get("/api/panel")).text.includes("OP-999"));
       const other = await db.order.findFirst({

@@ -268,8 +268,13 @@ async function salesView(id) {
   if (id && ledgerFilters.some((x) => x[0] === id))
     ledgerQuery = { filter: id, q: "", month: "", page: 1 };
   const x = ledgerQuery;
-  if (chief()) deals = await api("agreements");
-  return `<a href="#panel">← Mi panel</a><h1>Ventas y regalías</h1>${chief() ? agreementBox() : ""}<form class="ledgerFilters" data-management="filter"><label>Buscar<input name="q" maxlength="100" placeholder="Pedido, obra o autor" value="${esc(x.q)}"></label><label>Estado<select name="filter">${pickOptions(ledgerFilters, x.filter)}</select></label><label>Mes del pedido<input type="month" name="month" value="${esc(x.month)}"></label><button class="btn">Consultar</button></form><div id="ledger">${await ledgerContent()}</div>`;
+  let authors = [];
+  if (chief())
+    [deals, authors] = await Promise.all([
+      api("agreements"),
+      api("ledger-authors"),
+    ]);
+  return `<a href="#panel">← Mi panel</a><h1>Ventas y regalías</h1>${chief() ? agreementBox() : ""}<form class="ledgerFilters" data-management="filter"><label>Buscar<input name="q" maxlength="100" placeholder="Pedido, obra o autor" value="${esc(x.q)}"></label><label>Estado<select name="filter">${pickOptions(ledgerFilters, x.filter)}</select></label>${chief() ? `<label>Escritor<select name="author">${pickOptions([["", "Todos los escritores"], ...authors.map((a) => [a.id, a.name])], x.author)}</select></label>` : ""}<label>Mes del pedido<input type="month" name="month" value="${esc(x.month)}"></label><button class="btn">Consultar</button></form><div id="ledger">${await ledgerContent()}</div>`;
 }
 function agreementBox() {
   const paid = works.filter((w) => w.cents);
@@ -285,13 +290,110 @@ function refreshRate(f) {
 function royaltyFor(o) {
   return o.rateBps == null ? null : Math.round((o.rateBps * o.cents) / 10000);
 }
+function orderHistory(o) {
+  const d = o.delivery;
+  const events = [
+    ["Pedido", o.created],
+    ["Cobro", o.paidAt],
+    ["Último enlace", d?.issued],
+    ["Último PDF servido", d?.pdfAt],
+    ["Último EPUB servido", d?.epubAt],
+    ["Revocación", d?.revoked],
+    ["Entrega confirmada", o.deliveredAt],
+    ["Liquidación", o.settled],
+    ["Cancelación", o.cancelledAt],
+  ];
+  return (
+    "<details><summary>Historial del pedido</summary><ol>" +
+    events
+      .filter((x) => x[1])
+      .sort((a, b) => Date.parse(a[1]) - Date.parse(b[1]))
+      .map(
+        ([label, value]) => "<li>" + label + " · " + localDate(value) + "</li>",
+      )
+      .join("") +
+    "</ol></details>"
+  );
+}
+function deliveryControls(o) {
+  if (!chief() || !["Pagado", "Entregado"].includes(o.status)) return "";
+  const e = o.work.edition,
+    d = o.delivery;
+  const live =
+    e?.stage === "LIVE" &&
+    o.work.state === "PUBLISHED" &&
+    o.work.cents > 0 &&
+    o.cents > 0;
+  const active =
+    d &&
+    !d.revoked &&
+    Date.parse(d.expires) > Date.now() &&
+    live &&
+    d.revision === e.revision;
+  const button = (action, label) =>
+    `<button class="pill" data-action="deliveryLink" data-order="${esc(o.id)}" data-operation="${action}">${label}</button>`;
+  if (!live || inPresale(o.work))
+    return (
+      (inPresale(o.work)
+        ? "<small>Preventa · disponible a partir del lanzamiento</small>"
+        : "<small>Entrega manual · sin edición comercial disponible</small>") +
+      (d && !d.revoked && Date.parse(d.expires) > Date.now()
+        ? button("revoke", "Revocar enlace")
+        : "")
+    );
+  return (
+    (active
+      ? "<small>Enlace vigente hasta " +
+        localDate(d.expires) +
+        "</small>" +
+        button("revoke", "Revocar enlace")
+      : "") +
+    button("issue", active ? "Regenerar enlace" : "Crear enlace de 48 h")
+  );
+}
+async function deliveryLink(button) {
+  const { order, operation } = button.dataset;
+  if (
+    !confirm(
+      operation === "revoke"
+        ? "¿Revocar el enlace de este pedido?"
+        : "¿Crear un enlace privado por 48 horas? El anterior dejará de funcionar.",
+    )
+  )
+    return;
+  button.disabled = true;
+  try {
+    const data = await api("delivery/" + encodeURIComponent(order), {
+      action: operation,
+    });
+    if (data.url) {
+      popup(
+        `<h2>Entrega privada</h2><p>Válido hasta ${localDate(data.expires)}. Copia el enlace ahora y compártelo solo con el comprador. Confirma la entrega por separado.</p><label>Enlace privado<input readonly value="${esc(data.url)}"></label><div class="row"><button class="btn" data-action="copyDelivery">Copiar enlace</button><a class="pill" rel="noopener noreferrer" target="_blank" href="https://wa.me/?text=${encodeURIComponent("Tu edición en PDF y EPUB · " + data.url)}">Compartir por WhatsApp</a></div>`,
+      );
+      dlg.addEventListener(
+        "close",
+        () =>
+          dlg
+            .querySelector("[data-action=copyDelivery]")
+            ?.closest("div")
+            ?.parentElement?.replaceChildren(),
+        { once: true },
+      );
+    }
+    await ledgerPage();
+  } finally {
+    button.disabled = false;
+  }
+}
 async function ledgerContent() {
-  const { total, rows, paid } = await api(
+  const { total, rows, paid, due, unknown } = await api(
     "ledger?" + new URLSearchParams(ledgerQuery),
   );
   ledgerRows = rows;
   const page = ledgerQuery.page;
-  return `<div class="stats"><div>Pedidos<b>${total}</b></div><div>Cobrado<b>${amountPEN(paid.cents || 0)}</b></div><div>Regalías abonadas<b>${amountPEN(paid.royalty || 0)}</b></div></div>${rows.map((o, i) => `<article class="ledgerRow"><div><small>${localDate(o.created)} · ${o.preorder ? "Preventa · " : ""}${o.status}</small><h3>${esc(o.titleSnapshot || o.work.title)}</h3>${esc(o.authorSnapshot || o.work.edition?.authorName || o.work.author.name)} · ${amountPEN(o.cents)}<br><small>${o.id}</small></div><div>${o.rateBps == null ? "Sin acuerdo registrado" : "Pactado · " + o.rateBps / 100 + " % · " + amountPEN(royaltyFor(o))}${o.settled ? "<p>Liquidado · " + amountPEN(o.royalty) + " · " + localDate(o.settled) + "</p>" : ""}${o.paymentRef ? "<p>Pago · " + esc(o.paymentRef) + "</p>" : ""}${o.settlementRef ? "<p>Liquidación · " + esc(o.settlementRef) + "</p>" : ""}</div><div class="row">${["Pagado", "Entregado"].includes(o.status) ? `<a class="pill" href="/api/receipt/${o.id}" download>Constancia PDF</a>` : ""}${chief() ? (o.status === "Iniciado" ? ["Pagado", "Cancelado"] : o.status === "Pagado" ? ["Entregado"] : o.status === "Entregado" && !o.settled ? ["Liquidar"] : []).map((a) => `<button class="pill" data-action="aefd0147ea332" data-click-args="${esc(JSON.stringify([i, a]))}">${a}</button>`).join("") : ""}</div></article>`).join("") || "<p>Sin pedidos en esta selección.</p>"}<div class="row"><button ${page <= 1 ? "disabled" : ""} data-action="a996159a76ab9">← Anterior</button> Página ${page} <button ${page * 25 >= total ? "disabled" : ""} data-action="a76e7632f745b">Siguiente →</button></div>`;
+  const csv =
+    "/api/ledger?" + new URLSearchParams({ ...ledgerQuery, report: "csv" });
+  return `<div class="row between"><a class="pill" download href="${esc(csv)}">Exportar selección CSV</a><small>Por liquidar con acuerdo · ${amountPEN(due)}${unknown ? " · Sin acuerdo · " + unknown : ""}</small></div><div class="stats"><div>Pedidos<b>${total}</b></div><div>Cobrado<b>${amountPEN(paid.cents || 0)}</b></div><div>Regalías abonadas<b>${amountPEN(paid.royalty || 0)}</b></div></div>${rows.map((o, i) => `<article class="ledgerRow"><div><small>${localDate(o.created)} · ${o.preorder ? "Preventa · " : ""}${o.status}</small><h3>${esc(o.titleSnapshot || o.work.title)}</h3>${esc(o.authorSnapshot || o.work.edition?.authorName || o.work.author.name)} · ${amountPEN(o.cents)}<br><small>${esc(o.id)}</small>${orderHistory(o)}</div><div>${o.rateBps == null ? "Sin acuerdo registrado" : "Pactado · " + o.rateBps / 100 + " % · " + amountPEN(royaltyFor(o))}${o.settled ? "<p>Liquidado · " + amountPEN(o.royalty) + " · " + localDate(o.settled) + "</p>" : ""}${o.paymentRef ? "<p>Pago · " + esc(o.paymentRef) + "</p>" : ""}${o.settlementRef ? "<p>Liquidación · " + esc(o.settlementRef) + "</p>" : ""}</div><div class="row">${deliveryControls(o)}${["Pagado", "Entregado"].includes(o.status) ? `<a class="pill" href="/api/receipt/${o.id}" download>Constancia PDF</a>` : ""}${chief() ? (o.status === "Iniciado" ? ["Pagado", "Cancelado"] : o.status === "Pagado" ? ["Entregado"] : o.status === "Entregado" && !o.settled ? ["Liquidar"] : []).map((a) => `<button class="pill" data-action="aefd0147ea332" data-click-args="${esc(JSON.stringify([i, a]))}">${a}</button>`).join("") : ""}</div></article>`).join("") || "<p>Sin pedidos en esta selección.</p>"}<div class="row"><button ${page <= 1 ? "disabled" : ""} data-action="a996159a76ab9">← Anterior</button> Página ${page} <button ${page * 25 >= total ? "disabled" : ""} data-action="a76e7632f745b">Siguiente →</button></div>`;
 }
 async function ledgerPage(delta = 0) {
   ledgerQuery.page += delta;

@@ -333,3 +333,11 @@ En **Mi blog → Importar publicaciones** se elige un archivo por lote. Todos lo
 Para WordPress y Substack se permiten también descargas HTTPS sin redirección desde `*.files.wordpress.com`, `i0.wp.com` a `i3.wp.com`, `substackcdn.com` y `substack-post-media.s3.amazonaws.com`. Para otros alojamientos o rutas locales abre **Vista previa y opciones → Adjuntar o reemplazar imágenes**. Los reemplazos manuales se deben elegir de nuevo tras cerrar la pestaña. Revisa las entradas privadas, firmas, enlaces, bloques y fotografías antes de publicar.
 
 Se reutilizan las tablas del importador de Medium. No hay migraciones ni variables adicionales. Los módulos de conversión se cargan solo al abrir la herramienta correspondiente. Turndown convierte el HTML en Markdown, Marked interpreta los bloques Markdown y Papa Parse maneja campos CSV entrecomillados y multilínea. Word utiliza Mammoth y los ZIP usan fflate.
+
+## Ventas y entregas privadas · Lote R
+
+En **Ventas y regalías**, filtra por estado, mes de creación del pedido o texto. El superadmin también puede seleccionar un escritor. El CSV incluye todas las páginas de la consulta aplicada, con importes en soles y fechas de Lima. No incluye referencias bancarias ni claves de descarga. La cifra por liquidar suma los pedidos entregados sin liquidar según el acuerdo vigente al comprar. Los pedidos sin porcentaje pactado se cuentan aparte.
+
+Tras registrar el cobro de una edición comercial publicada y disponible, el superadmin puede crear un enlace privado para PDF y EPUB. Cópialo en ese momento y envíalo al comprador por WhatsApp. Quien tenga el enlace puede descargar ambos formatos durante 48 horas. Regenerarlo invalida el anterior. Revocarlo impide nuevas descargas, pero no retira archivos ya descargados. Las obras sin edición completa conservan la entrega manual. Una preventa necesita alcanzar su fecha de lanzamiento.
+
+El historial muestra las fechas del pedido y del enlace más reciente, y el último envío de cada formato desde el servidor. No acredita recepción ni lectura. Confirma la entrega y registra el pago de regalías por separado. La migración `202612150023_delivery` añade la tabla Delivery y se aplica mediante `npm start`. Solo se almacena el resumen criptográfico de la clave. El dominio de `PUBLIC_URL` debe corresponder al servicio HTTPS publicado.
