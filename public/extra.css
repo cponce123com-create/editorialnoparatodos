@@ -774,6 +774,17 @@ summary {
 .notice small {
   display: block;
 }
+.authQr {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 12px auto;
+  image-rendering: pixelated;
+}
+.authKey {
+  overflow-wrap: anywhere;
+  user-select: all;
+}
 .backup {
   background: #eee5d6;
   padding: 18px;

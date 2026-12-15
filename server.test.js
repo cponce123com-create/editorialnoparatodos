@@ -36,6 +36,12 @@ test("editorial con PostgreSQL desechable", async (t) => {
   async function enroll(agent, current) {
     await agent.get("/api/panel").expect(403);
     const setup = await post(agent, "mfa-start", { current }).expect(200);
+    assert.match(setup.headers["cache-control"], /no-store/);
+    assert.match(setup.body.qr, /^data:image\/png;base64,iVBOR/);
+    const uri = new URL(setup.body.uri);
+    assert.equal(uri.protocol, "otpauth:");
+    assert.equal(uri.hostname, "totp");
+    assert.equal(uri.searchParams.get("secret"), setup.body.secret);
     const confirmed = await post(agent, "mfa-confirm", {
       code: totpCode(setup.body.secret),
     }).expect(200);
