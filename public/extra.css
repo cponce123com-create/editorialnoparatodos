@@ -886,6 +886,8 @@ dialog h2 {
   color: #211f1d;
 }
 .floating {
+  max-width: calc(100vw - 12px);
+  box-sizing: border-box;
   position: fixed;
   z-index: 8;
   background: #1c1a18;

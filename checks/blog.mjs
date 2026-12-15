@@ -82,6 +82,31 @@ try {
   await page.fill(".photoForm [name=alt]", "Una imagen de prueba");
   await page.locator(".photoForm .btn").click();
   await text.locator("figure").waitFor();
+  await page.getByText("Herramientas de escritura", { exact: true }).click();
+  await page
+    .locator(".workbox input[accept*=docx]")
+    .first()
+    .setInputFiles({
+      name: "columna.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("Importación segura\r\n<em>Literal</em>"),
+    });
+  await text.getByText("<em>Literal</em>", { exact: true }).waitFor();
+  await text.press("Control+End");
+  await text.press("Enter");
+  await page.getByRole("button", { name: "Tabla", exact: true }).click();
+  await text.locator("table").waitFor();
+  await text.press("Control+End");
+  page.once("dialog", (d) => d.accept("Archivo de prueba"));
+  await page.locator(".workbox input[multiple]").setInputFiles(
+    ["uno.png", "dos.png"].map((name) => ({
+      name,
+      mimeType: "image/png",
+      buffer: Buffer.from("imagen simulada"),
+    })),
+  );
+  await text.locator('section[data-block="gallery"] figure').nth(1).waitFor();
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page
     .getByRole("button", { name: "Guardar borrador", exact: true })
     .click();
@@ -115,10 +140,16 @@ try {
     "https://example.test/lectura",
   );
   assert.match(
-    await text.locator("figcaption").textContent(),
+    await text.locator("figcaption").first().textContent(),
     /Pie de prueba.*Crédito de prueba/s,
   );
   await text.locator('section[data-block="video"]').waitFor();
+  assert.equal(await text.locator("table tr").count(), 3);
+  assert.equal(
+    await text.locator('section[data-block="gallery"] figure').count(),
+    2,
+  );
+  await text.getByText("<em>Literal</em>", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Publicar", exact: true }).click();
   await page.getByText("Audiencia del blog", { exact: true }).waitFor();
   await open("/obra/" + id);

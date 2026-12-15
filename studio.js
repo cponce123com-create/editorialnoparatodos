@@ -18,7 +18,7 @@ export function extras(editor, f, { api, popup, esc }) {
   tools.className = "workbox";
   tools.innerHTML = `<summary>Herramientas de escritura</summary><div class="row">
  <button type="button">Modo enfoque</button><button type="button">Tabla</button><button type="button">+ Fila</button><button type="button">+ Columna</button><button type="button">Quitar tabla</button><button type="button">Nota al pie</button><button type="button">Referencia</button><button type="button">Ordenar bloques</button><button type="button">Revisión de calidad</button></div>
- <label>Importar Word · texto de .docx<input type="file" accept=".docx"></label>
+ <label>Importar texto de Word o TXT<input type="file" accept=".docx,.txt"></label>
  <label>Insertar galería · 2 a 6 fotos<input type="file" multiple accept="image/jpeg,image/png,image/webp"></label><small>La ortografía se revisa con el diccionario de tu navegador.</small>`;
   f.querySelector(".formatbar").before(tools);
   const [focus, table, row, col, remove, note, ref, sort, check] =
@@ -153,12 +153,20 @@ export function extras(editor, f, { api, popup, esc }) {
     word.value = "";
     if (!file) return;
     try {
-      if (file.size > 5000000 || !file.name.toLowerCase().endsWith(".docx"))
+      if (file.size > 5000000 || !/\.(docx|txt)$/i.test(file.name))
         throw Error();
-      const { extractRawText } = await import("/vendor/word.mjs");
-      const { value } = await extractRawText({
-        arrayBuffer: await file.arrayBuffer(),
-      });
+      const value = (
+        /\.txt$/i.test(file.name)
+          ? await file.text()
+          : (
+              await (
+                await import("/vendor/word.mjs")
+              ).extractRawText({
+                arrayBuffer: await file.arrayBuffer(),
+              })
+            ).value
+      ).replace(/\r\n?/g, "\n");
+      if (value.includes("\0")) throw Error();
       if (!value.trim() || editor.getText().length + value.length > 80000)
         throw Error();
       if (f.isConnected)
@@ -178,7 +186,7 @@ export function extras(editor, f, { api, popup, esc }) {
           .run();
     } catch {
       popup(
-        "Revisa el archivo Word. Debe tener texto, hasta 5 MB y 80 000 caracteres.",
+        "Revisa el archivo Word o TXT. Debe tener texto, hasta 5 MB y 80 000 caracteres.",
       );
     }
   });

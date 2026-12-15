@@ -150,15 +150,28 @@ export function mount(f, { api, esc, popup, formatText, works }) {
         role: "textbox",
       },
       handleKeyDown(view, event) {
-        if (event.key === "Enter" && !event.shiftKey && !event.isComposing && view.state.selection.empty) {
+        if (
+          event.key === "Enter" &&
+          !event.shiftKey &&
+          !event.isComposing &&
+          view.state.selection.empty
+        ) {
           const paragraph = view.state.selection.$from.parent;
-          const href = paragraph.type.name === "paragraph" && youtubeURL(paragraph.textContent);
+          const href =
+            paragraph.type.name === "paragraph" &&
+            youtubeURL(paragraph.textContent);
           if (href) {
             const from = view.state.selection.$from.before();
-            editor.chain().insertContentAt({ from, to: from + paragraph.nodeSize }, [
-              { type: "mediaCard", attrs: { kind: "video", href, title: "Video de YouTube" } },
-              { type: "paragraph" },
-            ]).run();
+            editor
+              .chain()
+              .insertContentAt({ from, to: from + paragraph.nodeSize }, [
+                {
+                  type: "mediaCard",
+                  attrs: { kind: "video", href, title: "Video de YouTube" },
+                },
+                { type: "paragraph" },
+              ])
+              .run();
             return true;
           }
         }
@@ -189,12 +202,24 @@ export function mount(f, { api, esc, popup, formatText, works }) {
           photo({}, null, file);
           return true;
         }
-        const href = youtubeURL(event.clipboardData?.getData("text/plain") || "");
-        if (href && view.state.selection.$from.parent.type.name === "paragraph" && !view.state.selection.$from.parent.content.size) {
-          editor.chain().insertContent([
-            { type: "mediaCard", attrs: { kind: "video", href, title: "Video de YouTube" } },
-            { type: "paragraph" },
-          ]).run();
+        const href = youtubeURL(
+          event.clipboardData?.getData("text/plain") || "",
+        );
+        if (
+          href &&
+          view.state.selection.$from.parent.type.name === "paragraph" &&
+          !view.state.selection.$from.parent.content.size
+        ) {
+          editor
+            .chain()
+            .insertContent([
+              {
+                type: "mediaCard",
+                attrs: { kind: "video", href, title: "Video de YouTube" },
+              },
+              { type: "paragraph" },
+            ])
+            .run();
           return true;
         }
         return false;
@@ -231,7 +256,14 @@ export function mount(f, { api, esc, popup, formatText, works }) {
             rect.left + rect.width / 2 - bubble.offsetWidth / 2,
           ),
         ) + "px";
-      bubble.style.top = Math.max(5, rect.top - 53) + "px";
+      const top = rect.top - bubble.offsetHeight - 8;
+      bubble.style.top =
+        Math.max(
+          5,
+          top >= 5
+            ? top
+            : Math.min(rect.bottom + 8, innerHeight - bubble.offsetHeight - 5),
+        ) + "px";
     },
   });
   function photo(attrs = {}, pos = null, file = null) {
@@ -362,7 +394,11 @@ export function mount(f, { api, esc, popup, formatText, works }) {
         attrs: { kind: kind.value, href: target, title },
       };
       const chain = editor.chain().focus();
-      if (pos === null) chain.setTextSelection(saved).insertContent([node, { type: "paragraph" }]).run();
+      if (pos === null)
+        chain
+          .setTextSelection(saved)
+          .insertContent([node, { type: "paragraph" }])
+          .run();
       else chain.insertContentAt({ from: pos, to: pos + 1 }, node).run();
     });
   }
@@ -428,7 +464,7 @@ export function mount(f, { api, esc, popup, formatText, works }) {
     const names =
       container === bar
         ? ["+ Imagen", "+ Bloque", ...Object.keys(actions), "Enlace"]
-        : ["B", "I", "H2", "❝", "Enlace"];
+        : ["B", "I", "U", "H2", "❝", "Enlace"];
     for (const name of names) {
       const btn = document.createElement("button");
       btn.type = "button";
@@ -466,7 +502,9 @@ export function mount(f, { api, esc, popup, formatText, works }) {
     find(".signatureChoice").hidden = !panfleto;
     fields.penName.required = panfleto && fields.signature.value === "pen";
     fields.penName.parentElement.hidden = !fields.penName.required;
-    const publish = f.querySelector("button[value=publish],button[value=review]");
+    const publish = f.querySelector(
+      "button[value=publish],button[value=review]",
+    );
     publish.value = direct ? "publish" : "review";
     publish.textContent = direct ? "Publicar" : "Enviar a revisión";
   }
