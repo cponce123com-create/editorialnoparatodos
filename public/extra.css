@@ -3733,3 +3733,83 @@ footer :focus-visible {
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
+
+#mediumImport {
+  max-width: 850px;
+  margin: 2rem auto;
+  overflow-wrap: anywhere;
+}
+.mediumIntro,
+.mediumRun {
+  padding: clamp(16px, 4vw, 36px);
+  border-radius: 16px;
+  background: #efe8dc;
+}
+#mediumImport label {
+  display: block;
+  margin: 12px 0;
+}
+#mediumImport input:not([type="checkbox"]),
+#mediumImport select,
+#mediumImport progress {
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+}
+#mediumImport input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  vertical-align: middle;
+  accent-color: #17493e;
+}
+#mediumImport [hidden] {
+  display: none;
+}
+.mediumRow {
+  border-top: 1px solid #c6baaa;
+  padding: 20px 0;
+}
+.mediumPick b {
+  font: bold 1.35rem Georgia;
+}
+.mediumRow summary {
+  padding: 14px 0;
+  cursor: pointer;
+}
+.mediumRow a {
+  text-decoration: underline;
+}
+.mediumRow fieldset {
+  min-width: 0;
+  border: 1px solid #b3aa98;
+  border-radius: 12px;
+}
+.mediumFields {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+}
+.mediumRow .articleBody {
+  max-height: 50vh;
+  overflow: auto;
+  padding: 12px;
+  background: #fff;
+}
+.mediumRun progress {
+  accent-color: #17493e;
+  margin-bottom: 12px;
+}
+.mediumRun .row {
+  margin-bottom: 16px;
+}
+#mediumImport small {
+  color: #534d43;
+}
+.mediumHistory li {
+  margin: 10px 0;
+}
+.mediumHistory a {
+  display: inline-block;
+  padding: 6px;
+  text-decoration: underline;
+}

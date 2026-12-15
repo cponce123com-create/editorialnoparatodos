@@ -1,3 +1,4 @@
+import { mediumRoutes } from "./medium-routes.js";
 import { catalogRoute } from "./catalog.js";
 import { runtime } from "./runtime.js";
 import compression from "compression";
@@ -392,7 +393,7 @@ production({
   upload,
   metric,
 });
-async function image(file) {
+async function image(file, publicId) {
   if (!file) return undefined;
   check(env.CLOUDINARY_URL, 503, "Falta configurar Cloudinary");
   const input = sharp(file.buffer, {
@@ -408,8 +409,12 @@ async function image(file) {
       .toBuffer();
     return new Promise((resolve, reject) =>
       cloud.uploader
-        .upload_stream({ folder: "editorial" }, (err, out) =>
-          err ? reject(err) : resolve(out.secure_url),
+        .upload_stream(
+          {
+            folder: "editorial",
+            ...(publicId ? { public_id: publicId, overwrite: false } : {}),
+          },
+          (err, out) => (err ? reject(err) : resolve(out.secure_url)),
         )
         .end(buffer),
     );
@@ -421,6 +426,7 @@ async function image(file) {
     );
   }
 }
+mediumRoutes({ app, db, editorial, check, limit, field, upload, image });
 app.post("/api/cloud-test", admin, limit(5), async (r, s) => {
   check(r.body.confirm === true);
   check(env.CLOUDINARY_URL, 503, "Falta configurar Cloudinary");

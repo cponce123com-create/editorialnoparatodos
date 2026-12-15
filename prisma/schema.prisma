@@ -22,6 +22,8 @@ enum State {
 }
 
 model User {
+  imports ImportJob[]
+  importedAssets ImportAsset[]
   signatures Signature[]
   totpEnabled Boolean   @default(false)
   totpSecret  String?
@@ -68,6 +70,7 @@ model Session {
 }
 
 model Work {
+  imported ImportItem?
   penName     String @default("")
   signatureId String @default("")
   tags      String[]        @default([])
@@ -419,4 +422,40 @@ model Signature {
   penName  String
 
   @@unique([authorId, penName])
+}
+
+model ImportJob {
+  id String @id @default(cuid())
+  ownerId String
+  owner User @relation(fields:[ownerId],references:[id],onDelete:Cascade)
+  archive String
+  selection Json
+  revision Int @default(1)
+  updated DateTime @updatedAt
+  items ImportItem[]
+  @@unique([ownerId,archive])
+}
+
+model ImportItem {
+  ownerId String
+  archive String
+  job ImportJob @relation(fields:[ownerId,archive],references:[ownerId,archive],onDelete:Cascade)
+  source String
+  importedAt DateTime @default(now())
+  originalUrl String
+  originalDate DateTime?
+  warnings String[]
+  workId String @unique
+  work Work @relation(fields:[workId],references:[id],onDelete:Cascade)
+  @@id([ownerId,source])
+  @@index([ownerId,archive])
+  @@index([ownerId,importedAt])
+}
+
+model ImportAsset {
+  ownerId String
+  owner User @relation(fields:[ownerId],references:[id],onDelete:Cascade)
+  digest String
+  url String
+  @@id([ownerId,digest])
 }
