@@ -1,5 +1,8 @@
 const uiActions = {
   catalogLayout: function () {
+    try {
+      localStorage.setItem("catalogLayout", this.dataset.layout);
+    } catch {}
     $("#results").classList.toggle("listView", this.dataset.layout === "list");
     for (const button of this.parentElement.children)
       button.setAttribute("aria-pressed", String(button === this));
@@ -133,13 +136,14 @@ const uiActions = {
     filter();
   },
   a622ed4facbff: function (event, args) {
-    surprise();
+    return surprise();
   },
   aa57ea39d1d7b: function (event, args) {
     moodFilter(this);
   },
   ad526c7a828b5: function (event, args) {
-    render();
+    resetPage();
+    return render();
   },
   a72adc47b9c8f: function (event, args) {
     navigator.clipboard
@@ -410,7 +414,7 @@ const uiActions = {
     editorialNotes(args[0]).catch(notify);
   },
   a18d6d0f877c0: function (event, args) {
-    newEdition(args[0]);
+    return newEdition(args[0]);
   },
   aa23d24bfa86d: function (event, args) {
     editorialNotes(args[0], window.getSelection().toString()).catch(notify);
@@ -419,7 +423,7 @@ const uiActions = {
     filterWriter(this, args[0]);
   },
   a88be2d1af47d: function (event, args) {
-    review(args[0]);
+    return review(args[0]);
   },
   a21bc723d3376: function (event, args) {
     openNavigation();

@@ -10,7 +10,7 @@ const works = example.map((x, i) => ({
   authorId: "u" + i,
   count: 0,
 }));
-async function view(path) {
+async function view(path, respond) {
   const { window: w } = new JSDOM(readFileSync("template.html", "utf8"), {
     url: "https://example.test" + path,
     runScripts: "outside-only",
@@ -23,6 +23,7 @@ async function view(path) {
         ? works.find((x) => x.id === url.split("/").pop())
         : { works },
   });
+  if (respond) w.fetch = respond;
   await w.eval(
     readFileSync("public/events.js", "utf8") +
       "\n" +
@@ -560,6 +561,58 @@ test("La ficha del autor muestra la cantidad y el lector evita repetir el géner
       /1 publicación/,
     );
     assert(w.document.querySelector(".profileTitle .follow"));
+  } finally {
+    w.close();
+  }
+});
+
+test("Un fallo de sesión no bloquea el catálogo y la vista persiste", async () => {
+  const w = await view("/catalogo?pagina=2", async (path) => {
+    if (path === "/api/session") throw Error("Sin conexión");
+    assert.equal(path, "/api/catalog?pagina=2");
+    return {
+      ok: true,
+      json: async () => ({
+        works: works.slice(0, 2),
+        pagination: { total: 14, page: 2 },
+      }),
+    };
+  });
+  try {
+    const q = (s) => w.document.querySelector(s);
+    assert(q(".sessionWarning"));
+    assert.equal(q(".pageLinks a").getAttribute("href"), "/catalogo");
+    q('[data-layout="list"]').click();
+    await w.render();
+    assert(q("#results.listView"));
+    assert.equal(
+      q('[data-layout="list"]').getAttribute("aria-pressed"),
+      "true",
+    );
+  } finally {
+    w.close();
+  }
+});
+
+test("El blog conserva el enlace a la página y vuelve a la primera al buscar", async () => {
+  const rows = Array.from({ length: 14 }, (_, i) => ({
+    ...works[6],
+    id: "b" + i,
+    title: "Texto " + i,
+  }));
+  const w = await view("/blog?pagina=2&camp=prueba", async () => ({
+    ok: true,
+    json: async () => ({ works: rows }),
+  }));
+  try {
+    assert.equal(w.document.querySelectorAll("#entries .entry").length, 2);
+    assert.equal(
+      w.document.querySelector(".pageLinks a").getAttribute("href"),
+      "/blog?camp=prueba",
+    );
+    w.refreshEntries();
+    assert.equal(w.location.search, "?camp=prueba");
+    assert.equal(w.document.querySelectorAll("#entries .entry").length, 12);
   } finally {
     w.close();
   }

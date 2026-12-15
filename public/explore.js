@@ -51,7 +51,42 @@ const onlyBooks = () =>
   location.hash.startsWith("#catalogo");
 const catalogWorks = () =>
   onlyBooks() ? works.filter((w) => w.kind === "Libro") : works;
+function requestedPage() {
+  const n = Number(new URLSearchParams(location.search).get("pagina"));
+  return Number.isSafeInteger(n) && n > 0 && n <= 100000 ? n : 1;
+}
+function pageLinks(page, total) {
+  const end = Math.max(1, Math.ceil(total / 12));
+  if (page === 1 && end === 1) return "";
+  const link = (n, label) => {
+    const u = new URL(location.href);
+    if (n === 1) u.searchParams.delete("pagina");
+    else u.searchParams.set("pagina", n);
+    return (
+      '<a class="pill" href="' +
+      esc(u.pathname + u.search) +
+      '">' +
+      label +
+      "</a>"
+    );
+  };
+  return (
+    '<nav class="pageLinks" aria-label="Páginas de publicaciones">' +
+    (page > 1 ? link(Math.min(page - 1, end), "← Anterior") : "") +
+    "<span>" +
+    (page > end ? "Página sin resultados" : page + " de " + end) +
+    "</span>" +
+    (page < end ? link(page + 1, "Siguiente →") : "") +
+    "</nav>"
+  );
+}
 function explore() {
+  let list = false;
+  try {
+    list = localStorage.getItem("catalogLayout") === "list";
+  } catch {}
+  const direct = location.pathname === "/catalogo" && !location.hash;
+  const page = direct ? requestedPage() : 1;
   const works = catalogWorks();
   return `<div class="discover"><div class="label">${onlyBooks() ? "Editorial · Libros" : "Buscar en toda la web"}</div><h1>¿Qué quieres leer?</h1>
  <div class="discoverQuery"><input id="q" type="search" maxlength="100" placeholder="Título, autor, personaje o frase…" aria-label="Buscar en el catálogo" list="hints" autocomplete="off" data-input-action="af0f852c2508b"><datalist id="hints"></datalist><button class="btn" data-action="a622ed4facbff">Sorpréndeme ↗</button></div>
@@ -59,20 +94,20 @@ function explore() {
  <div class="discoverFilters">${chooseFilter(
    "genre",
    "Género",
-   works.map((w) => w.genre),
+   catalogPage?.genres ?? works.map((w) => w.genre),
  )}${chooseFilter(
    "country",
    "País",
-   works.map((w) => w.author.country),
+   catalogPage?.countries ?? works.map((w) => w.author.country),
  )}${chooseFilter(
    "city",
    "Ciudad",
-   works.map((w) => w.author.city),
+   catalogPage?.cities ?? works.map((w) => w.author.city),
  )}
  <select id="duration" aria-label="Duración" data-change-action="a188c4cc69c1a"><option value="">Duración</option><option value="5">Hasta 5 min</option><option value="15">6 a 15 min</option><option value="16">Más de 15 min</option></select>
  <select id="discoverType" aria-label="Mostrar" data-change-action="a188c4cc69c1a"><option value="">Todo el catálogo</option><option value="free">Solo gratis</option>${onlyBooks() ? "" : '<option value="book">Libros</option><option value="mag">Blog</option>'}<option value="new">Autores emergentes</option><option value="unknown">Autores por descubrir</option></select>
  <button data-action="ad526c7a828b5">Limpiar filtros</button></div></div>
- <div class="resultsBar"><p id="hitCount" aria-live="polite">${works.length} publicaciones · El tiempo en libros de pago corresponde a la muestra.</p><div class="viewSwitch" role="group" aria-label="Vista de resultados"><button data-action="catalogLayout" aria-pressed="true" data-layout="grid">Portadas</button><button data-action="catalogLayout" aria-pressed="false" data-layout="list">Lista</button></div></div><div id="results">${cards(works)}</div>`;
+ <div class="resultsBar"><p id="hitCount" aria-live="polite">${catalogPage?.total ?? works.length} publicaciones · El tiempo en libros de pago corresponde a la muestra.</p><div class="viewSwitch" role="group" aria-label="Vista de resultados"><button data-action="catalogLayout" aria-pressed="${!list}" data-layout="grid">Portadas</button><button data-action="catalogLayout" aria-pressed="${list}" data-layout="list">Lista</button></div></div><div id="results" class="${list ? "listView" : ""}">${cards(direct && !catalogPage ? works.slice((page - 1) * 12, page * 12) : works)}</div>${direct ? pageLinks(page, catalogPage?.total ?? works.length) : ""}`;
 }
 function moodFilter(button) {
   const pressed = button.getAttribute("aria-pressed") === "true";
@@ -86,6 +121,17 @@ let searchTimer,
   searchSequence = 0,
   searchResults;
 function filter() {
+  const input = $("#q");
+  if (catalogPage) {
+    completeCatalog()
+      .then(() => {
+        if (input.isConnected) filter();
+      })
+      .catch(notify);
+    return;
+  }
+  resetPage();
+  $(".pageLinks")?.remove();
   const works = catalogWorks();
   const el = $("#q"),
     query = el.value.trim(),
@@ -207,7 +253,8 @@ function filter() {
     }
   }, 280);
 }
-function surprise() {
+async function surprise() {
+  if (catalogPage) await completeCatalog();
   const list =
     searchResults?.el === $("#q") ? searchResults.list : catalogWorks();
   if (!list.length) return popup("No hay coincidencias. Prueba otros filtros.");

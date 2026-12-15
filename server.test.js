@@ -157,6 +157,39 @@ test("editorial con PostgreSQL desechable", async (t) => {
       await post(guest, "login", { data: "x".repeat(420000) }).expect(413);
     },
   );
+  await t.test(
+    "Catálogo paginado estable, sin repetir ni descargar manuscritos",
+    async () => {
+      await guest.get("/api/catalog?pagina=0").expect(400);
+      const demo = await db.work.findUnique({ where: { id: "demo0" } });
+      const extra = Array.from({ length: 8 }, (_, i) => ({
+        ...demo,
+        id: "pagina-" + i,
+        title: "Prueba " + i,
+        genre: "Prueba",
+      }));
+      await db.work.createMany({ data: extra });
+      try {
+        const first = (await guest.get("/api/catalog?pagina=1").expect(200))
+          .body;
+        const second = (await guest.get("/api/catalog?pagina=2").expect(200))
+          .body;
+        assert.equal(first.works.length, 12);
+        assert.equal(second.works.length, 2);
+        assert.equal(second.pagination.total, 14);
+        assert(second.pagination.genres.includes("Prueba"));
+        const all = [...first.works, ...second.works];
+        assert.equal(new Set(all.map((w) => w.id)).size, 14);
+        assert(all.every((w) => w.kind === "Libro" && !("content" in w)));
+        const html = (await guest.get("/catalogo?pagina=2").expect(200)).text;
+        for (const w of second.works) assert(html.includes("/obra/" + w.id));
+      } finally {
+        await db.work.deleteMany({
+          where: { id: { in: extra.map((w) => w.id) } },
+        });
+      }
+    },
+  );
   await t.test("sesiones, permisos y origen", async () => {
     await guest.get("/api/panel").expect(401);
     await post(root, "login", {
@@ -179,14 +212,38 @@ test("editorial con PostgreSQL desechable", async (t) => {
     await post(writer, "users", user).expect(403);
     await post(writer, "review/demo1", {}).expect(403);
   });
+  await t.test("Panel ligero y carga individual según permisos", async () => {
+    const panel = (await root.get("/api/panel?area=editorial").expect(200))
+      .body;
+    assert(
+      panel.works.length &&
+        panel.works.every((w) => !("content" in w) && !("articleHtml" in w)),
+    );
+    const path = "/api/panel-editor?obra=demo0";
+    await guest.get(path).expect(401);
+    await writer.get(path).expect(404);
+    const detail = (await root.get(path).expect(200)).body;
+    assert.equal(detail.works.length, 1);
+    assert(detail.works[0].content);
+  });
   await t.test(
     "Anotación privada por cuenta y borrado individual",
     async () => {
       const userId = (await writer.get("/api/library")).body.userId;
+      const library = (await writer.get("/api/library")).body;
+      const conditional = "/api/library?revision=" + library.revision;
+      assert.deepEqual((await writer.get(conditional)).body, {
+        userId,
+        unchanged: true,
+      });
+      assert(!(await root.get(conditional)).body.unchanged);
       const entry = { userId, quote: "mi barrio", note: "Nota solo mía" };
       await post(guest, "annotation/demo6", entry).expect(401);
       await post(root, "annotation/demo6", entry).expect(409);
       await post(writer, "annotation/demo6", entry).expect(200);
+      const changed = (await writer.get(conditional)).body;
+      assert.notEqual(changed.revision, library.revision);
+      assert(changed.items.length);
       await post(writer, "annotation/demo6", {
         ...entry,
         note: "Nota corregida",

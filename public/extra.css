@@ -2894,3 +2894,23 @@ main h1[tabindex="-1"]:focus-visible {
     overflow-wrap: anywhere;
   }
 }
+
+.pageLinks {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-block: 28px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.sessionWarning {
+  padding: 14px 6%;
+  margin: 0;
+  background: #ffecd4;
+  color: #462819;
+}
+.sessionWarning a {
+  text-decoration: underline;
+}

@@ -125,8 +125,8 @@ function pressImport(el) {
 function pressForm(kind, content, btn, id = "", rev = "") {
   return `<form class="pressForm" data-press="${kind}" data-id="${id}" data-rev="${rev}">${content}<button class="btn">${btn}</button><output></output></form>`;
 }
-function newEdition(id) {
-  const w = panelData?.works.find((w) => w.id === id);
+async function newEdition(id) {
+  const w = id ? await panelWork(id) : null;
   popup(
     `<h2>Nuevo original</h2><p>El texto se guarda en la mesa privada. Si vas a venderlo, configura el precio antes de enviarlo a evaluación.</p>` +
       pressForm(
