@@ -84,11 +84,45 @@ async function draftAction(action) {
         ]);
         if (picker.value !== v) return;
         const parts = ["title", "summary", "genre", "content"];
-        out.innerHTML = compare(
-          parts.map((k) => old[k]).join("\n"),
-          parts.map((k) => f.elements[k].value).join("\n"),
-          esc,
+        const metadata = [
+          ["kind", "Formato"],
+          ["penName", "Seudónimo"],
+          ["coverCaption", "Pie de portada"],
+          ["coverCredit", "Crédito de portada"],
+          ["coverAlt", "Descripción accesible"],
+        ].filter(
+          ([key]) =>
+            f.elements[key] && (old[key] || "") !== f.elements[key].value,
         );
+        const coverChanged =
+          f.elements.image?.files?.length ||
+          old.cover !== f.querySelector(".coverPreview")?.dataset.original;
+        const preview = f.classList.contains("columnStudio")
+          ? '<div class="versionMeta">' +
+            (coverChanged ? "<p>La portada cambió.</p>" : "") +
+            metadata
+              .map(
+                ([key, label]) =>
+                  "<p><b>" +
+                  label +
+                  "</b> " +
+                  compare(old[key] || "", f.elements[key].value, esc) +
+                  "</p>",
+              )
+              .join("") +
+            (old.articleHtml !== f.elements.articleHtml.value &&
+            old.content === f.elements.content.value
+              ? "<p>Cambió el formato o el contenido multimedia.</p>"
+              : "") +
+            "</div>"
+          : "";
+        out.innerHTML =
+          preview +
+          compare(
+            parts.map((k) => old[k]).join("\n"),
+            parts.map((k) => f.elements[k].value).join("\n"),
+            esc,
+          );
         btn.disabled = false;
         bindUIEvent(btn, "click", () =>
           attempt(async () => {

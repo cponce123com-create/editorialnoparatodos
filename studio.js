@@ -13,7 +13,220 @@ export function compare(a, b, esc) {
         .join("")
     : esc(b);
 }
-export function extras(editor, f, { api, popup, esc }) {
+export function draftChecks(fields, cover, doc) {
+  const checks = [
+    ["Título", "title"],
+    ["Tema", "genre"],
+    ["Bajada", "summary"],
+    ["Texto", "content"],
+    ["Portada", "image"],
+    ["Descripción de portada", "coverAlt"],
+    ["Crédito de portada", "coverCredit"],
+  ].map(([label, key]) => ({
+    label,
+    key,
+    ok: key === "image" ? cover : !!fields[key].value.trim(),
+  }));
+  doc.descendants((node, pos) => {
+    if (node.type.name === "photo") {
+      const missing = [];
+      if (!node.attrs.alt?.trim()) missing.push("descripción");
+      if (!node.attrs.credit?.trim()) missing.push("crédito");
+      if (missing.length)
+        checks.push({
+          label: "Imagen sin " + missing.join(" ni "),
+          pos,
+          ok: false,
+        });
+    }
+  });
+  return checks;
+}
+
+function writingDesk(editor, f, { focus, photo }) {
+  const bar = document.createElement("div");
+  bar.className = "writingDesk";
+  bar.innerHTML = `<div class="blockTools" role="group" aria-label="Bloque actual">
+ <select aria-label="Ir a un bloque" class="blockIndex"></select>
+ <button type="button" aria-label="Subir bloque" title="Subir bloque">↑</button>
+ <button type="button" aria-label="Bajar bloque" title="Bajar bloque">↓</button>
+ <button type="button" class="duplicateBlock">Duplicar</button>
+ <button type="button" class="toggleFocus" aria-pressed="false">Enfoque</button></div>
+ <details class="draftReview"><summary>Antes de publicar · <span></span></summary>
+ <p>Estas sugerencias no cambian los requisitos de publicación.</p><div></div></details>`;
+  f.querySelector(".formatbar").before(bar);
+  const select = bar.querySelector("select");
+  const [up, down, copy, toggle] = bar.querySelectorAll("button");
+  const review = bar.querySelector(".draftReview");
+  const cover = f.querySelector(".coverPreview");
+  const checks = () => draftChecks(f.elements, !cover.hidden, editor.state.doc);
+  const showChecks = () => {
+    const rows = checks();
+    const pending = rows.filter((x) => !x.ok);
+    review.querySelector("span").textContent = pending.length
+      ? pending.length + " pendientes"
+      : "Todo listo";
+    if (!review.open) return;
+    const box = review.querySelector("div");
+    box.replaceChildren();
+    for (const row of rows) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = (row.ok ? "✓ " : "Revisar · ") + row.label;
+      bindUIEvent(btn, "click", () => {
+        if (row.pos != null) {
+          const node = editor.state.doc.nodeAt(row.pos);
+          if (node?.type.name === "photo") photo(node.attrs, row.pos);
+          return;
+        }
+        const el =
+          row.key === "content"
+            ? f.querySelector(".tiptap")
+            : row.key === "image"
+              ? cover.parentElement
+              : f.elements[row.key];
+        el.scrollIntoView({ block: "center" });
+        if (row.key === "image") f.elements.image.click();
+        else el.focus({ preventScroll: true });
+      });
+      box.append(btn);
+    }
+  };
+  let pendingFrame;
+  const refresh = () => {
+    cancelAnimationFrame(pendingFrame);
+    pendingFrame = requestAnimationFrame(() => {
+      if (!f.isConnected) return;
+      showChecks();
+      const options = [];
+      editor.state.doc.forEach((node, pos, i) => {
+        const name =
+          {
+            heading: "H" + node.attrs.level,
+            paragraph: "Párrafo",
+            photo: "Imagen",
+            gallery: "Galería",
+            mediaCard: "Multimedia",
+            table: "Tabla",
+            bulletList: "Lista",
+            orderedList: "Lista",
+            blockquote: "Cita",
+            horizontalRule: "Separador",
+            codeBlock: "Código",
+          }[node.type.name] || "Bloque";
+        options.push(
+          new Option(
+            i +
+              1 +
+              " · " +
+              name +
+              " · " +
+              (
+                node.textContent ||
+                node.attrs.caption ||
+                node.attrs.title ||
+                ""
+              ).slice(0, 46),
+            String(i),
+          ),
+        );
+      });
+      select.replaceChildren(...options);
+      markActive();
+    });
+  };
+  function active() {
+    const { doc, selection } = editor.state;
+    return Math.min(doc.childCount - 1, selection.$from.index(0));
+  }
+  function markActive() {
+    const i = active(),
+      count = editor.state.doc.childCount;
+    select.selectedIndex = i;
+    up.disabled = i <= 0;
+    down.disabled = i >= count - 1;
+  }
+  function move(direction) {
+    const { doc, tr } = editor.state;
+    const i = active(),
+      next = direction === 0 ? i : i + direction;
+    if (next < 0 || next >= doc.childCount) return;
+    const start = doc.resolve(editor.state.selection.from).posAtIndex(i, 0);
+    const node = doc.child(i);
+    let target = start;
+    if (direction === 0) {
+      target += node.nodeSize;
+      tr.insert(target, node);
+    } else {
+      const other = doc.child(next);
+      const base = direction < 0 ? start - other.nodeSize : start;
+      tr.replaceWith(
+        base,
+        base + node.nodeSize + other.nodeSize,
+        direction < 0 ? [node, other] : [other, node],
+      );
+      target = direction < 0 ? base : base + other.nodeSize;
+    }
+    editor.view.dispatch(tr);
+    jump(target, node);
+  }
+  function jump(pos, node) {
+    const chain = editor.chain().focus();
+    if (node.isTextblock) chain.setTextSelection(pos + 1);
+    else chain.setNodeSelection(pos);
+    chain.scrollIntoView().run();
+  }
+  bindUIEvent(select, "change", () => {
+    const i = Number(select.value),
+      { doc, selection } = editor.state;
+    if (i < doc.childCount)
+      jump(selection.$from.posAtIndex(i, 0), doc.child(i));
+  });
+  for (const [btn, dir] of [
+    [up, -1],
+    [down, 1],
+    [copy, 0],
+  ]) {
+    bindUIEvent(btn, "mousedown", (e) => e.preventDefault());
+    bindUIEvent(btn, "click", () => move(dir));
+  }
+  const mode = () => {
+    const on = f.classList.toggle("focused");
+    focus.textContent = on ? "Salir del enfoque" : "Modo enfoque";
+    toggle.textContent = on ? "Salir del enfoque" : "Enfoque";
+    toggle.setAttribute("aria-pressed", String(on));
+    focus.setAttribute("aria-pressed", String(on));
+    if (on)
+      f.querySelector(".workbox:has(input[type=file])")?.removeAttribute(
+        "open",
+      );
+    editor.commands.focus();
+  };
+  bindUIEvent(focus, "click", mode);
+  bindUIEvent(toggle, "click", mode);
+  const escape = (e) => {
+    if (
+      e.key === "Escape" &&
+      !e.defaultPrevented &&
+      f.classList.contains("focused") &&
+      !document.querySelector("dialog[open]")
+    )
+      mode();
+  };
+  document.addEventListener("keydown", escape, true);
+  bindUIEvent(review, "toggle", showChecks);
+  f.addEventListener("input", refresh);
+  editor.on("update", refresh);
+  editor.on("selectionUpdate", markActive);
+  editor.on("destroy", () => {
+    cancelAnimationFrame(pendingFrame);
+    document.removeEventListener("keydown", escape, true);
+    f.removeEventListener("input", refresh);
+  });
+  refresh();
+}
+
+export function extras(editor, f, { api, popup, esc, photo }) {
   const tools = document.createElement("details");
   tools.className = "workbox";
   tools.innerHTML = `<summary>Herramientas de escritura</summary><div class="row">
@@ -23,11 +236,7 @@ export function extras(editor, f, { api, popup, esc }) {
   f.querySelector(".formatbar").before(tools);
   const [focus, table, row, col, remove, note, ref, sort, check] =
     tools.querySelectorAll("button");
-  bindUIEvent(focus, "click", () => {
-    focus.textContent = f.classList.toggle("focused")
-      ? "Salir del enfoque"
-      : "Modo enfoque";
-  });
+  writingDesk(editor, f, { focus, photo });
   bindUIEvent(table, "click", () =>
     editor
       .chain()
@@ -118,25 +327,11 @@ export function extras(editor, f, { api, popup, esc }) {
     });
   });
   bindUIEvent(check, "click", () => {
-    const checks = [
-      ["Título", f.elements.title.value.trim()],
-      ["Tema", f.elements.genre.value.trim()],
-      ["Bajada", f.elements.summary.value.trim()],
-      ["Texto", editor.getText().trim()],
-      ["Portada", !f.querySelector(".coverPreview").hidden],
-      [
-        "Descripción y crédito de portada",
-        f.elements.coverAlt.value.trim() && f.elements.coverCredit.value.trim(),
-      ],
-      [
-        "Imágenes con descripción y crédito",
-        [...f.querySelectorAll(".paper figure")].every(
-          (x) =>
-            x.querySelector("img")?.alt &&
-            x.querySelector("small")?.textContent,
-        ),
-      ],
-    ];
+    const checks = draftChecks(
+      f.elements,
+      !f.querySelector(".coverPreview").hidden,
+      editor.state.doc,
+    ).map((x) => [x.label, x.ok]);
     popup(
       "<h2>Revisión editorial</h2>" +
         checks

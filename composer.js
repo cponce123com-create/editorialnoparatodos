@@ -495,7 +495,7 @@ export function mount(f, { api, esc, popup, formatText, works }) {
   }
   editor.on("transaction", updateFormats);
   updateFormats();
-  extras(editor, f, { api, popup, esc });
+  extras(editor, f, { api, popup, esc, photo });
   function signature() {
     const panfleto = fields.kind.value === "Panfleto";
     const direct = ["Panfleto", "Opinión"].includes(fields.kind.value);

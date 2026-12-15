@@ -24,7 +24,24 @@ try {
     await page.locator(".workspaceTabs [aria-current]").getAttribute("href"),
     "#panel",
   );
+  await page.selectOption('[data-change-action="activityRange"]', "7");
+  assert.equal(await page.locator(".activityPlot div").count(), 7);
+  assert.equal(await page.locator(".activityBox tbody tr").count(), 7);
+  await page.locator('[data-target="myWorks"]').click();
+  await page.selectOption("#workOrder", "title");
+  await page.check("#selectWorks");
+  const picked = await page.locator(".workChoice:checked").count();
+  assert(picked > 0 && picked <= 20);
+  const csv = page.waitForEvent("download");
+  await page.click('[data-action="exportWorks"]');
+  assert.equal((await csv).suggestedFilename(), "obras-seleccionadas.csv");
   await page.fill("#workQuery", "__sin_resultados__");
+  assert.match(
+    await page.locator("#selectionCount").textContent(),
+    /fuera de esta página/,
+  );
+  await page.click('[data-action="clearWorks"]');
+  assert.equal(await page.locator(".workChoice:checked").count(), 0);
   assert.match(await page.locator("#workCount").textContent(), /^0 de /);
   assert.equal(await page.locator("[data-work-state]:visible").count(), 0);
   await page.fill("#workQuery", "");
@@ -71,6 +88,12 @@ try {
       )
       .waitFor();
     await page.waitForTimeout(650);
+    if (route === "panel") {
+      await page.click(".deskMore");
+      assert(await page.locator("#deskLinks").isVisible());
+      await page.click(".deskMore");
+      assert(!(await page.locator("#deskLinks").isVisible()));
+    }
     if (process.env.QA_CAPTURE)
       await page.screenshot({ path: "/tmp/G" + route + ".png" });
     assert(
