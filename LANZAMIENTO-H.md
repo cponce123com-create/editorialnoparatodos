@@ -33,3 +33,11 @@ La prueba automatizada de carga realiza 25 consultas del catálogo con concurren
 ## Activación pendiente
 
 El correo real, los DNS, la restauración de un respaldo real y el anuncio con catálogo definitivo requieren sus datos externos. El código y los ensayos de este lote permiten prepararlos y comprobarlos.
+
+## Seguimiento del lanzamiento desde el panel
+
+En `/#lanzamiento`, el superadmin puede revisar obras de pago publicadas sin muestra, pedidos pagados pendientes de entrega y entregas sin liquidar. El recuento omite obras con identificador que comienza por `demo`. El registro de ventas enlazado incluye también esas pruebas. Los pedidos siguen contando si se retira la obra. Comprueba las reservas y su fecha antes de enviar archivos.
+
+Antes de anunciar una obra, revisa su muestra pública y comprueba el destinatario y el importe del mensaje de WhatsApp. Verifica los archivos PDF y EPUB por separado. El panel no certifica los archivos, el pago ni la recepción de mensajes.
+
+La medición local conserva las últimas 500 respuestas finalizadas de la API en memoria por proceso. Incluye errores 5xx y el percentil 95 de duración en milisegundos, con un desglose de las solicitudes al catálogo que están en esa ventana. Una muestra pequeña puede variar mucho. Al reiniciar Render se pierden las mediciones. Se excluyen tiempos de red del lector, respuestas de la caché externa y arranque previo al servidor. Si aumentan los errores, revisa los registros de Render y la disponibilidad de Neon.

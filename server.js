@@ -1,3 +1,5 @@
+import { catalogRoute } from "./catalog.js";
+import { runtime } from "./runtime.js";
 import compression from "compression";
 import {
   isDirectPost,
@@ -25,14 +27,14 @@ import { sitemapEntries, sitemapXML } from "./sitemap.js";
 import { publicPages } from "./public-pages.js";
 import { legalRoutes, staticPage } from "./legal.js";
 import { publicText, readingFields, validateSample } from "./samples.js";
-import { launchRoutes, mailReady } from "./operations.js";
-import { management, currentFront } from "./management.js";
+import { launchRoutes } from "./operations.js";
+import { management } from "./management.js";
 import { folios } from "./folios.js";
 import { reach, campaignFor, preorder } from "./reach.js";
 import { production } from "./production.js";
 import { epub as editionEPUB, pdf as editionPDF } from "./books.js";
 import { publishing, remember, releaseDue } from "./publishing.js";
-import { googleReady, googleRoutes } from "./google.js";
+import { googleRoutes } from "./google.js";
 import { cleanArticle, plainArticle } from "./article.js";
 import { readerRoutes, alertUsers, onPublication } from "./readers.js";
 import express from "express";
@@ -198,7 +200,7 @@ function admin(r, s, next) {
   next();
 }
 const cookie = { httpOnly: true, secure: prod, sameSite: "lax", path: "/" };
-app.use("/api", async (r, s, next) => {
+app.use("/api", runtime.observe, async (r, s, next) => {
   s.set({
     "Cache-Control": "private, no-store",
     "X-Robots-Tag": "noindex, nofollow",
@@ -931,94 +933,10 @@ app.get("/api/session", async (r, s) => {
     s.cookie("visitor", issueVisitor(), { ...cookie, maxAge: 31536000000 });
   s.json({ user: r.user || null });
 });
-app.get("/api/catalog", async (r, s) => {
-  const paged = r.query.pagina !== undefined;
-  const page = Number(r.query.pagina ?? 1);
-  check(
-    Number.isSafeInteger(page) && page > 0 && page <= 100000,
-    400,
-    "Página no válida",
-  );
-  const all = r.query.ambito === "todo";
-  const where = paged && !all ? { ...publicWork, kind: "Libro" } : publicWork;
-  const [works, front, total, genres, places] = await Promise.all([
-    db.work.findMany({
-      where,
-      omit: { content: true, articleHtml: true, sampleText: true },
-      include: {
-        edition: editionInfo,
-        series: { select: { title: true } },
-        author: { select: safeUser },
-        _count: {
-          select: { reactions: true, responses: { where: { approved: true } } },
-        },
-      },
-      ...(paged
-        ? {
-            take: 12,
-            skip: (page - 1) * 12,
-            orderBy: [{ created: "desc" }, { id: "asc" }],
-          }
-        : {
-            orderBy: [{ featured: "desc" }, { created: "desc" }, { id: "asc" }],
-          }),
-    }),
-    currentFront(db),
-    paged ? db.work.count({ where }) : null,
-    paged ? db.work.groupBy({ by: ["genre"], where }) : [],
-    paged
-      ? db.user.groupBy({
-          by: ["country", "city"],
-          where: { works: { some: { ...where, penName: "" } } },
-        })
-      : [],
-  ]);
-  const ratings = await db.rating.groupBy({
-    by: ["workId"],
-    ...(paged ? { where: { workId: { in: works.map((w) => w.id) } } } : {}),
-    _avg: { stars: true },
-    _count: true,
-  });
-  const map = new Map(ratings.map((x) => [x.workId, x]));
-  s.set("Cache-Control", "public, max-age=0, s-maxage=60");
-  s.json({
-    ...(paged
-      ? {
-          pagination: {
-            all,
-            page,
-            total,
-            genres: genres.map((x) => x.genre),
-            countries: [...new Set(places.map((x) => x.country))],
-            cities: [...new Set(places.map((x) => x.city))],
-          },
-        }
-      : {}),
-    front: front
-      ? {
-          ...front.settings,
-          hero: works.some((w) => w.id === front.settings.hero)
-            ? front.settings.hero
-            : "",
-        }
-      : null,
-    emailRecovery: mailReady(),
-    google: googleReady(),
-    tools: [env.ESCRIBIENDO_URL, env.LEE_URL].map((link) =>
-      link && URL.canParse(link) && new URL(link).protocol === "https:"
-        ? new URL(link).href
-        : null,
-    ),
-    contact: /^\d{9,15}$/.test(env.WHATSAPP_NUMBER || "")
-      ? env.WHATSAPP_NUMBER
-      : null,
-    works: works.map((w) => ({
-      ...byline(w),
-      average: map.get(w.id)?._avg.stars,
-      count: map.get(w.id)?._count || 0,
-    })),
-  });
-});
+app.get(
+  "/api/catalog",
+  catalogRoute({ db, check, publicWork, editionInfo, safeUser }),
+);
 async function published(id) {
   let w = await db.work.findFirst({
     where: { id, ...publicWork },
