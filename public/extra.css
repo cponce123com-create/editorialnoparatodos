@@ -391,23 +391,28 @@ dialog {
 .columns {
   display: grid;
   grid-template-columns: minmax(0, 2.35fr) minmax(260px, 1fr);
-  gap: 5vw;
+  gap: clamp(28px, 4vw, 64px);
 }
 .columns aside {
   border-left: 1px solid #ddd6c8;
-  padding-left: 3vw;
+  padding-left: clamp(18px, 2.4vw, 40px);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .columns aside h3 {
   margin: 25px 0 20px;
   font-size: 28px;
 }
 .pick {
+  align-items: flex-start;
   display: flex;
   gap: 15px;
   margin: 19px 0;
   font: 20px Georgia;
 }
 .pick i {
+  flex: 0 0 32px;
+  white-space: nowrap;
   font: italic 30px Georgia;
   color: var(--r);
 }
@@ -444,8 +449,64 @@ dialog {
   border: 1px solid;
   padding: 7px 12px;
 }
-.voices {
-  padding: 9px 0;
+.voiceList {
+  margin-top: -8px;
+}
+.voiceRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px solid #95867440;
+}
+.voiceRow .byline {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+  gap: 8px;
+}
+.voiceRow .follow {
+  white-space: nowrap;
+  min-height: 36px;
+  padding: 6px 10px;
+}
+.voiceRow .follow[aria-pressed="true"] {
+  background: var(--r);
+  color: white;
+}
+.communityLink {
+  display: inline-block;
+  margin: 18px 0 10px;
+  font: 600 14px Arial;
+  color: var(--r);
+}
+.syncNote {
+  display: block;
+  line-height: 1.5;
+}
+.voiceRow .byline:hover,
+.communityLink:hover,
+.entryLink:hover h2 {
+  text-decoration: underline;
+  text-underline-offset: 0.14em;
+  text-decoration-thickness: 1px;
+}
+.entryAuthor,
+.entryMeta {
+  gap: 8px 14px;
+}
+.entryAuthor small {
+  background: #ae92601a;
+  padding: 4px 9px;
+  border-radius: 12px;
+}
+.entryMeta .mark {
+  min-height: 36px;
+  margin-left: auto;
+}
+.entryMeta .mark[aria-pressed="true"] {
+  font-weight: bold;
 }
 .tabs {
   display: flex;
@@ -471,19 +532,19 @@ dialog {
   border-color: #cfc7b8;
 }
 .entry {
-  padding: 32px 0;
+  padding: 24px 0 16px;
   border-bottom: 1px solid #ccc5b9;
   overflow-wrap: anywhere;
 }
 .entryLink {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 30%;
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr) min(29%, 198px);
+  align-items: start;
   gap: 25px;
-  margin: 13px 0 18px;
+  margin: 14px 0 8px;
 }
 .entryLink h2 {
-  font: bold clamp(23px, 2.45vw, 37px)/1.12 Georgia;
+  font: bold clamp(22px, 2.25vw, 34px)/1.12 Georgia;
   letter-spacing: -0.04em;
 }
 .entryLink p {
@@ -494,6 +555,7 @@ dialog {
   overflow: hidden;
 }
 .entryLink img {
+  border-radius: 6px;
   width: 100%;
   aspect-ratio: 1.45;
   object-fit: cover;
@@ -645,6 +707,7 @@ summary {
     padding-top: 35px;
   }
   .entryLink {
+    grid-template-columns: minmax(0, 1fr) 28%;
     gap: 13px;
   }
   .entryLink img {

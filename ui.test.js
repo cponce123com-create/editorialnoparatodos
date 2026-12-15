@@ -507,3 +507,18 @@ test("Cerrar un diálogo devuelve el foco al control original incluso tras reemp
     w.close();
   }
 });
+
+test("El blog permite seguir seudónimos y separa sus filas del directorio de autores", async () => {
+  const w = await view("/blog");
+  try {
+    const row = w.document.querySelector(".voiceList .voiceRow");
+    assert(row.querySelector(".face"));
+    assert(!row.closest(".voices"));
+    const id = "firma-123456789";
+    assert.match(w.followButton(id), /aria-pressed="false"/);
+    await w.follow(id);
+    assert.match(w.followButton(id), /aria-pressed="true"/);
+  } finally {
+    w.close();
+  }
+});
