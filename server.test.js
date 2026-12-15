@@ -658,6 +658,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
         scheduled: new Date(Date.now() + 600000),
       }).expect(200);
       const list = (await guest.get("/api/series/" + seriesId)).body;
+      assert(!("authorId" in list));
       assert.equal(list.upcoming.length, 1);
       assert(!JSON.stringify(list).includes("Segunda parte"));
       await guest.get("/api/read/" + next.id).expect(404);
@@ -2025,7 +2026,28 @@ test("editorial con PostgreSQL desechable", async (t) => {
         (w) => w.id === saved.id,
       );
       const publicId = publicWork.authorId;
-      assert.match(publicId, /^firma-/);
+      assert.match(publicId, /^firma-[0-9a-f]{32}$/);
+      const { createHash } = await import("node:crypto");
+      const legacy =
+        "firma-" +
+        createHash("sha256")
+          .update(owner.id + "\0" + data.penName)
+          .digest("hex")
+          .slice(0, 32);
+      assert.notEqual(publicId, legacy);
+      await guest.get("/autor/" + legacy).expect(404);
+      await guest.get("/api/history/" + saved.id).expect(401);
+      await a.get("/api/history/" + saved.id).expect(403);
+      await post(blogWriter, "comments/" + saved.id, {
+        body: "Comentario de la firma",
+      })
+        .set("X-Forwarded-For", "198.51.100.46")
+        .expect(200);
+      assert.equal(
+        (await db.response.findFirstOrThrow({ where: { workId: saved.id } }))
+          .name,
+        data.penName,
+      );
       const follow = (target, on = true) =>
         post(a, "library", { kind: "follow", target, on, userId });
       await follow(owner.id).expect(404);

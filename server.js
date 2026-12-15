@@ -509,7 +509,6 @@ app.post("/api/works", editorial, limit(240), workFiles, async (r, s) => {
   if (b.newKey) check(/^draft[a-f0-9]{32}$/.test(b.newKey));
   let data = {
     penName,
-    signatureId: penName ? signatureId(r.user.id, penName) : "",
     articleHtml,
     coverCaption: optional(b.coverCaption, 300),
     coverCredit: optional(b.coverCredit, 180),
@@ -575,6 +574,7 @@ app.post("/api/works", editorial, limit(240), workFiles, async (r, s) => {
   let saved;
   if (where) {
     saved = await db.$transaction(async (tx) => {
+      data.signatureId = await signatureId(tx,r.user.id,penName);
       const rows = await tx.work.updateManyAndReturn({
         where,
         data: {
@@ -597,6 +597,7 @@ app.post("/api/works", editorial, limit(240), workFiles, async (r, s) => {
     });
   } else {
     saved = await db.$transaction(async (tx) => {
+      data.signatureId = await signatureId(tx,r.user.id,penName);
       const work = await tx.work.create({
       data: {
         ...data,
@@ -931,6 +932,9 @@ app.post("/api/comments/:id", limit(6), async (r, s) => {
   check(!r.body.website, 400, "No se pudo enviar la opinión");
   const w = await published(r.params.id);
   const contact = r.user ? null : email(r.body.email);
+  const signedByOwner = r.user && w.penName && await db.signature.findFirst({
+    where: {id:w.signatureId,authorId:r.user.id},select:{id:true}
+  });
   const parentId = r.body.parentId || null;
   if (parentId)
     check(
@@ -953,7 +957,7 @@ app.post("/api/comments/:id", limit(6), async (r, s) => {
       spoiler: !!r.body.spoiler,
       review: !!r.body.review,
       email: contact,
-      name: (r.user && w.signatureId === signatureId(r.user.id, w.penName || "") ? w.penName : r.user?.name) || (r.body.name ? field(r.body.name, 60) : "Lector"),
+      name: (signedByOwner ? w.penName : r.user?.name) || (r.body.name ? field(r.body.name, 60) : "Lector"),
       body: field(r.body.body, 1200),
     },
   });
