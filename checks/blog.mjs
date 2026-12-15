@@ -38,6 +38,15 @@ try {
     getSelection().removeAllRanges();
     getSelection().addRange(range);
   });
+  const tool = (name) =>
+    page.locator(".formatbar").getByRole("button", { name, exact: true });
+  await tool("Negrita").click();
+  assert.equal(await tool("Negrita").getAttribute("aria-pressed"), "true");
+  await tool("Tachado").click();
+  assert.equal(await text.locator("s").textContent(), "Primer");
+  await tool("Quitar formato").click();
+  assert.equal(await text.locator("s,strong").count(), 0);
+  assert.equal(await tool("Negrita").getAttribute("aria-pressed"), "false");
   page.once("dialog", (d) => d.accept("https://example.test/lectura"));
   await page
     .locator(".formatbar")
