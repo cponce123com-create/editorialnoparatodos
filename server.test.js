@@ -32,6 +32,15 @@ test("editorial con PostgreSQL desechable", async (t) => {
       .post("/api/" + path)
       .set("X-Editorial", "1")
       .send(data);
+  let writerCode;
+  async function enroll(agent, current) {
+    await agent.get("/api/panel").expect(403);
+    const setup = await post(agent, "mfa-start", { current }).expect(200);
+    const confirmed = await post(agent, "mfa-confirm", {
+      code: totpCode(setup.body.secret),
+    }).expect(200);
+    return confirmed.body.codes[0];
+  }
   const user = {
     email: "author@example.test",
     name: "Autor",
@@ -341,9 +350,40 @@ test("editorial con PostgreSQL desechable", async (t) => {
       .expect(403);
     await post(root, "users", user).expect(200);
     await post(writer, "login", user).expect(200);
+    writerCode = await enroll(writer, user.password);
     await post(writer, "users", user).expect(403);
     await post(writer, "review/demo1", {}).expect(403);
   });
+  await t.test(
+    "El bloqueo se comparte entre IP y crece después del quinto fallo",
+    async () => {
+      const agent = request.agent(app);
+      const attempt = (password, n) =>
+        post(agent, "login", { email: user.email, password }).set(
+          "X-Forwarded-For",
+          "203.0.113." + n,
+        );
+      const where = { userId: (await writer.get("/api/session")).body.user.id };
+      const read = () => db.loginThrottle.findUnique({ where });
+      for (let n = 1; n <= 5; n++)
+        await attempt("incorrecta", n).expect(401, {
+          error: "Credenciales incorrectas",
+        });
+      assert((await read()).blockedUntil > Date.now());
+      await attempt(user.password, 6).expect(401, {
+        error: "Credenciales incorrectas",
+      });
+      const expire = () =>
+        db.loginThrottle.update({ where, data: { blockedUntil: new Date(0) } });
+      await expire();
+      await attempt("incorrecta", 7).expect(401);
+      assert((await read()).blockedUntil > Date.now() + 50000);
+      await expire();
+      await attempt(user.password, 8).expect(200);
+      assert.equal((await read()).failures, 0);
+      await agent.get("/api/panel").expect(403);
+    },
+  );
   await t.test("Panel ligero y carga individual según permisos", async () => {
     const panel = (await root.get("/api/panel?area=editorial").expect(200))
       .body;
@@ -1055,7 +1095,8 @@ test("editorial con PostgreSQL desechable", async (t) => {
           .get(await start(google))
           .expect(302)
           .expect("Location", "/#panel");
-        await google.get("/api/panel").expect(200);
+        await google.get("/api/panel").expect(403);
+        assert((await google.get("/api/session")).body.user.requiresMfa);
       } finally {
         app.locals.googleIdentity = original;
         delete env.GOOGLE_CLIENT_ID;
@@ -1136,6 +1177,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
         await post(root, "users", data).expect(200);
         const agent = request.agent(app);
         await post(agent, "login", data).expect(200);
+        await enroll(agent, data.password);
         operators[craft] = agent;
         assignment[key] = (await agent.get("/api/session")).body.user.id;
       }
@@ -2093,6 +2135,8 @@ test("editorial con PostgreSQL desechable", async (t) => {
       await post(secure, "login", creds)
         .set("X-Forwarded-For", "198.51.100.12")
         .expect(200);
+      await post(secure, "mfa-recover", { code: writerCode }).expect(200);
+      await secure.get("/api/panel").expect(403);
       await post(otherSession, "login", creds)
         .set("X-Forwarded-For", "198.51.100.12")
         .expect(200);
@@ -2349,6 +2393,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
   };
   await post(root, "users", blogCreds).expect(200);
   await post(blogWriter, "login", blogCreds).expect(200);
+  await enroll(blogWriter, blogCreds.password);
   await t.test(
     "Dos pestañas que editan una firma conservan una sola versión y permiten recuperar el original",
     async () => {

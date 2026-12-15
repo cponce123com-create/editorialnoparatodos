@@ -223,7 +223,7 @@ Los clics de compra de un mismo navegador y obra reutilizan el pedido durante la
 
 ## Auditoría · Punto 12
 
-TOTP es obligatorio para SUPERADMIN y opcional para las demás cuentas. Al siguiente acceso, las cuentas de dirección deben configurar o verificar su autenticador antes de usar las rutas de gestión. Usa seis dígitos y períodos de 30 segundos. Cada código aceptado se consume para impedir su reutilización.
+TOTP es obligatorio para SUPERADMIN y ADMIN y opcional para lectores. Tras cinco fallos de contraseña, la cuenta espera 30 segundos. Cada nuevo fallo posterior a la espera la duplica hasta 15 minutos. El acceso correcto reinicia el contador. Al siguiente acceso, las cuentas de dirección deben configurar o verificar su autenticador antes de usar las rutas de gestión. Usa seis dígitos y períodos de 30 segundos. Cada código aceptado se consume para impedir su reutilización.
 
 TOTP_ENCRYPTION_KEY debe ser una clave hexadecimal aleatoria de 64 caracteres, guardada de forma estable en Render. Los secretos del autenticador se cifran con AES-256-GCM y los ocho códigos de respaldo se guardan como hashes. Esos códigos solo se muestran al configurar el autenticador. Para recuperar el segundo factor, inicia sesión con contraseña o Google y usa un código de respaldo. Se cerrarán las otras sesiones y se invalidarán los códigos anteriores. Debes configurar un nuevo autenticador antes de entrar al panel de dirección. El código de recuperación de contraseña no desactiva TOTP.
 

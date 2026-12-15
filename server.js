@@ -256,7 +256,8 @@ app.use("/api", afterWrite, runtime.observe, async (r, s, next) => {
       r.user = {
         ...rest,
         requiresMfa:
-          (account.totpEnabled || account.role === "SUPERADMIN") &&
+          (account.totpEnabled ||
+            ["ADMIN", "SUPERADMIN"].includes(account.role)) &&
           !session.mfa,
         googleLinked: !!googleSub,
         googleOnly: password === "google-only",
@@ -336,20 +337,50 @@ app.post("/api/login", limit(10), async (r, s) => {
     r.body.password,
     u?.password.split(":")[0] || token(),
   );
-  check(
-    u && equalCredential(actual, u.password),
-    401,
-    "Credenciales incorrectas",
-  );
-  let id = token(),
+  const id = token(),
     maxAge = 86400000;
-  await db.session.create({
-    data: {
-      hash: digest(id),
-      userId: u.id,
-      expires: new Date(Date.now() + maxAge),
-    },
-  });
+  const valid =
+    u &&
+    (await db.$transaction(async (tx) => {
+      // Serializa los intentos de la misma cuenta, incluso desde IP distintas.
+      const [account] =
+        await tx.$queryRaw`SELECT password FROM "User" WHERE id=${u.id} FOR UPDATE`;
+      if (!account || !equalCredential(account.password, u.password))
+        return false;
+      const where = { userId: u.id };
+      const prior = await tx.loginThrottle.findUnique({ where });
+      if (prior?.blockedUntil > Date.now()) return false;
+      if (!equalCredential(actual, u.password)) {
+        const failures = (prior?.failures || 0) + 1;
+        const blockedUntil =
+          failures < 5
+            ? null
+            : new Date(
+                Date.now() +
+                  Math.min(900000, 30000 * 2 ** Math.min(failures - 5, 5)),
+              );
+        await tx.loginThrottle.upsert({
+          where,
+          create: { ...where, failures, blockedUntil },
+          update: { failures, blockedUntil },
+        });
+        return false;
+      }
+      if (prior?.failures)
+        await tx.loginThrottle.update({
+          where,
+          data: { failures: 0, blockedUntil: null },
+        });
+      await tx.session.create({
+        data: {
+          hash: digest(id),
+          userId: u.id,
+          expires: new Date(Date.now() + maxAge),
+        },
+      });
+      return true;
+    }));
+  check(valid, 401, "Credenciales incorrectas");
   s.cookie("sid", id, { ...cookie, maxAge }).json({ ok: true });
 });
 app.post("/api/logout", async (r, s) => {
