@@ -51,20 +51,40 @@ function jumpDesk(k) {
   }
   target.scrollIntoView({ block: "start" });
 }
-function filterWorks() {
+function filterWorks(page = 1) {
   const state = $("#workFilter").value,
-    term = $("#workQuery").value.toLowerCase();
-  document
-    .querySelectorAll("[data-work-state]")
-    .forEach(
-      (el) =>
-        (el.hidden =
-          !!(state && state !== el.dataset.workState) ||
-          !el.querySelector("strong").textContent.toLowerCase().includes(term)),
-    );
+    term = fold($("#workQuery").value.trim());
   const rows = [...document.querySelectorAll("[data-work-state]")];
-  $("#workCount").textContent =
-    rows.filter((row) => !row.hidden).length + " de " + rows.length;
+  const size = 20;
+  let count = 0;
+  for (const row of rows) {
+    const match =
+      (!state || row.dataset.workState === state) &&
+      fold(row.querySelector("strong").textContent).includes(term);
+    row.hidden = !match || Math.floor(count / size) !== page - 1;
+    if (match) count++;
+  }
+  $("#workCount").textContent = count + " de " + rows.length;
+  const last = Math.ceil(count / size);
+  const button = (n, label) =>
+    '<button class="pill" data-action="workPage" data-page="' +
+    n +
+    '">' +
+    label +
+    "</button>";
+  $("#workPages").innerHTML = !count
+    ? '<p role="status">No hay obras con estos filtros.</p>'
+    : last <= 1
+      ? ""
+      : '<nav class="pageLinks" aria-label="Páginas de obras">' +
+        (page > 1 ? button(page - 1, "← Anterior") : "") +
+        "<span>" +
+        page +
+        " de " +
+        last +
+        "</span>" +
+        (page < last ? button(page + 1, "Siguiente →") : "") +
+        "</nav>";
 }
 const pickOptions = (values, selected) =>
   values

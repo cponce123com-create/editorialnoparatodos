@@ -10,7 +10,7 @@ const works = example.map((x, i) => ({
   authorId: "u" + i,
   count: 0,
 }));
-async function view(path) {
+async function view(path, respond) {
   const { window: w } = new JSDOM(readFileSync("template.html", "utf8"), {
     url: "https://example.test" + path,
     runScripts: "outside-only",
@@ -23,6 +23,7 @@ async function view(path) {
         ? works.find((x) => x.id === url.split("/").pop())
         : { works },
   });
+  if (respond) w.fetch = respond;
   await w.eval(
     readFileSync("public/events.js", "utf8") +
       "\n" +
@@ -560,6 +561,108 @@ test("La ficha del autor muestra la cantidad y el lector evita repetir el géner
       /1 publicación/,
     );
     assert(w.document.querySelector(".profileTitle .follow"));
+  } finally {
+    w.close();
+  }
+});
+
+test("Un fallo de sesión no bloquea el catálogo y la vista persiste", async () => {
+  const w = await view("/catalogo?pagina=2", async (path) => {
+    if (path === "/api/session") throw Error("Sin conexión");
+    assert.equal(path, "/api/catalog?pagina=2");
+    return {
+      ok: true,
+      json: async () => ({
+        works: works.slice(0, 2),
+        pagination: { total: 14, page: 2 },
+      }),
+    };
+  });
+  try {
+    const q = (s) => w.document.querySelector(s);
+    assert(q(".sessionWarning"));
+    assert.equal(q(".pageLinks a").getAttribute("href"), "/catalogo");
+    q('[data-layout="list"]').click();
+    await w.render();
+    assert(q("#results.listView"));
+    assert.equal(
+      q('[data-layout="list"]').getAttribute("aria-pressed"),
+      "true",
+    );
+  } finally {
+    w.close();
+  }
+});
+
+test("El blog conserva el enlace a la página y vuelve a la primera al buscar", async () => {
+  const rows = Array.from({ length: 14 }, (_, i) => ({
+    ...works[6],
+    id: "b" + i,
+    title: "Texto " + i,
+  }));
+  const w = await view("/blog?pagina=2&camp=prueba", async () => ({
+    ok: true,
+    json: async () => ({ works: rows }),
+  }));
+  try {
+    assert.equal(w.document.querySelectorAll("#entries .entry").length, 2);
+    assert.equal(
+      w.document.querySelector(".pageLinks a").getAttribute("href"),
+      "/blog?camp=prueba",
+    );
+    w.refreshEntries();
+    assert.equal(w.location.search, "?camp=prueba");
+    assert.equal(w.document.querySelectorAll("#entries .entry").length, 12);
+  } finally {
+    w.close();
+  }
+});
+
+test("Cambiar de destacado mantiene el foco y el resto de la portada", async () => {
+  const w = await view("/");
+  try {
+    const q = (s) => w.document.querySelector(s);
+    const old = q(".newBooks");
+    const button = q('[aria-label="Siguiente destacado"]');
+    button.focus();
+    button.click();
+    assert.equal(q(".hero h1").textContent, works[1].title);
+    assert.equal(old, q(".newBooks"));
+    assert.equal(
+      w.document.activeElement,
+      q('[aria-label="Siguiente destacado"]'),
+    );
+    assert(q(".rail span[aria-hidden=true][inert]"));
+    q('[aria-label="Anterior destacado"]').click();
+    assert.equal(q(".hero h1").textContent, works[0].title);
+  } finally {
+    w.close();
+  }
+});
+test("El panel divide las filas y filtra todas las páginas sin distinguir tildes", async () => {
+  const w = await view("/");
+  try {
+    const q = (s) => w.document.querySelector(s);
+    q("main").innerHTML =
+      '<input id="workFilter"><input id="workQuery"><output id="workCount"></output><div id="workPages"></div>' +
+      Array.from(
+        { length: 21 },
+        (_, i) =>
+          '<div data-work-state="DRAFT"><strong>' +
+          (i === 20 ? "Río" : "Campo") +
+          "</strong></div>",
+      ).join("");
+    w.filterWorks();
+    assert.equal(
+      w.document.querySelectorAll("[data-work-state]:not([hidden])").length,
+      20,
+    );
+    w.filterWorks(2);
+    assert.equal(q("[data-work-state]:not([hidden])").textContent, "Río");
+    q("#workQuery").value = "rio";
+    w.filterWorks();
+    assert.equal(q("#workCount").textContent, "1 de 21");
+    assert(!q("#workPages button"));
   } finally {
     w.close();
   }

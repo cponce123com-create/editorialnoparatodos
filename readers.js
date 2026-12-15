@@ -198,6 +198,17 @@ export function readerRoutes({
   });
   app.get("/api/library", signed, async (r, s) => {
     const userId = r.user.id;
+    // xmin cambia con cada escritura. La huella solo sirve para evitar transferir
+    // de nuevo una biblioteca idéntica, nunca para autorizar el acceso.
+    const [stamp] = await db.$queryRaw`
+      SELECT md5(concat_ws(':', id, xmin::text,
+        (SELECT string_agg(xmin::text, ',' ORDER BY kind, target, key)
+           FROM "ReaderItem" WHERE "userId"=${userId}),
+        (SELECT string_agg(xmin::text, ',' ORDER BY id)
+           FROM "Alert" WHERE "userId"=${userId}))) AS revision
+      FROM "User" WHERE id=${userId}`;
+    if (stamp && stamp.revision === r.query.revision)
+      return s.json({ userId, unchanged: true });
     const [items, alerts, account] = await Promise.all([
       db.readerItem.findMany({
         where: { userId },
@@ -222,6 +233,7 @@ export function readerRoutes({
       }),
     ]);
     s.json({
+      revision: stamp?.revision,
       items,
       alerts,
       notify: account.notify,

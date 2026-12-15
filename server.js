@@ -1,5 +1,10 @@
 import compression from "compression";
-import { isDirectPost, signatureId, publicByline, publicAuthorWhere } from "./blog.js";
+import {
+  isDirectPost,
+  signatureId,
+  publicByline,
+  publicAuthorWhere,
+} from "./blog.js";
 import { assetRoutes, assetTemplate } from "./assets.js";
 import { files, editionFileKey } from "./generated.js";
 import { parseUpdated } from "./dates.js";
@@ -524,8 +529,13 @@ app.post("/api/works", editorial, limit(240), workFiles, async (r, s) => {
   const optional = (x, n) => (x ? field(x, n) : "");
   const auto = b.action === "auto";
   check([undefined, "auto", "draft", "review", "publish"].includes(b.action));
-  check(b.action !== "publish" || isDirectPost(kind), 403, "Los libros y otros formatos conservan su revisión editorial");
-  const penName = kind === "Panfleto" && b.signature === "pen" ? field(b.penName, 60) : "";
+  check(
+    b.action !== "publish" || isDirectPost(kind),
+    403,
+    "Los libros y otros formatos conservan su revisión editorial",
+  );
+  const penName =
+    kind === "Panfleto" && b.signature === "pen" ? field(b.penName, 60) : "";
   const draftField = (v, n = 120) =>
     auto && (!v || !String(v).trim()) ? "" : field(v, n);
   if (b.newKey) check(/^draft[a-f0-9]{32}$/.test(b.newKey));
@@ -544,7 +554,12 @@ app.post("/api/works", editorial, limit(240), workFiles, async (r, s) => {
       articleHtml ? plainArticle(articleHtml) : b.content,
       80000,
     ),
-    state: b.action === "publish" ? "PUBLISHED" : b.action === "review" ? "REVIEW" : "DRAFT",
+    state:
+      b.action === "publish"
+        ? "PUBLISHED"
+        : b.action === "review"
+          ? "REVIEW"
+          : "DRAFT",
   };
   if (b.sampleText !== undefined) data.sampleText = String(b.sampleText).trim();
   if (data.cents && data.sampleText) validateSample(data.sampleText);
@@ -596,7 +611,7 @@ app.post("/api/works", editorial, limit(240), workFiles, async (r, s) => {
   let saved;
   if (where) {
     saved = await db.$transaction(async (tx) => {
-      data.signatureId = await signatureId(tx,r.user.id,penName);
+      data.signatureId = await signatureId(tx, r.user.id, penName);
       const rows = await tx.work.updateManyAndReturn({
         where,
         data: {
@@ -613,34 +628,58 @@ app.post("/api/works", editorial, limit(240), workFiles, async (r, s) => {
       await remember(tx, prior);
       if (data.state === "PUBLISHED") {
         await tx.preview.deleteMany({ where: { workId: prior.id } });
-        await onPublication(tx, { ...prior, ...data, author: { name: r.user.name } });
+        await onPublication(tx, {
+          ...prior,
+          ...data,
+          author: { name: r.user.name },
+        });
       }
       return rows[0];
     });
   } else {
     saved = await db.$transaction(async (tx) => {
-      data.signatureId = await signatureId(tx,r.user.id,penName);
+      data.signatureId = await signatureId(tx, r.user.id, penName);
       const work = await tx.work.create({
-      data: {
-        ...data,
-        id: b.newKey || undefined,
-        authorId: r.user.id,
-        cover: data.cover || "/hills.webp",
-      },
-      select,
+        data: {
+          ...data,
+          id: b.newKey || undefined,
+          authorId: r.user.id,
+          cover: data.cover || "/hills.webp",
+        },
+        select,
       });
-      if (data.state === "PUBLISHED") await onPublication(tx, { ...data, id: work.id, authorId: r.user.id, author: { name: r.user.name } });
+      if (data.state === "PUBLISHED")
+        await onPublication(tx, {
+          ...data,
+          id: work.id,
+          authorId: r.user.id,
+          author: { name: r.user.name },
+        });
       return work;
     });
   }
   s.json({ ok: true, ...saved });
 });
 app.post("/api/blog-draft/:id", editorial, limit(30), async (r, s) => {
-  const where = { id: r.params.id, authorId: r.user.id, kind: { in: ["Opinión", "Panfleto"] }, state: "PUBLISHED", updated: parseUpdated(r.body.updated), edition: null };
+  const where = {
+    id: r.params.id,
+    authorId: r.user.id,
+    kind: { in: ["Opinión", "Panfleto"] },
+    state: "PUBLISHED",
+    updated: parseUpdated(r.body.updated),
+    edition: null,
+  };
   await db.$transaction(async (tx) => {
     const previous = await tx.work.findFirst({ where });
-    check(previous, 409, "Actualiza el panel. Solo puedes retirar tus propios artículos publicados");
-    const result = await tx.work.updateMany({ where, data: { state: "DRAFT", featured: false, scheduled: null } });
+    check(
+      previous,
+      409,
+      "Actualiza el panel. Solo puedes retirar tus propios artículos publicados",
+    );
+    const result = await tx.work.updateMany({
+      where,
+      data: { state: "DRAFT", featured: false, scheduled: null },
+    });
     check(result.count, 409, "Otra pestaña modificó la publicación");
     await remember(tx, previous);
   });
@@ -729,6 +768,28 @@ app.post("/api/review/:id", admin, async (r, s) => {
   if (import.meta.main) planReleases();
   s.json({ ok: true });
 });
+app.get("/api/panel-editor", editorial, async (r, s) => {
+  const id = r.query.obra;
+  check(id === undefined || (typeof id === "string" && id.length > 0));
+  const [series, work] = await Promise.all([
+    db.series.findMany({
+      where: { authorId: r.user.id },
+      orderBy: { title: "asc" },
+    }),
+    id
+      ? db.work.findFirst({
+          where: {
+            id,
+            edition: null,
+            ...(r.user.role === "SUPERADMIN" ? {} : { authorId: r.user.id }),
+          },
+          include: { author: { select: safeUser } },
+        })
+      : null,
+  ]);
+  check(!id || work, 404, "Obra no disponible");
+  s.json({ series, works: work ? [work] : [] });
+});
 app.get("/api/panel", editorial, async (r, s) => {
   let root = r.user.role === "SUPERADMIN";
   const area = r.query.area;
@@ -744,7 +805,24 @@ app.get("/api/panel", editorial, async (r, s) => {
   const financial = area !== "blog";
   let works = await db.work.findMany({
     where: { edition: null, ...work },
-    include: { author: { select: safeUser } },
+    ...(area
+      ? {
+          select: {
+            id: true,
+            title: true,
+            kind: true,
+            authorId: true,
+            author: { select: { name: true } },
+            cover: true,
+            state: true,
+            scheduled: true,
+            updated: true,
+            seriesId: true,
+            season: true,
+            episode: true,
+          },
+        }
+      : { include: { author: { select: safeUser } } }),
     orderBy: { updated: "desc" },
   });
   let orders = financial
@@ -854,9 +932,17 @@ app.get("/api/session", async (r, s) => {
   s.json({ user: r.user || null });
 });
 app.get("/api/catalog", async (r, s) => {
-  let [works, ratings, front] = await Promise.all([
+  const paged = r.query.pagina !== undefined;
+  const page = Number(r.query.pagina ?? 1);
+  check(
+    Number.isSafeInteger(page) && page > 0 && page <= 100000,
+    400,
+    "Página no válida",
+  );
+  const where = paged ? { ...publicWork, kind: "Libro" } : publicWork;
+  const [works, front, total, genres, places] = await Promise.all([
     db.work.findMany({
-      where: publicWork,
+      where,
       omit: { content: true, articleHtml: true, sampleText: true },
       include: {
         edition: editionInfo,
@@ -866,18 +952,46 @@ app.get("/api/catalog", async (r, s) => {
           select: { reactions: true, responses: { where: { approved: true } } },
         },
       },
-      orderBy: [{ featured: "desc" }, { created: "desc" }],
-    }),
-    db.rating.groupBy({
-      by: ["workId"],
-      _avg: { stars: true },
-      _count: true,
+      ...(paged
+        ? {
+            take: 12,
+            skip: (page - 1) * 12,
+            orderBy: [{ created: "desc" }, { id: "asc" }],
+          }
+        : {
+            orderBy: [{ featured: "desc" }, { created: "desc" }, { id: "asc" }],
+          }),
     }),
     currentFront(db),
+    paged ? db.work.count({ where }) : null,
+    paged ? db.work.groupBy({ by: ["genre"], where }) : [],
+    paged
+      ? db.user.groupBy({
+          by: ["country", "city"],
+          where: { works: { some: where } },
+        })
+      : [],
   ]);
+  const ratings = await db.rating.groupBy({
+    by: ["workId"],
+    ...(paged ? { where: { workId: { in: works.map((w) => w.id) } } } : {}),
+    _avg: { stars: true },
+    _count: true,
+  });
   const map = new Map(ratings.map((x) => [x.workId, x]));
   s.set("Cache-Control", "public, max-age=0, s-maxage=60");
   s.json({
+    ...(paged
+      ? {
+          pagination: {
+            page,
+            total,
+            genres: genres.map((x) => x.genre),
+            countries: [...new Set(places.map((x) => x.country))],
+            cities: [...new Set(places.map((x) => x.city))],
+          },
+        }
+      : {}),
     front: front
       ? {
           ...front.settings,
@@ -954,9 +1068,13 @@ app.post("/api/comments/:id", limit(6), async (r, s) => {
   check(!r.body.website, 400, "No se pudo enviar la opinión");
   const w = await published(r.params.id);
   const contact = r.user ? null : email(r.body.email);
-  const signedByOwner = r.user && w.penName && await db.signature.findFirst({
-    where: {id:w.signatureId,authorId:r.user.id},select:{id:true}
-  });
+  const signedByOwner =
+    r.user &&
+    w.penName &&
+    (await db.signature.findFirst({
+      where: { id: w.signatureId, authorId: r.user.id },
+      select: { id: true },
+    }));
   const parentId = r.body.parentId || null;
   if (parentId)
     check(
@@ -979,7 +1097,9 @@ app.post("/api/comments/:id", limit(6), async (r, s) => {
       spoiler: !!r.body.spoiler,
       review: !!r.body.review,
       email: contact,
-      name: (signedByOwner ? w.penName : r.user?.name) || (r.body.name ? field(r.body.name, 60) : "Lector"),
+      name:
+        (signedByOwner ? w.penName : r.user?.name) ||
+        (r.body.name ? field(r.body.name, 60) : "Lector"),
       body: field(r.body.body, 1200),
     },
   });
@@ -1076,7 +1196,15 @@ app.get("/sitemap.xml", async (r, s) => {
     "/cookies",
   ];
   s.type("application/xml").send(
-    sitemapXML(sitemapEntries(list.map((w) => ({ ...w, authorId: w.signatureId || w.authorId })), fixed, fixedModified), base, escape),
+    sitemapXML(
+      sitemapEntries(
+        list.map((w) => ({ ...w, authorId: w.signatureId || w.authorId })),
+        fixed,
+        fixedModified,
+      ),
+      base,
+      escape,
+    ),
   );
 });
 app.get("/robots.txt", (r, s) =>
@@ -1378,7 +1506,8 @@ app.get(
       "Página no válida",
     );
     const canonicalPath =
-      (r.path === "/revista" ? "/blog" : r.path) + (paginated && page > 1 ? "?pagina=" + page : "");
+      (r.path === "/revista" ? "/blog" : r.path) +
+      (paginated && page > 1 ? "?pagina=" + page : "");
     let w = r.params.id ? await published(r.params.id) : null;
     const meta = w
       ? {
@@ -1389,12 +1518,16 @@ app.get(
           type: "article",
         }
       : {};
-    const authorScope = r.params.author ? publicAuthorWhere(r.params.author) : null;
-    const representative = authorScope ? await db.work.findFirst({
-      where: { ...publicWork, ...authorScope },
-      include: { author: { select: safeUser }, edition: editionInfo },
-      orderBy: [{ created: "desc" }, { id: "asc" }],
-    }) : null;
+    const authorScope = r.params.author
+      ? publicAuthorWhere(r.params.author)
+      : null;
+    const representative = authorScope
+      ? await db.work.findFirst({
+          where: { ...publicWork, ...authorScope },
+          include: { author: { select: safeUser }, edition: editionInfo },
+          orderBy: [{ created: "desc" }, { id: "asc" }],
+        })
+      : null;
     const author = representative ? byline(representative).author : null;
     if (r.params.author) check(author, 404, "Autor no disponible");
     const fixed = publicPages[r.path];
@@ -1435,7 +1568,9 @@ app.get(
               ? authorScope
               : ["/revista", "/blog"].includes(r.path)
                 ? { kind: { not: "Libro" } }
-                : r.path === "/catalogo" ? { kind: "Libro" } : {}),
+                : r.path === "/catalogo"
+                  ? { kind: "Libro" }
+                  : {}),
           },
           take: paginated ? 13 : r.path === "/" ? 12 : 60,
           skip: paginated ? (page - 1) * 12 : 0,
@@ -1500,7 +1635,10 @@ app.get(
           orderBy: { created: "desc" },
         });
         const names = new Map(
-          rows.map((x) => [x.signatureId || x.authorId, x.penName || x.edition?.authorName || x.author.name]),
+          rows.map((x) => [
+            x.signatureId || x.authorId,
+            x.penName || x.edition?.authorName || x.author.name,
+          ]),
         );
         body +=
           "<ul>" +
@@ -1604,7 +1742,9 @@ app.get(
     const shortDescription = descriptionText(description);
     meta.description = shortDescription;
     const head =
-      (w ? `<meta name="twitter:image:alt" content="${escape(meta["image:alt"])}">` : "") +
+      (w
+        ? `<meta name="twitter:image:alt" content="${escape(meta["image:alt"])}">`
+        : "") +
       `<link rel="alternate" type="application/rss+xml" title="Novedades" href="${escape(base)}/feed.xml"><meta name="twitter:description" content="${escape(shortDescription)}"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${escape(meta.image)}"><meta name="twitter:title" content="${escape(pageTitle)}">` +
       (schema
         ? '<script type="application/ld+json">' + schema + "</script>"
