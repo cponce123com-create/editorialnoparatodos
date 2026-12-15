@@ -36,7 +36,14 @@ El arranque aplica las migraciones pendientes antes de abrir el puerto. Render p
 | SUPERADMIN_PASSWORD | Contraseña única de 14 a 200 caracteres. Usa un gestor para generarla                                                                                                |
 | NODE_ENV            | production                                                                                                                                                           |
 | SEED_DEMO           | false en producción                                                                                                                                                  |
-| PUBLIC_URL          | Opcional. Solo si cambias a dominio propio, usa la URL HTTPS exacta sin barra final y accede desde ese dominio                                                       |
+| PUBLIC_URL | URL HTTPS del dominio final, sin ruta ni barra final. El servidor compara el encabezado Origin con esta URL. |
+| BREVO_API_KEY | Clave de envío de Brevo. |
+| MAIL_FROM | Remitente verificado en Brevo. |
+| GOOGLE_CLIENT_ID | Identificador OAuth de Google. |
+| GOOGLE_CLIENT_SECRET | Secreto OAuth de Google. |
+| BACKUP_KEY | Clave hexadecimal de 32 bytes para respaldos. Guarda una copia fuera del servicio. |
+
+Estas seis variables se declaran con `sync: false` en render.yaml y se configuran en el entorno privado de Render.
 
 No incluyas comillas ni el nombre de la variable dentro del valor. En Blueprint los dos valores fijos están preconfigurados. Si sustituyes un dominio actualiza PUBLIC_URL para que coincida con el origen desde el que usas la web.
 
