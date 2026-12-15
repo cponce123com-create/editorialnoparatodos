@@ -10,6 +10,41 @@ try {
   const open = (path) => page.goto("http://localhost:3000" + path);
   await open("/blog");
   await page.locator(".entry").first().waitFor();
+  const voices = page.locator(".voiceRow");
+  assert((await voices.count()) > 0);
+  for (const width of [320, 390, 860, 1024, 1600]) {
+    await page.setViewportSize({ width, height: 844 });
+    assert(
+      await page
+        .locator(".pick i")
+        .evaluateAll(
+          (numbers) =>
+            numbers.length > 0 &&
+            numbers.every(
+              (n) =>
+                n.offsetHeight < 2 * parseFloat(getComputedStyle(n).fontSize),
+            ),
+        ),
+      "Numeración en una línea",
+    );
+    const aligned = await voices.evaluateAll((rows) =>
+      rows.every((row) => {
+        const bounds = row.getBoundingClientRect();
+        const face = row.querySelector(".face").getBoundingClientRect();
+        const name = row.querySelector(".byline").getBoundingClientRect();
+        const button = row.querySelector(".follow").getBoundingClientRect();
+        return (
+          face.top >= bounds.top &&
+          face.bottom <= bounds.bottom &&
+          name.right <= button.left &&
+          button.right <= bounds.right + 1 &&
+          row.scrollWidth <= row.clientWidth + 1
+        );
+      }),
+    );
+    assert(aligned, "Separación entre firma y botón a " + width + " px");
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.click(".actions button.pill");
   await page.fill("[name=email]", process.env.SUPERADMIN_EMAIL);
   await page.fill("[name=password]", process.env.SUPERADMIN_PASSWORD);

@@ -527,10 +527,10 @@ const dateLabel = (w) =>
     : "";
 const followed = (id) => item("follow", id);
 const bookmark = (w) =>
-  `<button class="mark" aria-label="Guardar lectura" data-action="a69d2f04d40db" data-click-args="${esc(JSON.stringify([w.id]))}">${item("fav", w.id) ? "◆ Guardado" : "◇ Guardar"}</button>`;
+  `<button class="mark" aria-pressed="${!!item("fav", w.id)}" aria-label="Guardar lectura" data-action="a69d2f04d40db" data-click-args="${esc(JSON.stringify([w.id]))}">${item("fav", w.id) ? "◆ Guardado" : "◇ Guardar"}</button>`;
 function followButton(id) {
-  if (id.startsWith("firma-")) return "";
-  return `<button class="follow" data-action="af2186fc6a955" data-click-args="${esc(JSON.stringify([id]))}">${followed(id) ? "Siguiendo ✓" : "+ Seguir"}</button>`;
+  const active = !!followed(id);
+  return `<button class="follow" aria-pressed="${active}" data-action="af2186fc6a955" data-click-args="${esc(JSON.stringify([id]))}">${active ? "Siguiendo ✓" : "+ Seguir"}</button>`;
 }
 function follow(id) {
   return changeItem("follow", id, !followed(id));
@@ -545,7 +545,7 @@ function byline(w) {
 }
 const short = (w) => `${w.minutes || 1} min de lectura · ${dateLabel(w)}`;
 function storyCard(w) {
-  return `<article class="entry"><div class="row">${byline(w)} <small>${esc(w.genre)}</small></div><a href="${url(w)}" class="entryLink"><div><h2>${esc(w.title)}</h2><p>${esc(w.summary)}</p></div><img loading="lazy" alt="" src="${esc(w.cover)}"></a><div class="row between"><small>${short(w)}　 ♡ ${w._count?.reactions || 0}　 ◯ ${w._count?.responses || 0}</small>${bookmark(w)}</div></article>`;
+  return `<article class="entry"><div class="row entryAuthor">${byline(w)} <small>${esc(w.genre)}</small></div><a href="${url(w)}" class="entryLink"><div><h2>${esc(w.title)}</h2><p>${esc(w.summary)}</p></div><img loading="lazy" alt="" src="${esc(w.cover)}"></a><div class="row between entryMeta"><small>${short(w)}　 ♡ ${w._count?.reactions || 0}　 ◯ ${w._count?.responses || 0}</small>${bookmark(w)}</div></article>`;
 }
 function entries() {
   let rows = mag().filter(
@@ -599,17 +599,15 @@ function magazine() {
       (w, j) =>
         `<a class="pick" href="${url(w)}"><i>0${j + 1}</i><strong>${esc(w.title)}<small>${esc(w.author.name)}</small></strong></a>`,
     )
-    .join(
-      "",
-    )}<h3>Voces para seguir</h3><a class="pill" href="#lectores">Comunidad lectora →</a>${writers
+    .join("")}<h3>Voces para seguir</h3><div class="voiceList">${writers
     .slice(0, 6)
     .map(
       (w) =>
-        `<div class="row between voices">${byline(w)}${followButton(w.authorId)}</div>`,
+        `<div class="voiceRow">${byline(w)}${followButton(w.authorId)}</div>`,
     )
     .join(
       "",
-    )}<small>${user ? "Biblioteca sincronizada con tu cuenta." : "Seguimientos y guardados en este dispositivo."}</small></aside></div>${seriesGrid()}</div>`;
+    )} </div><a class="communityLink" href="#lectores">Comunidad lectora →</a><small class="syncNote">${user ? "Biblioteca sincronizada con tu cuenta." : "Seguimientos y guardados en este dispositivo."}</small></aside></div>${seriesGrid()}</div>`;
 }
 function formatText(text) {
   return esc(text)
