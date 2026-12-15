@@ -1,3 +1,4 @@
+import QRCode from "qrcode";
 import { equalCredential } from "./credentials.js";
 import { randomBytes } from "node:crypto";
 import { makeSecret, sealSecret, openSecret, totpMatch } from "./totp.js";
@@ -20,15 +21,14 @@ export function mfaRoutes({ app, db, signed, limit, check, hash, digest }) {
       data: { totpPending: sealSecret(secret) },
     });
     check(change.count, 409);
-    s.json({
-      secret,
-      uri:
-        "otpauth://totp/" +
-        encodeURIComponent("No Para Todos:" + u.email) +
-        "?secret=" +
-        secret +
-        "&issuer=No%20Para%20Todos&algorithm=SHA1&digits=6&period=30",
-    });
+    const uri =
+      "otpauth://totp/" +
+      encodeURIComponent("No Para Todos:" + u.email) +
+      "?secret=" +
+      secret +
+      "&issuer=No%20Para%20Todos&algorithm=SHA1&digits=6&period=30";
+    const qr = await QRCode.toDataURL(uri, { margin: 4, scale: 6 });
+    s.set("Cache-Control", "private, no-store").json({ secret, uri, qr });
   });
   app.post("/api/mfa-confirm", signed, limit(8), async (r, s) => {
     const u = await db.user.findUniqueOrThrow({ where: { id: r.user.id } });

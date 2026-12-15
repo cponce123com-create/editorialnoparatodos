@@ -13,7 +13,17 @@ export async function finishQaMfa(page) {
     );
     await page.click('form[data-mfa="start"] button');
     await page.locator('form[data-mfa="confirm"]').waitFor();
-    const secret = await page.locator("dialog code").textContent();
+    const qr = page.locator("dialog img.authQr");
+    await qr.waitFor();
+    await qr.evaluate((img) => img.decode());
+    const manual = page.locator("dialog code.authKey");
+    if (await manual.isVisible())
+      throw Error("La clave manual debe estar oculta");
+    await page
+      .getByText("Configurar con clave manual", { exact: true })
+      .click();
+    await manual.waitFor();
+    const secret = await manual.textContent();
     const counter = Math.floor(Date.now() / 30000);
     await page.fill('form[data-mfa="confirm"] [name="code"]', totpCode(secret));
     await page.click('form[data-mfa="confirm"] button');

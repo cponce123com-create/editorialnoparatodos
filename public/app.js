@@ -2178,9 +2178,11 @@ async function submitMfa(f) {
     const result = await api("mfa-" + action, data);
     if (action === "start") {
       popup(
-        "<h2>Añade tu cuenta al autenticador</h2><p>Introduce esta clave en tu aplicación de autenticación. Usa TOTP, seis dígitos y cambio cada 30 segundos.</p><code>" +
+        "<h2>Añade tu cuenta al autenticador</h2><p>Escanea el QR con tu aplicación de autenticación e introduce el código de seis dígitos que aparece en ella.</p>" +
+          `<img class="authQr" src="${esc(result.qr)}" alt="Código QR para configurar el autenticador de No Para Todos" width="240" height="240">` +
+          "<details><summary>Configurar con clave manual</summary><p>Usa TOTP de seis dígitos con cambio cada 30 segundos.</p><code class='authKey'>" +
           esc(result.secret) +
-          '</code><form data-mfa="confirm"><label>Código de seis dígitos<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required></label><button class="btn">Activar autenticador</button><output></output></form>',
+          '</code></details><form data-mfa="confirm"><label>Código de seis dígitos<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required></label><button class="btn">Activar autenticador</button><output></output></form>',
       );
       return;
     }
