@@ -59,6 +59,7 @@ for (const entry of [
   "studio.js",
   "word.js",
   "medium.js",
+  "export-library.js",
 ]) {
   const result = await build({
     entryPoints: [entry],

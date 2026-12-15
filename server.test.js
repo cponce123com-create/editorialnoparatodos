@@ -1571,6 +1571,36 @@ test("editorial con PostgreSQL desechable", async (t) => {
       assert.doesNotMatch(work.articleHtml, /script/);
       assert.deepEqual(work.tags, ["Lima", "Vida"]);
       assert.equal(await db.work.count({ where: { title: body.title } }), 1);
+      const exportQuery = { cursor: "", drafts: true };
+      await post(guest, "export", exportQuery).expect(401);
+      await post(writer, "export", {
+        ...exportQuery,
+        from: "2026-02-01",
+        until: "2025-01-01",
+      }).expect(400);
+      await post(writer, "export", {
+        ...exportQuery,
+        from: "2025-02-30",
+      }).expect(400);
+      const archiveQuery = {
+        ...exportQuery,
+        from: "2023-01-01",
+        until: "2023-12-31",
+      };
+      const ownExport = await post(writer, "export", archiveQuery).expect(200);
+      assert.match(ownExport.headers["cache-control"], /no-store/);
+      assert.equal(ownExport.body.works[0].id, id);
+      assert.equal(ownExport.body.works[0].content, work.content);
+      assert(!ownExport.text.includes(user.email));
+      assert.equal(
+        (await post(root, "export", archiveQuery)).body.works.length,
+        0,
+      );
+      assert.equal(
+        (await post(writer, "export", { ...archiveQuery, drafts: false })).body
+          .works.length,
+        0,
+      );
       await guest.get("/api/read/" + id).expect(404);
       assert.equal(
         (await post(root, "medium/inspect", inspect)).body.items.length,

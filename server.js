@@ -133,6 +133,7 @@ app.use(
         "media-src": ["'self'", "https:"],
         "script-src": ["'self'"],
         "script-src-attr": ["'none'"],
+        "connect-src": ["'self'", "https://res.cloudinary.com"],
         "img-src": ["'self'", "https://res.cloudinary.com", "data:", "blob:"],
         "upgrade-insecure-requests": prod ? [] : null,
       },
@@ -426,6 +427,80 @@ async function image(file, publicId) {
     );
   }
 }
+app.post("/api/export", editorial, limit(300), async (r, s) => {
+  const { cursor, from, until, drafts } = r.body;
+  check(
+    typeof drafts === "boolean" &&
+      typeof cursor === "string" &&
+      cursor.length < 150,
+  );
+  const date = (value, end) => {
+    check(typeof value === "string" && /^\d{4}-\d\d-\d\d$/.test(value));
+    const d = new Date(
+      value + "T" + (end ? "23:59:59.999" : "00:00:00") + "-05:00",
+    );
+    const day = new Date(value + "T00:00:00Z");
+    check(
+      Number.isFinite(+d) &&
+        Number.isFinite(+day) &&
+        day.toISOString().slice(0, 10) === value,
+      400,
+      "Fecha no válida",
+    );
+    return d;
+  };
+  const created = {
+    ...(from ? { gte: date(from, false) } : {}),
+    ...(until ? { lte: date(until, true) } : {}),
+  };
+  check(!from || !until || from <= until, 400, "Revisa el intervalo de fechas");
+  const rows = await db.work.findMany({
+    where: {
+      authorId: r.user.id,
+      state: { in: drafts ? ["PUBLISHED", "DRAFT"] : ["PUBLISHED"] },
+      created,
+      ...(cursor ? { id: { gt: cursor } } : {}),
+    },
+    orderBy: { id: "asc" },
+    take: 6,
+    select: {
+      id: true,
+      title: true,
+      summary: true,
+      kind: true,
+      genre: true,
+      cents: true,
+      state: true,
+      created: true,
+      updated: true,
+      penName: true,
+      author: { select: { name: true } },
+      articleHtml: true,
+      content: true,
+      sampleText: true,
+      cover: true,
+      coverAlt: true,
+      coverCaption: true,
+      coverCredit: true,
+      gallery: true,
+      tags: true,
+      mood: true,
+      season: true,
+      episode: true,
+      series: { select: { title: true } },
+      imported: { select: { originalDate: true, originalUrl: true } },
+    },
+  });
+  const works = rows.slice(0, 5).map((w) => ({
+    ...w,
+    articleHtml: w.articleHtml ? cleanArticle(w.articleHtml) : null,
+  }));
+  s.set("Cache-Control", "private, no-store").json({
+    owner: r.user.id,
+    works,
+    next: rows.length > 5 ? works.at(-1).id : null,
+  });
+});
 mediumRoutes({ app, db, editorial, check, limit, field, upload, image });
 app.post("/api/cloud-test", admin, limit(5), async (r, s) => {
   check(r.body.confirm === true);
