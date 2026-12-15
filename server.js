@@ -939,7 +939,8 @@ app.get("/api/catalog", async (r, s) => {
     400,
     "Página no válida",
   );
-  const where = paged ? { ...publicWork, kind: "Libro" } : publicWork;
+  const all = r.query.ambito === "todo";
+  const where = paged && !all ? { ...publicWork, kind: "Libro" } : publicWork;
   const [works, front, total, genres, places] = await Promise.all([
     db.work.findMany({
       where,
@@ -968,7 +969,7 @@ app.get("/api/catalog", async (r, s) => {
     paged
       ? db.user.groupBy({
           by: ["country", "city"],
-          where: { works: { some: where } },
+          where: { works: { some: { ...where, penName: "" } } },
         })
       : [],
   ]);
@@ -984,6 +985,7 @@ app.get("/api/catalog", async (r, s) => {
     ...(paged
       ? {
           pagination: {
+            all,
             page,
             total,
             genres: genres.map((x) => x.genre),

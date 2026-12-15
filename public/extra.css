@@ -3038,3 +3038,55 @@ main h1[tabindex="-1"]:focus-visible {
     padding: 8px 10px;
   }
 }
+
+.catalogOrder {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 14px;
+}
+.catalogOrder select {
+  width: auto;
+  min-height: 44px;
+  padding: 8px 12px;
+  background: #fffdf4;
+  border: 1px solid #c6bda9;
+  border-radius: 12px;
+  font: inherit;
+}
+#results[aria-busy="true"] {
+  opacity: 0.65;
+}
+.homePicks {
+  padding-block: 32px;
+  border-top: 1px solid #cfc7b8;
+}
+.homePicks h2 {
+  margin: 18px 0;
+}
+.whyPick {
+  margin-top: 12px;
+  font-size: 13px;
+  color: #245349;
+  font-weight: 600;
+}
+.resumeLink {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) minmax(70px, 24%) auto;
+  padding: 16px 0;
+  gap: 14px;
+  border-bottom: 1px solid #d1cbbb;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.resumeLink small {
+  display: block;
+  margin-top: 4px;
+}
+.resumeLink progress {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--forest-ink);
+}

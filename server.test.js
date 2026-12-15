@@ -176,6 +176,14 @@ test("editorial con PostgreSQL desechable", async (t) => {
           .body;
         assert.equal(first.works.length, 12);
         assert.equal(second.works.length, 2);
+        const found = (
+          await post(guest, "discover", { page: 2, sort: "recent" }).expect(200)
+        ).body;
+        assert.equal(found.total, 14);
+        assert.deepEqual(
+          found.works.map((w) => w.id),
+          second.works.map((w) => w.id),
+        );
         assert.equal(second.pagination.total, 14);
         assert(second.pagination.genres.includes("Prueba"));
         const all = [...first.works, ...second.works];
@@ -188,6 +196,38 @@ test("editorial con PostgreSQL desechable", async (t) => {
           where: { id: { in: extra.map((w) => w.id) } },
         });
       }
+    },
+  );
+  await t.test(
+    "Descubrimiento paginado, filtros y coincidencias aproximadas",
+    async () => {
+      const find = async (body) =>
+        (await post(guest, "discover", body).expect(200)).body;
+      const first = await find({ q: "Herbaroi" });
+      assert.equal(first.works[0].id, "demo1");
+      assert(first.works[0].near);
+      assert((await find({ q: "Rios" })).works.some((x) => x.id === "demo0"));
+      assert.equal((await find({ q: "Rios", mode: "free" })).total, 0);
+      const articles = await find({ q: "municipalidad", books: false });
+      assert(
+        articles.works.some(
+          (x) => x.id === "demo6" && x.snippet.includes("municipalidad"),
+        ),
+      );
+      assert(
+        !(await find({ q: "maleta azul" })).works.some((x) => x.id === "demo0"),
+      );
+      assert.equal(
+        (await find({ mode: "unknown", seen: ["demo0"] })).works.some(
+          (x) => x.id === "demo0",
+        ),
+        false,
+      );
+      assert.equal((await find({ random: true })).works.length, 1);
+      const sorted = await find({ sort: "price" });
+      assert(sorted.works.every((w, i, a) => !i || a[i - 1].cents <= w.cents));
+      await post(guest, "discover", { sort: "otro" }).expect(400);
+      await post(guest, "discover", { page: 0 }).expect(400);
     },
   );
   await t.test("sesiones, permisos y origen", async () => {
@@ -2174,6 +2214,14 @@ test("editorial con PostgreSQL desechable", async (t) => {
       const publicWork = (await guest.get("/api/catalog")).body.works.find(
         (w) => w.id === saved.id,
       );
+      const aliasSearch = (
+        await post(guest, "discover", { books: false, q: data.penName }).expect(
+          200,
+        )
+      ).body;
+      const aliasCard = aliasSearch.works.find((x) => x.id === saved.id);
+      assert.deepEqual(aliasCard.author, { name: data.penName });
+      assert(!JSON.stringify(aliasCard).includes(owner.id));
       const publicId = publicWork.authorId;
       assert.match(publicId, /^firma-[0-9a-f]{32}$/);
       const { createHash } = await import("node:crypto");

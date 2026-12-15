@@ -128,6 +128,7 @@ async function api(path, data, signal) {
     data
       ? {
           method: "POST",
+          signal,
           headers: {
             "X-Editorial": "1",
             ...(form ? {} : { "Content-Type": "application/json" }),
@@ -167,8 +168,16 @@ async function completeCatalog() {
   if (page === catalogPage) setCatalog(data);
 }
 async function load(initial = false) {
-  const paged = location.pathname === "/catalogo" && !location.hash;
-  const path = paged ? "catalog?pagina=" + requestedPage() : "catalog";
+  const globalSearch = location.hash === "#buscar";
+  const paged =
+    (location.pathname === "/catalogo" && !location.hash) ||
+    location.hash.startsWith("#catalogo") ||
+    globalSearch;
+  const path = paged
+    ? "catalog?pagina=" +
+      (location.hash ? 1 : requestedPage()) +
+      (globalSearch ? "&ambito=todo" : "")
+    : "catalog";
   const [data, session] = await Promise.all([
     api(path),
     api(
@@ -329,30 +338,108 @@ function newBackup() {
       '<button class="btn">Generar código</button></form>',
   );
 }
+function suggestions(list, unreadOnly = false) {
+  const signals = new Map();
+  if (user)
+    for (const x of shelf.items)
+      signals.set(x.kind + ":" + x.target, x.value || "1");
+  const get = (kind, id) =>
+    user ? signals.get(kind + ":" + id) : item(kind, id);
+  const genres = new Map(),
+    authors = new Map(),
+    tags = new Map();
+  const bump = (map, k) => map.set(k, (map.get(k) || 0) + 1);
+  for (const x of works) {
+    if (!(
+      get("fav", x.id) ||
+      get("progress", x.id) ||
+      get("notes", x.id) ||
+      get("status", x.id) === "Terminado"
+    ))
+      continue;
+    bump(genres, x.genre);
+    bump(authors, x.authorId);
+    for (const tag of x.tags || []) bump(tags, tag);
+  }
+  const rows = [];
+  for (const w of list) {
+    const status = get("status", w.id);
+    if (
+      unreadOnly &&
+      (get("fav", w.id) ||
+        get("progress", w.id) ||
+        ["Terminado", "Abandonado"].includes(status))
+    )
+      continue;
+    const tag = w.tags?.find((t) => tags.has(t));
+    const reasons = [
+      [status === "Quiero leer" ? 16 : 0, "En tu lista de pendientes"],
+      [get("follow", w.authorId) ? 12 : 0, "Sigues a " + w.author.name],
+      [get("topic", w.genre) ? 10 : 0, "Elegiste " + w.genre],
+      [
+        Math.min(8, (authors.get(w.authorId) || 0) * 4),
+        "Más de " + w.author.name,
+      ],
+      [
+        Math.min(7, (genres.get(w.genre) || 0) * 3),
+        "Por tus lecturas de " + w.genre,
+      ],
+      [tag ? 5 : 0, "Tema en común · " + tag],
+    ];
+    const score =
+      reasons.reduce((n, [value]) => n + value, 0) +
+      (w.score || 0) / 6 +
+      Number(!!w.featured);
+    const reason = reasons.sort((a, b) => b[0] - a[0])[0];
+    rows.push({
+      work: w,
+      score,
+      reason: reason[0]
+        ? reason[1]
+        : w.featured
+          ? "Selección editorial"
+          : "Para explorar",
+      personal: !!reason[0],
+    });
+  }
+  return rows.sort((a, b) => b.score - a.score);
+}
 function rank(list) {
-  const seeds = works.filter(
-    (w) =>
-      item("fav", w.id) ||
-      item("progress", w.id) ||
-      JSON.parse(item("notes", w.id) || "[]").length,
+  return suggestions(list).map((x) => x.work);
+}
+function recommendedCards(rows) {
+  return cards(
+    rows.map((x) => x.work),
+    new Map(rows.map((x) => [x.work.id, x.reason])),
   );
-  const score = (w) =>
-    Number(!!followed(w.authorId)) * 9 +
-    Number(!!item("topic", w.genre)) * 8 +
-    seeds.reduce(
-      (s, x) =>
-        s +
-        (x.genre === w.genre ? 4 : 0) +
-        (x.authorId === w.authorId ? 2 : 0) +
-        (x.kind === w.kind ? 1 : 0),
-      0,
-    ) +
-    (w.score || 0) / 6 +
-    Number(!!w.featured);
-  return list
-    .map((w) => ({ w, n: score(w) }))
-    .sort((a, b) => b.n - a.n)
-    .map((x) => x.w);
+}
+function homePicks() {
+  const rows = suggestions(works, true)
+    .filter((x) => x.personal)
+    .slice(0, 3);
+  const current = works
+    .filter(
+      (w) =>
+        item("progress", w.id) &&
+        !["Terminado", "Abandonado"].includes(item("status", w.id)),
+    )
+    .slice(0, 3);
+  if (!rows.length && !current.length) return "";
+  return (
+    '<section class="wrap homePicks"><div class="label">Tu espacio de lectura</div>' +
+    (current.length
+      ? "<h2>Continúa leyendo</h2>" + current.map(resumeLink).join("")
+      : "") +
+    (rows.length ? "<h2>Elegido para ti</h2>" + recommendedCards(rows) : "") +
+    "</section>"
+  );
+}
+function resumeLink(w) {
+  const percent = Math.min(
+    100,
+    Math.max(0, Number(item("progress", w.id)?.split(":")[1]) || 0),
+  );
+  return `<a class="resumeLink" href="${url(w)}#continuar"><span>${esc(w.title)}<small>${esc(w.author.name)}</small></span><progress aria-label="Progreso de lectura" max="100" value="${percent}"></progress><span>${percent} % →</span></a>`;
 }
 async function alerts(data) {
   await api("alerts", data);
@@ -362,9 +449,7 @@ async function alerts(data) {
 function libraryView() {
   const topics = [...new Set(works.map((w) => w.genre))];
   const saved = works.filter((w) => item("fav", w.id));
-  const recs = rank(
-    works.filter((w) => !item("fav", w.id) && !item("progress", w.id)),
-  ).slice(0, 6);
+  const recs = suggestions(works, true).slice(0, 6);
   const follows = [
     ...new Map(
       works.filter((w) => followed(w.authorId)).map((w) => [w.authorId, w]),
@@ -378,7 +463,7 @@ function libraryView() {
   const unread = shelf.alerts.filter((x) => !x.seen).length;
   return `<div class="shelf"><div class="row between"><div class="label">Mi biblioteca</div><div class="row"><a href="#mesa">Mis manuscritos</a><a href="/convocatorias">Convocatorias</a><button data-action="a5da38a476728">↻ Sincronizar</button>${user.role !== "READER" ? '<a href="#panel">Panel editorial</a>' : ""}<button data-action="ab079fbffe9c9">Cerrar sesión</button></div></div><h1>Hola, ${esc(user.name)}</h1>${libraryPlus()}
  <div class="columns"><section><h2>Para ti</h2><p>Elige tus temas. También usamos tus guardados, citas, lecturas y autores seguidos para ordenar las sugerencias.</p><div class="row interests">${topics.map((t, i) => `<button class="pill" aria-pressed="${!!item("topic", t)}" data-action="af0f132d6425f" data-click-args="${esc(JSON.stringify([i]))}">${item("topic", t) ? "✓ " : ""}${esc(t)}</button>`).join("")}</div>
- ${recs.length ? cards(recs) : "<p>Ya exploraste el catálogo. Pronto habrá nuevas lecturas.</p>"}
+ ${recs.length ? recommendedCards(recs) : "<p>Ya exploraste el catálogo. Pronto habrá nuevas lecturas.</p>"}
  <h3>Continuar leyendo</h3>${reading.map((w) => `<a class="row item between" href="${url(w)}#continuar">${esc(w.title)} <small>${item("progress", w.id).split(":")[1]} % →</small></a>`).join("") || "<p>Tu avance aparecerá al leer.</p>"}
  <h3>Guardados · ${saved.length}</h3>${saved.length ? cards(saved) : '<a href="/blog">Explorar el blog →</a>'}
  ${annotationShelf()}<h3>Mis citas</h3>${citations.map((w) => '<a href="' + url(w) + '">' + esc(w.title) + "</a>" + notes(w.id)).join("") || "<p>Selecciona un fragmento al leer y pulsa Guardar cita.</p>"}</section>
@@ -461,13 +546,13 @@ function notify(err) {
   popup("<p>" + esc(err.message) + "</p>");
 }
 bindUIEvent(window, "unhandledrejection", (e) => notify(e.reason));
-function cards(list) {
+function cards(list, reasons) {
   return list.length
     ? '<div class="grid">' +
         list
           .map(
             (w) =>
-              `<a class="card" href="${url(w)}"><img loading="lazy" decoding="async" src="${esc(jacketSource(w.cover))}" alt="${esc(w.coverAlt || w.title)}"><span class="cardGenre">${esc(w.genre)}</span><h3>${esc(w.title)}</h3><span class="cardAuthor">${esc(w.author.name)}</span><p class="cardPrice">${money(w)}</p></a>`,
+              `<a class="card" href="${url(w)}"><img loading="lazy" decoding="async" src="${esc(jacketSource(w.cover))}" alt="${esc(w.coverAlt || w.title)}">${reasons?.has(w.id) ? '<span class="whyPick">' + esc(reasons.get(w.id)) + "</span>" : ""}<span class="cardGenre">${esc(w.genre)}</span><h3>${esc(w.title)}</h3><span class="cardAuthor">${esc(w.author.name)}</span><p class="cardPrice">${money(w)}</p></a>`,
           )
           .join("") +
         "</div>"
@@ -505,7 +590,7 @@ function home(settings = coverSettings, index = featured) {
     .map((g) => `<a href="#catalogo/${encodeURIComponent(g)}">${esc(g)}</a>`)
     .join(
       "",
-    )}</div>${cards(list.slice(0, settings.count))}</section>${settings.magazine && m.length ? '<section class="dark"><div class="row between"><h2>Blog abierto</h2><a href="/blog">Ver blog →</a></div><div class="stories">' + m.slice(0, 4).map(tile).join("") + "</div></section>" : ""}${folioLinks()}${about(settings)}`;
+    )}</div>${cards(list.slice(0, settings.count))}</section>${settings === coverSettings ? homePicks() : ""}${settings.magazine && m.length ? '<section class="dark"><div class="row between"><h2>Blog abierto</h2><a href="/blog">Ver blog →</a></div><div class="stories">' + m.slice(0, 4).map(tile).join("") + "</div></section>" : ""}${folioLinks()}${about(settings)}`;
 }
 function slide(d) {
   const hero = main.querySelector(".hero");
@@ -757,13 +842,13 @@ async function read(w) {
     sessionStorage.setItem(key, "1");
     api("visit/" + w.id, {}).catch(() => sessionStorage.removeItem(key));
   }
-  const related = works
-    .filter(
+  const related = rank(
+    works.filter(
       (x) =>
         x.id !== w.id &&
         (x.authorId === w.authorId || x.genre === w.genre || x.kind === w.kind),
-    )
-    .slice(0, 3);
+    ),
+  ).slice(0, 3);
   return `<section class="${theme}"><progress id="readingProgress" max="100" value="0"></progress><article class="read essay"><div class="row between readerTools"><a href="${w.kind === "Libro" ? url(w) : "/blog"}">← Volver</a>${readingControls(w)}</div><span class="label readerGenre">${esc([...new Set([w.kind, w.genre].filter(Boolean))].join(" · "))}</span><h1>${esc(w.title)}</h1><p class="dek">${esc(w.summary)}</p><div class="row readerSignature">${byline(w)}${followButton(w.authorId)}<small>${short(w)}</small></div>${countdown(w)}${community(w, d)}${episodeNav(w)}${w.kind === "Libro" ? "" : coverFigure(w)}<p class="readingMode">${w.cents && !d.content ? "Muestra pendiente de confirmación editorial" : w.cents ? "Muestra · Fragmento " + (step + 1) + " de " + parts.length : "Lectura íntegra"}</p><div data-parts="${w.cents ? parts.length : 1}" class="prose ${d.articleHtml ? "articleBody" : ""}" style="font:${size}px/1.75 Georgia">${d.articleHtml || formatText(w.cents ? parts[step] : parts.join("\n\n"))}</div><button id="markSelection" class="btn" data-id="${w.id}" hidden>Subrayar y anotar</button><div id="annotations" data-id="${w.id}"></div>${gallery(w)}<div class="row interactions">${w.cents && step ? '<button data-action="a63cce69ebac0">← Anterior</button>' : ""}${w.cents && step + 1 < parts.length ? '<button class="pill" data-action="a7a23b000fef0">Siguiente fragmento →</button>' : ""}${buy(w)}<button data-action="aaf4c1f817002" data-click-args="${esc(JSON.stringify([w.id]))}">Guardar cita</button></div>${notes(w.id)}${episodeNav(w)}${shelving(w)}${share(w)}${rating(w)}<div class="item">${author(w.author)}<p>${esc(w.author.bio)}</p></div>${thread(w, d)}${related.length ? "<h3>Para seguir leyendo</h3>" + related.map(storyCard).join("") : ""}</article></section>`;
 }
 window.addEventListener(
@@ -1385,7 +1470,7 @@ async function render() {
                 ? location.pathname.slice(1)
                 : "inicio")
     ).split("/");
-  if (catalogPage && (r !== "catalogo" || id)) {
+  if (catalogPage && r !== "catalogo" && r !== "buscar") {
     await completeCatalog();
     if (version !== frame) return;
   }
@@ -1393,6 +1478,17 @@ async function render() {
   if (active && !active.completed && ["panel", "panel-blog"].includes(r)) {
     await active.flush();
     if (version !== frame) return;
+  }
+  if (
+    catalogPage &&
+    (r === "catalogo" || r === "buscar") &&
+    !!catalogPage.all !== (r === "buscar")
+  ) {
+    const data = await api(
+      "catalog?pagina=1" + (r === "buscar" ? "&ambito=todo" : ""),
+    );
+    if (version !== frame) return;
+    setCatalog(data);
   }
   const w = works.find((x) => url(x) === location.pathname);
   nav.innerHTML = Object.entries({
@@ -1624,11 +1720,16 @@ async function render() {
   if (
     r === "catalogo" &&
     id &&
-    works.some((x) => encodeURIComponent(x.genre) === id)
+    [...$("#genre").options].some((x) => encodeURIComponent(x.value) === id)
   ) {
     $("#genre").value = decodeURIComponent(id);
     filter();
-  }
+  } else if (
+    (r === "buscar" || r === "catalogo") &&
+    location.hash &&
+    (!catalogPage || catalogPage.total > 12)
+  )
+    filter();
   if (r === "herramientas")
     document.querySelectorAll("main .section").forEach((el, i) => {
       if (toolLinks[i]) {

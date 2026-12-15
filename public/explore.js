@@ -12,34 +12,6 @@ const moods = [
   "Intriga",
   "Inspirarme",
 ];
-const moodOf = (w) =>
-  w.mood ||
-  {
-    opinion: "Reflexionar",
-    panfleto: "Debatir",
-    poesia: "Inspirarme",
-    suspenso: "Intriga",
-    humor: "Reír",
-    novela: "Emocionarme",
-    cuentos: "Emocionarme",
-  }[fold(w.genre)] ||
-  "";
-function closeWord(a, b) {
-  if (a === b) return true;
-  if (a.length < 4 || Math.abs(a.length - b.length) > 1) return false;
-  let i = 0;
-  while (a[i] === b[i]) i++;
-  if (a.length !== b.length)
-    return a.length > b.length
-      ? a.slice(i + 1) === b.slice(i)
-      : b.slice(i + 1) === a.slice(i);
-  return (
-    a.slice(i + 1) === b.slice(i + 1) ||
-    (a[i] === b[i + 1] &&
-      b[i] === a[i + 1] &&
-      a.slice(i + 2) === b.slice(i + 2))
-  );
-}
 function chooseFilter(id, label, values) {
   const options = [...new Set(values.filter(Boolean))].sort((a, b) =>
     a.localeCompare(b, "es"),
@@ -107,7 +79,7 @@ function explore() {
  <select id="duration" aria-label="Duración" data-change-action="a188c4cc69c1a"><option value="">Duración</option><option value="5">Hasta 5 min</option><option value="15">6 a 15 min</option><option value="16">Más de 15 min</option></select>
  <select id="discoverType" aria-label="Mostrar" data-change-action="a188c4cc69c1a"><option value="">Todo el catálogo</option><option value="free">Solo gratis</option>${onlyBooks() ? "" : '<option value="book">Libros</option><option value="mag">Blog</option>'}<option value="new">Autores emergentes</option><option value="unknown">Autores por descubrir</option></select>
  <button data-action="ad526c7a828b5">Limpiar filtros</button></div></details></div>
- <div class="resultsBar"><p id="hitCount" aria-live="polite">${catalogPage?.total ?? works.length} publicaciones · El tiempo en libros de pago corresponde a la muestra.</p><div class="viewSwitch" role="group" aria-label="Vista de resultados"><button data-action="catalogLayout" aria-pressed="${!list}" data-layout="grid">Portadas</button><button data-action="catalogLayout" aria-pressed="${list}" data-layout="list">Lista</button></div></div><div id="results" class="${list ? "listView" : ""}">${cards(direct && !catalogPage ? works.slice((page - 1) * 12, page * 12) : works)}</div>${direct ? pageLinks(page, catalogPage?.total ?? works.length) : ""}`;
+ <div class="resultsBar"><p id="hitCount" aria-live="polite">${catalogPage?.total ?? works.length} publicaciones · El tiempo en libros de pago corresponde a la muestra.</p><label class="catalogOrder">Ordenar por <select id="catalogOrder" data-change-action="a188c4cc69c1a"><option value="recent">Novedades</option><option value="relevance">Relevancia</option><option value="short">Menor duración</option><option value="title">Título A–Z</option><option value="price">Menor precio</option></select></label><div class="viewSwitch" role="group" aria-label="Vista de resultados"><button data-action="catalogLayout" aria-pressed="${!list}" data-layout="grid">Portadas</button><button data-action="catalogLayout" aria-pressed="${list}" data-layout="list">Lista</button></div></div><div id="results" class="${list ? "listView" : ""}">${cards(!catalogPage ? works.slice((page - 1) * 12, page * 12) : works)}</div>${direct ? pageLinks(page, catalogPage?.total ?? works.length) : ""}`;
 }
 function moodFilter(button) {
   const pressed = button.getAttribute("aria-pressed") === "true";
@@ -119,150 +91,147 @@ function moodFilter(button) {
 }
 let searchTimer,
   searchSequence = 0,
-  searchResults;
-function filter() {
+  searchAbort;
+function searchInput(page, random) {
+  const mode = $("#discoverType").value;
+  const data = {
+    page,
+    random,
+    books: onlyBooks(),
+    mode,
+    q: $("#q").value.trim(),
+    genre: $("#genre").value,
+    country: $("#country").value,
+    city: $("#city").value,
+    duration: $("#duration").value,
+    mood: $("[data-mood][aria-pressed=true]")?.dataset.mood || "",
+    sort: $("#catalogOrder").value,
+  };
+  if (mode === "unknown") {
+    const keys = (storage, prefix) =>
+      Object.keys(storage)
+        .filter((k) => k.startsWith(prefix))
+        .map((k) => k.slice(prefix.length));
+    data.known = (
+      user
+        ? shelf.items.filter((x) => x.kind === "follow").map((x) => x.target)
+        : keys(localStorage, "follow")
+    ).slice(0, 2000);
+    data.seen = [
+      ...new Set([
+        ...keys(sessionStorage, "visit"),
+        ...(user
+          ? shelf.items
+              .filter((x) => ["fav", "progress"].includes(x.kind))
+              .map((x) => x.target)
+          : [...keys(localStorage, "fav"), ...keys(localStorage, "progress")]),
+      ]),
+    ].slice(0, 2000);
+  }
+  return data;
+}
+function queueSearch() {
+  clearTimeout(searchTimer);
+  searchAbort?.abort();
+  const el = $("#q");
+  const sort = $("#catalogOrder");
+  if (!sort.dataset.chosen)
+    sort.value = el.value.trim() ? "relevance" : "recent";
+  searchTimer = setTimeout(() => {
+    if (el.isConnected) filter();
+  }, 250);
+}
+async function filter(page = 1, random = false, moveFocus = false) {
+  clearTimeout(searchTimer);
+  const input = $("#q"),
+    results = $("#results"),
+    seq = ++searchSequence;
   const count = [
     ...document.querySelectorAll(".discoverFilters select"),
   ].filter((s) => s.value).length;
   $("#activeFilters").textContent = count ? "(" + count + ")" : "";
-  const input = $("#q");
-  if (catalogPage) {
-    completeCatalog()
-      .then(() => {
-        if (input.isConnected) filter();
-      })
-      .catch(notify);
-    return;
-  }
-  resetPage();
-  $(".pageLinks")?.remove();
-  const works = catalogWorks();
-  const el = $("#q"),
-    query = el.value.trim(),
-    q = fold(query),
-    words = q.split(/\s+/);
-  const seq = ++searchSequence;
-  clearTimeout(searchTimer);
-  const mode = $("#discoverType").value,
-    minutes = +$("#duration").value,
-    feel = $("[data-mood][aria-pressed=true]")?.dataset.mood;
-  const known = new Set(
-    works
-      .filter(
-        (w) =>
-          item("follow", w.authorId) ||
-          item("progress", w.id) ||
-          item("fav", w.id) ||
-          sessionStorage.getItem("visit" + w.id),
-      )
-      .map((w) => w.authorId),
-  );
-  const counts = new Map();
-  for (const w of works)
-    counts.set(w.authorId, (counts.get(w.authorId) || 0) + 1);
-  const shortlist = works.filter((w) => {
-    const m = w.minutes || 1;
-    return (
-      (!$("#genre").value || w.genre === $("#genre").value) &&
-      (!$("#country").value || w.author.country === $("#country").value) &&
-      (!$("#city").value || w.author.city === $("#city").value) &&
-      (!feel || feel === moodOf(w)) &&
-      (!minutes ||
-        (minutes === 5
-          ? m <= 5
-          : minutes === 15
-            ? m > 5 && m <= 15
-            : m > 15)) &&
-      (!mode ||
-        {
-          free: !w.cents,
-          book: w.kind === "Libro",
-          mag: w.kind !== "Libro",
-          new: counts.get(w.authorId) <= 2,
-          unknown: !known.has(w.authorId),
-        }[mode])
+  searchAbort?.abort();
+  const controller = (searchAbort = new AbortController());
+  const current = () =>
+    input.isConnected && seq === searchSequence && !controller.signal.aborted;
+  const params = searchInput(page, random);
+  results.setAttribute("aria-busy", "true");
+  try {
+    const { works: list, total } = await api(
+      "discover",
+      params,
+      controller.signal,
     );
-  });
-  const meta = new Map(),
-    hints = new Set();
-  for (const w of shortlist) {
-    const fields = [
-      w.title,
-      w.author.name,
-      w.genre,
-      w.kind,
-      w.series?.title,
-      ...(w.tags || []),
-    ].filter(Boolean);
-    const index = fold([...fields, w.summary].join(" ")),
-      tokens = index.split(/[^a-z0-9]+/);
-    const exact = words.every((v) => index.includes(v));
-    const near =
-      !exact &&
-      words.every(
-        (v) => index.includes(v) || tokens.some((t) => closeWord(v, t)),
-      );
-    if (exact || near)
-      meta.set(w.id, near ? 1 : fold(w.title).includes(q) ? 4 : 3);
-    for (const v of fields)
-      if (
-        fold(v).includes(q) ||
-        (near &&
-          fold(v)
-            .split(" ")
-            .some((t) => closeWord(q, t)))
-      )
-        hints.add(v);
-  }
-  $("#hints").innerHTML = [...hints]
-    .slice(0, 10)
-    .map((t) => `<option value="${esc(t)}"></option>`)
-    .join("");
-  function show(hits = [], msg = "") {
-    if (seq !== searchSequence || !el.isConnected) return;
-    const snippets = new Map(hits.map((v) => [v.id, v.snippet]));
-    const score = (w) => meta.get(w.id) || (snippets.has(w.id) ? 2 : 0);
-    const list = shortlist.filter(score).sort((a, b) => score(b) - score(a));
-    searchResults = { el, list };
-    $("#hitCount").textContent =
-      list.length +
-      " publicaciones" +
-      (mode === "new" ? " · Autores con una o dos publicaciones" : "") +
-      (list.some((w) => score(w) === 1)
-        ? " · Incluye coincidencias aproximadas"
-        : "") +
-      msg;
-    $("#results").innerHTML = list.length
+    if (!current()) return;
+    if (random) {
+      if (!list.length)
+        return popup("No hay coincidencias. Prueba otros filtros.");
+      location.assign(url(list[0]));
+      return;
+    }
+    resetPage();
+    $(".pageLinks")?.remove();
+    const pages = Math.ceil(total / 12);
+    const hints = new Set();
+    for (const w of list)
+      for (const field of [w.title, w.author.name, w.genre, w.kind])
+        if (field && (w.near || fold(field).includes(fold(params.q))))
+          hints.add(field);
+    $("#hints").innerHTML = [...hints]
+      .slice(0, 10)
+      .map((t) => '<option value="' + esc(t) + '"></option>')
+      .join("");
+    const label = $("#hitCount");
+    label.textContent =
+      total +
+      (total === 1 ? " publicación" : " publicaciones") +
+      (list.some((w) => w.near) ? " · Incluye coincidencias aproximadas" : "") +
+      (params.mode === "new" ? " · Autores con una o dos publicaciones" : "");
+    results.innerHTML = list.length
       ? cards(list)
       : "<p>Prueba otro tema o quita un filtro.</p>";
-    $("#results")
-      .querySelectorAll(".card")
-      .forEach((card, i) => {
-        const w = list[i],
-          hint = snippets.get(w.id);
-        if (hint || score(w) === 1) {
-          const p = document.createElement("small");
-          p.textContent = hint || "Coincidencia aproximada";
-          card.append(p);
-        }
-      });
-  }
-  if (q.length < 3) return show();
-  show([], " · Buscando también en textos gratuitos…");
-  searchTimer = setTimeout(async () => {
-    try {
-      show(await api("search?q=" + encodeURIComponent(query)));
-    } catch {
-      show([], " · Búsqueda limitada a las fichas");
+    results.querySelectorAll(".card").forEach((card, i) => {
+      const w = list[i];
+      if (w.near || w.snippet) {
+        const hint = document.createElement("small");
+        hint.textContent = w.snippet || "Coincidencia aproximada";
+        card.append(hint);
+      }
+    });
+    if (pages > 1) {
+      const button = (n, name) =>
+        '<button class="pill" data-action="searchPage" data-page="' +
+        n +
+        '">' +
+        name +
+        "</button>";
+      results.insertAdjacentHTML(
+        "afterend",
+        '<nav class="pageLinks" aria-label="Páginas de resultados">' +
+          (page > 1 ? button(page - 1, "← Anterior") : "") +
+          "<span>" +
+          page +
+          " de " +
+          pages +
+          "</span>" +
+          (page < pages ? button(page + 1, "Siguiente →") : "") +
+          "</nav>",
+      );
     }
-  }, 280);
+    if (moveFocus) {
+      label.tabIndex = -1;
+      label.focus();
+    }
+  } catch (error) {
+    if (current())
+      $("#hitCount").textContent =
+        "No pudimos actualizar la búsqueda. Modifica un filtro o vuelve a intentarlo.";
+  } finally {
+    if (seq === searchSequence) results.removeAttribute("aria-busy");
+  }
 }
-async function surprise() {
-  if (catalogPage) await completeCatalog();
-  const list =
-    searchResults?.el === $("#q") ? searchResults.list : catalogWorks();
-  if (!list.length) return popup("No hay coincidencias. Prueba otros filtros.");
-  location.assign(url(list[Math.floor(Math.random() * list.length)]));
+function surprise() {
+  return filter(1, true);
 }
 function personalLinks(a) {
   return `<div class="row">${(a.links || []).map((x) => `<a class="pill" href="${esc(x.href)}" target="_blank" rel="nofollow noopener">${esc(x.label)} ↗</a>`).join("")}<button class="pill" data-action="a72adc47b9c8f" data-click-args="${esc(JSON.stringify([a.id]))}">Compartir página de enlaces</button></div>`;

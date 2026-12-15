@@ -1,4 +1,7 @@
 const uiActions = {
+  searchPage: function () {
+    return filter(Number(this.dataset.page), false, true);
+  },
   workPage: function () {
     filterWorks(Number(this.dataset.page));
     const first = $("#workRows [data-work-state]:not([hidden])");
@@ -137,10 +140,11 @@ const uiActions = {
     viewEntry(args[0]);
   },
   a188c4cc69c1a: function (event, args) {
+    if (this.id === "catalogOrder") this.dataset.chosen = "yes";
     filter();
   },
   af0f852c2508b: function (event, args) {
-    filter();
+    queueSearch();
   },
   a622ed4facbff: function (event, args) {
     return surprise();
@@ -148,9 +152,12 @@ const uiActions = {
   aa57ea39d1d7b: function (event, args) {
     moodFilter(this);
   },
-  ad526c7a828b5: function (event, args) {
+  ad526c7a828b5: async function (event, args) {
+    if (location.hash.startsWith("#catalogo/"))
+      history.replaceState(null, "", "#catalogo");
     resetPage();
-    return render();
+    await render();
+    if ($("#q") && !location.hash) return filter();
   },
   a72adc47b9c8f: function (event, args) {
     navigator.clipboard
