@@ -862,7 +862,8 @@ async function read(w) {
       Number(item("progress", w.id).split(":")[0]),
     );
   step = Math.min(parts.length - 1, step);
-  const key = "visit" + w.id;
+  const day = new Date(Date.now() - 18000000).toISOString().slice(0, 10);
+  const key = "visit" + w.id + ":" + day;
   if (!sessionStorage.getItem(key)) {
     sessionStorage.setItem(key, "1");
     api("visit/" + w.id, {}).catch(() => sessionStorage.removeItem(key));

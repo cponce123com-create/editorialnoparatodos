@@ -588,7 +588,10 @@ test("editorial con PostgreSQL desechable", async (t) => {
         Number(on),
       );
     await post(root, "moderate/" + c.id, { action: "remove" }).expect(200);
-    await post(guest, "visit/demo6", {}).expect(200);
+    await Promise.all(
+      [1, 2].map(() => post(guest, "visit/demo6", {}).expect(200)),
+    );
+    await post(request.agent(app), "visit/demo6", {}).expect(400);
     assert(
       (await root.get("/api/panel")).body.stats.some(
         (x) => x.workId === "demo6" && x._sum.reads === 1,
@@ -1192,7 +1195,12 @@ test("editorial con PostgreSQL desechable", async (t) => {
         assert(!(await guest.get(url)).text.includes("FINAL PRIVADO"));
       for (const type of ["pdf", "epub"])
         await guest.get(files + type).expect(403);
+      const beforePdf = await db.metric.findMany({ where: { workId: id } });
       await guest.get("/api/pdf/" + id).expect(403);
+      assert.deepEqual(
+        await db.metric.findMany({ where: { workId: id } }),
+        beforePdf,
+      );
       await writer
         .get(files + "epub")
         .expect(200)

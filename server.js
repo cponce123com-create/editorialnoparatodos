@@ -1051,9 +1051,10 @@ for (const [name, path] of Object.entries({
     res.type("application/javascript").sendFile(path, { root: "node_modules" }),
   );
 }
-async function metric(workId, key) {
-  const day = new Date(Date.now() - 18000000).toISOString().slice(0, 10);
-  await db.metric.upsert({
+const metricDay = () =>
+  new Date(Date.now() - 18000000).toISOString().slice(0, 10);
+async function metric(workId, key, tx = db, day = metricDay()) {
+  await tx.metric.upsert({
     where: { workId_day: { workId, day } },
     create: { workId, day, [key]: 1 },
     update: { [key]: { increment: 1 } },
@@ -1061,7 +1062,17 @@ async function metric(workId, key) {
 }
 app.post("/api/visit/:id", limit(60), async (r, s) => {
   await published(r.params.id);
-  await metric(r.params.id, "reads");
+  check(r.cookies.visitor);
+  const workId = r.params.id,
+    day = metricDay();
+  const visitor = digest(day + ":" + workId + ":" + r.cookies.visitor);
+  await db.$transaction(async (tx) => {
+    const inserted = await tx.dailyRead.createMany({
+      data: [{ workId, day, visitor }],
+      skipDuplicates: true,
+    });
+    if (inserted.count) await metric(workId, "reads", tx, day);
+  });
   s.json({ ok: true });
 });
 app.post("/api/applause/:id", limit(45), async (r, s) => {
@@ -1313,7 +1324,6 @@ app.get("/api/epub/:id", limit(15), async (r, s) => {
 app.get("/api/pdf/:id", limit(20), async (r, s) => {
   let w = await published(r.params.id);
   check(!w.cents, 403);
-  await metric(w.id, "downloads");
   if (w.edition) {
     const e = await db.edition.findUnique({
       where: { workId: w.id },
@@ -1323,14 +1333,14 @@ app.get("/api/pdf/:id", limit(20), async (r, s) => {
       e?.stage === "LIVE" && e.work.state === "PUBLISHED" && !e.work.cents,
       403,
     );
+    const pdf = await files.get(editionFileKey(e, "pdf", base), () =>
+      editionPDF(e, base + "/obra/" + w.id),
+    );
+    await metric(w.id, "downloads");
     return s
       .attachment(w.id + ".pdf")
       .type("pdf")
-      .send(
-        await files.get(editionFileKey(e, "pdf", base), () =>
-          editionPDF(e, base + "/obra/" + w.id),
-        ),
-      );
+      .send(pdf);
   }
   const file = await files.get(
     JSON.stringify(["pdf", w.id, w.updated, w.author.name]),
@@ -1371,6 +1381,7 @@ app.get("/api/pdf/:id", limit(20), async (r, s) => {
         doc.end();
       }),
   );
+  await metric(w.id, "downloads");
   s.attachment(w.id + ".pdf")
     .type("pdf")
     .send(file);
