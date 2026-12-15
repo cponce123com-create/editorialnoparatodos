@@ -16,6 +16,9 @@ const uiActions = {
   findShelf: function () {
     searchShelf();
   },
+  profilePage: function () {
+    return searchProfile(Number(this.dataset.page));
+  },
   findProfile: function () {
     searchProfile();
   },

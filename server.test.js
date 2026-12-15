@@ -242,6 +242,9 @@ test("editorial con PostgreSQL desechable", async (t) => {
         data: Array.from({ length: 1001 }, (_, i) => ({
           ...demo,
           id: "tope-" + i,
+          ...(i === 0
+            ? { title: "Archivo único", featured: false, created: new Date(0) }
+            : {}),
           content: "Texto",
         })),
       });
@@ -249,6 +252,26 @@ test("editorial con PostgreSQL desechable", async (t) => {
         const { body } = await guest.get("/api/catalog").expect(200);
         assert.equal(body.works.length, 1000);
         assert(!body.pagination);
+        assert(!body.works.some((w) => w.id === "tope-0"));
+        const direct = await guest.get("/api/catalog?obra=tope-0").expect(200);
+        assert(direct.body.works.some((w) => w.id === "tope-0"));
+        assert(direct.body.works.every((w) => !("content" in w)));
+        const profile = "/api/catalog?autor=" + demo.authorId + "&pagina=";
+        const last = await guest.get(profile + "84").expect(200);
+        assert(last.body.works.some((w) => w.id === "tope-0"));
+        const match = await guest
+          .get(profile + "1&q=archivo%20unico&kind=books")
+          .expect(200);
+        assert.deepEqual(
+          match.body.works.map((w) => w.id),
+          ["tope-0"],
+        );
+        await guest.get(profile + "1&sort=inventado").expect(400);
+        await guest.get("/api/catalog?obra=demo0&obra=demo1").expect(400);
+        await guest
+          .get("/autor/" + demo.authorId + "?pagina=2")
+          .expect(200)
+          .expect(/rel="prev"/);
         assert(
           (await guest.get("/api/catalog?pagina=1")).body.pagination.total >
             1000,

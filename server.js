@@ -1584,7 +1584,8 @@ app.get(
   async (r, s) => {
     if (r.path !== "/" && r.path.endsWith("/"))
       return s.redirect(301, base + r.path.replace(/\/+$/, ""));
-    const paginated = ["/catalogo", "/revista", "/blog"].includes(r.path);
+    const paginated =
+      !!r.params.author || ["/catalogo", "/revista", "/blog"].includes(r.path);
     const page = paginated ? Number(r.query.pagina || 1) : 1;
     check(
       Number.isSafeInteger(page) && page > 0 && page <= 100000,
@@ -1610,8 +1611,9 @@ app.get(
     const representative = authorScope
       ? await db.work.findFirst({
           where: { ...publicWork, ...authorScope },
+          omit: { content: true, articleHtml: true, sampleText: true },
           include: { author: { select: safeUser }, edition: editionInfo },
-          orderBy: [{ created: "desc" }, { id: "asc" }],
+          orderBy: [{ featured: "desc" }, { created: "desc" }, { id: "asc" }],
         })
       : null;
     const author = representative ? byline(representative).author : null;
@@ -1660,7 +1662,11 @@ app.get(
           },
           take: paginated ? 13 : r.path === "/" ? 12 : 60,
           skip: paginated ? (page - 1) * 12 : 0,
-          orderBy: [{ created: "desc" }, { id: "asc" }],
+          orderBy: [
+            ...(author ? [{ featured: "desc" }] : []),
+            { created: "desc" },
+            { id: "asc" },
+          ],
           select: {
             id: true,
             title: true,

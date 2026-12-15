@@ -27,10 +27,12 @@ function requestedPage() {
   const n = Number(new URLSearchParams(location.search).get("pagina"));
   return Number.isSafeInteger(n) && n > 0 && n <= 100000 ? n : 1;
 }
-function pageLinks(page, total) {
+function pageLinks(page, total, action) {
   const end = Math.max(1, Math.ceil(total / 12));
   if (page === 1 && end === 1) return "";
   const link = (n, label) => {
+    if (action)
+      return `<button class="pill" data-action="${action}" data-page="${n}">${label}</button>`;
     const u = new URL(location.href);
     if (n === 1) u.searchParams.delete("pagina");
     else u.searchParams.set("pagina", n);

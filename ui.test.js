@@ -855,3 +855,45 @@ test("El menú anuncia su estado y la cinta de novedades se puede pausar", async
     w.close();
   }
 });
+test("El acceso ofrece alta por correo solo con verificación habilitada", async () => {
+  for (const emailRecovery of [false, true]) {
+    const w = await view("/", async () => ({
+      ok: true,
+      json: async () => ({ works, emailRecovery, google: true }),
+    }));
+    try {
+      w.HTMLDialogElement.prototype.showModal = () => {};
+      w.access();
+      assert.equal(
+        w.document
+          .querySelector("dialog")
+          .textContent.includes("Crear cuenta de lector"),
+        emailRecovery,
+      );
+      assert.match(w.document.querySelector("dialog").textContent, /Google/);
+    } finally {
+      w.close();
+    }
+  }
+});
+test("La ficha y el perfil consultan su identificador directamente", async () => {
+  for (const [path, expected] of [
+    ["/obra/demo0", "obra=demo0"],
+    ["/autor/u0", "autor=u0&pagina=1"],
+  ]) {
+    const calls = [];
+    const w = await view(path, async (url) => {
+      calls.push(url);
+      return { ok: true, json: async () => ({ works: [works[0]] }) };
+    });
+    try {
+      assert(calls.includes("/api/catalog?" + expected));
+      assert(!calls.includes("/api/catalog"));
+      assert(
+        w.document.querySelector("main").textContent.includes(works[0].title),
+      );
+    } finally {
+      w.close();
+    }
+  }
+});

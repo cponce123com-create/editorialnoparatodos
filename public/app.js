@@ -177,6 +177,20 @@ function setCatalog(data) {
   );
   titles = works.map((w) => esc(w.title));
 }
+let scopedCatalog = "";
+function scopeForRoute() {
+  const { pathname, hash } = location;
+  if (pathname.startsWith("/obra/") && (!hash || hash === "#leer"))
+    return "obra=" + encodeURIComponent(pathname.slice(6));
+  if (pathname.startsWith("/autor/") && !hash)
+    return (
+      "autor=" +
+      encodeURIComponent(pathname.slice(7)) +
+      "&pagina=" +
+      requestedPage()
+    );
+  return "";
+}
 let catalogRequest;
 async function completeCatalog() {
   if (!catalogPage) return;
@@ -193,11 +207,14 @@ async function load(initial = false) {
     (location.pathname === "/catalogo" && !location.hash) ||
     location.hash.startsWith("#catalogo") ||
     globalSearch;
-  const path = paged
-    ? "catalog?pagina=" +
-      (location.hash ? 1 : requestedPage()) +
-      (globalSearch ? "&ambito=todo" : "")
-    : "catalog";
+  const scope = scopeForRoute();
+  const path = scope
+    ? "catalog?" + scope
+    : paged
+      ? "catalog?pagina=" +
+        (location.hash ? 1 : requestedPage()) +
+        (globalSearch ? "&ambito=todo" : "")
+      : "catalog";
   const [data, session] = await Promise.all([
     api(path),
     api(
@@ -211,6 +228,7 @@ async function load(initial = false) {
       return null;
     }),
   ]);
+  scopedCatalog = scope;
   sessionUnavailable = !session;
   setCatalog(data);
   emailRecovery = !!data.emailRecovery;
@@ -560,7 +578,11 @@ function access() {
       '<form data-path="login">' +
       input("email", "Correo", "", "email") +
       input("password", "Contraseña", "", "password") +
-      '<button class="btn">Entrar</button></form><button class="pill" data-action="a78bf75abd1eb">Crear cuenta de lector</button><button data-action="afd028cf7e457">Olvidé mi contraseña</button>',
+      '<button class="btn">Entrar</button></form>' +
+      (emailRecovery
+        ? '<button class="pill" data-action="a78bf75abd1eb">Crear cuenta de lector</button>'
+        : "") +
+      '<button data-action="afd028cf7e457">Olvidé mi contraseña</button>',
   );
 }
 function go(route) {
@@ -1488,7 +1510,20 @@ async function render() {
                 ? location.pathname.slice(1)
                 : "inicio")
     ).split("/");
-  if (catalogPage && r !== "catalogo" && r !== "buscar") {
+  const scope = scopeForRoute();
+  if (scope !== scopedCatalog) {
+    const data = await api(
+      scope
+        ? "catalog?" + scope
+        : r === "catalogo" || r === "buscar"
+          ? "catalog?pagina=1" + (r === "buscar" ? "&ambito=todo" : "")
+          : "catalog",
+    );
+    if (version !== frame) return;
+    scopedCatalog = scope;
+    setCatalog(data);
+  }
+  if (!scope && catalogPage && r !== "catalogo" && r !== "buscar") {
     await completeCatalog();
     if (version !== frame) return;
   }
@@ -1908,29 +1943,30 @@ function writerPage(id) {
   if (!a) return "Autor no disponible";
   const books = list.filter((w) => w.kind === "Libro"),
     posts = list.filter((w) => w.kind !== "Libro");
+  const total = catalogPage?.total ?? list.length;
   const selected = list.find((w) => w.featured) || rank(list)[0];
   const spotlight =
     list.length > 1
       ? `<a class="profilePick" href="${url(selected)}"><img src="${esc(jacketSource(selected.cover))}" alt="${esc(selected.coverAlt || selected.title)}"><span><small>${selected.featured ? "Selección editorial" : "Para empezar"}</small><strong>${esc(selected.title)}</strong><small>${esc(selected.genre)} · ${money(selected)} →</small></span></a>`
       : "";
-  return `<div class="writer"><img class="banner" src="${esc(a.banner || "/revista0.webp")}" alt="${esc("Portada del perfil de " + a.name)}">${avatar(a)}<div class="row profileTitle"><h1>${esc(a.name)}</h1>${followButton(id)}</div><div class="profileMeta">${esc([a.city, a.country, list.length + " " + (list.length === 1 ? "publicación" : "publicaciones")].filter(Boolean).join(" · "))}</div>${a.bio ? `<p>${esc(a.bio)}</p>` : ""}${personalLinks(a)}${a.website ? `<a href="${esc(a.website)}" rel="noopener nofollow" target="_blank">Sitio del autor ↗</a>` : ""}
+  return `<div class="writer"><img class="banner" src="${esc(a.banner || "/revista0.webp")}" alt="${esc("Portada del perfil de " + a.name)}">${avatar(a)}<div class="row profileTitle"><h1>${esc(a.name)}</h1>${followButton(id)}</div><div class="profileMeta">${esc([a.city, a.country, total + " " + (total === 1 ? "publicación" : "publicaciones")].filter(Boolean).join(" · "))}</div>${a.bio ? `<p>${esc(a.bio)}</p>` : ""}${personalLinks(a)}${a.website ? `<a href="${esc(a.website)}" rel="noopener nofollow" target="_blank">Sitio del autor ↗</a>` : ""}
  ${spotlight}
  <div class="finderInputs profileFinder" data-author="${esc(id)}" data-kind="all">
- <input type="search" id="profileQuery" aria-label="Buscar publicaciones de este autor" placeholder="Buscar en este perfil" data-input-action="findProfile">
+ <input type="search" maxlength="150" id="profileQuery" aria-label="Buscar publicaciones de este autor" placeholder="Buscar en este perfil" data-input-action="findProfile">
  <select id="profileOrder" aria-label="Ordenar publicaciones" data-change-action="findProfile"><option value="editorial">Selección editorial</option><option value="recent">Recientes</option><option value="short">Menor duración</option><option value="title">Título A–Z</option></select></div>
  <output id="profileCount"></output>
  <div class="tabs">${[
-   ["all", "Todo", list],
-   ["books", "Libros", books],
-   ["posts", "Blog", posts],
+   ["all", "Todo", total],
+   ["books", "Libros", catalogPage?.books ?? books.length],
+   ["posts", "Blog", total - (catalogPage?.books ?? books.length)],
  ]
-   .filter((x) => x[2].length)
+   .filter((x) => x[2])
    .map(
      ([key, label, items]) =>
-       `<button class="${key === "all" ? "current" : ""}" aria-pressed="${key === "all"}" data-action="aee4d6a6be15b" data-click-args="${esc(JSON.stringify([key]))}">${label} · ${items.length}</button>`,
+       `<button class="${key === "all" ? "current" : ""}" aria-pressed="${key === "all"}" data-action="aee4d6a6be15b" data-click-args="${esc(JSON.stringify([key]))}">${label} · ${items}</button>`,
    )
    .join("")}</div>
- <div id="books">${books.length ? cards(books) : ""}</div><div id="posts">${posts.map(storyCard).join("")}</div></div>`;
+ <div id="books">${books.length ? cards(books) : ""}</div><div id="posts">${posts.map(storyCard).join("")}</div><div id="profilePages">${catalogPage ? pageLinks(catalogPage.page, catalogPage.total) : ""}</div></div>`;
 }
 function filterWriter(btn, k) {
   for (const b of btn.parentElement.children) {
@@ -1940,24 +1976,51 @@ function filterWriter(btn, k) {
   $(".profileFinder").dataset.kind = k;
   searchProfile();
 }
-function searchProfile() {
+let profileRequest;
+async function searchProfile(page = 1) {
   const { author, kind } = $(".profileFinder").dataset;
   const term = fold($("#profileQuery").value);
-  const rows = works.filter(
-    (w) =>
-      w.authorId === author &&
-      (kind === "all" || (kind === "books") === (w.kind === "Libro")) &&
-      fold([w.title, w.summary, w.genre, ...(w.tags || [])].join(" ")).includes(
-        term,
-      ),
-  );
   const by = $("#profileOrder").value;
-  if (by === "title") rows.sort((a, b) => a.title.localeCompare(b.title, "es"));
-  if (by === "recent")
-    rows.sort((a, b) => Date.parse(b.created) - Date.parse(a.created));
-  if (by === "short") rows.sort((a, b) => a.minutes - b.minutes);
-  $("#profileCount").textContent = rows.length
-    ? rows.length + (rows.length === 1 ? " publicación" : " publicaciones")
+  let count, rows;
+  if (catalogPage?.total > 12) {
+    const panel = $(".profileFinder");
+    profileRequest?.abort();
+    const request = (profileRequest = new AbortController());
+    const params = new URLSearchParams({
+      autor: author,
+      pagina: page,
+      q: term,
+      kind,
+      sort: by,
+    });
+    try {
+      const data = await api("catalog?" + params, undefined, request.signal);
+      if (!panel.isConnected || request.signal.aborted) return;
+      rows = data.works;
+      count = data.pagination.found;
+      $("#profilePages").innerHTML = pageLinks(page, count, "profilePage");
+    } catch (err) {
+      if (!request.signal.aborted) notify(err);
+      return;
+    }
+  } else {
+    rows = works.filter(
+      (w) =>
+        w.authorId === author &&
+        (kind === "all" || (kind === "books") === (w.kind === "Libro")) &&
+        fold(
+          [w.title, w.summary, w.genre, ...(w.tags || [])].join(" "),
+        ).includes(term),
+    );
+    if (by === "title")
+      rows.sort((a, b) => a.title.localeCompare(b.title, "es"));
+    if (by === "recent")
+      rows.sort((a, b) => Date.parse(b.created) - Date.parse(a.created));
+    if (by === "short") rows.sort((a, b) => a.minutes - b.minutes);
+    count = rows.length;
+  }
+  $("#profileCount").textContent = count
+    ? count + (count === 1 ? " publicación" : " publicaciones")
     : "No hay coincidencias en este perfil.";
   const titles = rows.filter((w) => w.kind === "Libro");
   $("#books").hidden = kind === "posts";
