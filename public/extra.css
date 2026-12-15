@@ -3906,3 +3906,38 @@ footer :focus-visible {
     flex-wrap: wrap;
   }
 }
+
+.privateDelivery {
+  margin: 12vh auto;
+  max-width: 36rem;
+}
+.privateDelivery .row {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.privateDelivery button {
+  font: 600 16px Arial;
+  padding: 14px 20px;
+  border: 1px solid #173f36;
+  border-radius: 32px;
+  color: #173f36;
+  background: transparent;
+  cursor: pointer;
+}
+.privateDelivery .btn {
+  background: #173f36;
+  color: white;
+}
+.ledgerRow details {
+  margin-top: 10px;
+  font-size: 14px;
+}
+.ledgerRow summary {
+  cursor: pointer;
+}
+@media (min-width: 1000px) {
+  .ledgerFilters:has([name="author"]) {
+    grid-template-columns: 2fr 1fr 1fr 1fr auto;
+  }
+}

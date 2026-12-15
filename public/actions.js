@@ -1,4 +1,20 @@
 const uiActions = {
+  resourceUsage: function () {
+    return refreshResources(this);
+  },
+  deliveryLink: function () {
+    return deliveryLink(this);
+  },
+  copyDelivery: async function () {
+    const input = dlg.querySelector("input[readonly]");
+    input.select();
+    try {
+      await navigator.clipboard.writeText(input.value);
+      this.textContent = "Enlace copiado";
+    } catch {
+      this.textContent = "Copia el enlace seleccionado";
+    }
+  },
   historyPage: function () {
     return openReadingList("progress", Number(this.dataset.page || 1));
   },

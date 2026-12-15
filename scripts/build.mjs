@@ -76,7 +76,7 @@ for (const entry of [
   manifest.aliases[entry === "word.js" ? "/vendor/word.mjs" : "/" + entry] =
     path;
 }
-for (const name of ["offline.js", "events.js"]) {
+for (const name of ["offline.js", "events.js", "delivery.js"]) {
   manifest.aliases["/" + name] = await asset(
     name.slice(0, -3),
     "js",

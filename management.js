@@ -6,8 +6,11 @@ const scope = (u) =>
 const work = {
   select: {
     title: true,
+    state: true,
+    launch: true,
+    cents: true,
     author: { select: { name: true } },
-    edition: { select: { authorName: true } },
+    edition: { select: { authorName: true, stage: true, revision: true } },
   },
 };
 const soles = (n) => "S/ " + (n / 100).toFixed(2);
@@ -15,6 +18,103 @@ const date = (d) =>
   d
     ? d.toLocaleString("es-PE", { timeZone: "America/Lima" })
     : "Sin fecha registrada";
+const deliveryFields = {
+  select: {
+    issued: true,
+    expires: true,
+    revoked: true,
+    revision: true,
+    pdfAt: true,
+    epubAt: true,
+  },
+};
+function csvRow(fields) {
+  return (
+    fields
+      .map((value) => {
+        const text = String(value ?? "");
+        return (
+          '"' +
+          (/^\s*[=+@-]/.test(text) ? "'" : "") +
+          text.replaceAll('"', '""') +
+          '"'
+        );
+      })
+      .join(",") + "\r\n"
+  );
+}
+async function exportSales(db, where, res) {
+  res.attachment("ventas.csv").type("text/csv");
+  res.write(
+    "\ufeff" +
+      csvRow([
+        "Pedido",
+        "Creación en Lima",
+        "Obra",
+        "Autor",
+        "Estado",
+        "Importe PEN",
+        "Cobro",
+        "Entrega",
+        "Cancelación",
+        "Regalía pactada PEN",
+        "Liquidación",
+        "Regalía abonada PEN",
+        "Último PDF",
+        "Último EPUB",
+      ]),
+  );
+  let cursor;
+  const amount = (n) => (n == null ? "" : (n / 100).toFixed(2));
+  const stamp = (x) => (x ? date(x) : "");
+  while (!res.destroyed) {
+    const rows = await db.order.findMany({
+      where,
+      take: 250,
+      orderBy: { id: "asc" },
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      include: { work, delivery: deliveryFields },
+      omit: { paymentRef: true, settlementRef: true, requestKey: true },
+    });
+    if (!rows.length) break;
+    const chunk = rows
+      .map((o) =>
+        csvRow([
+          o.id,
+          date(o.created),
+          o.titleSnapshot || o.work.title,
+          o.authorSnapshot || o.work.edition?.authorName || o.work.author.name,
+          o.status,
+          amount(o.cents),
+          stamp(o.paidAt),
+          stamp(o.deliveredAt),
+          stamp(o.cancelledAt),
+          o.rateBps == null
+            ? ""
+            : amount(Math.round((o.cents * o.rateBps) / 10000)),
+          stamp(o.settled),
+          amount(o.royalty),
+          stamp(o.delivery?.pdfAt),
+          stamp(o.delivery?.epubAt),
+        ]),
+      )
+      .join("");
+    if (res.destroyed) return;
+    if (!res.write(chunk))
+      await new Promise((resolve) => {
+        const done = () => {
+          res.off("close", done);
+          res.off("drain", done);
+          resolve();
+        };
+        res.once("drain", done);
+        res.once("close", done);
+      });
+    if (rows.length < 250) break;
+    cursor = rows.at(-1).id;
+  }
+  res.end();
+}
 export function management({ app, db, check, field, admin, editorial, limit }) {
   app.get("/api/front", admin, async (_, s) =>
     s.json(await db.frontPage.findMany({ ...latest, take: 10 })),
@@ -105,6 +205,15 @@ export function management({ app, db, check, field, admin, editorial, limit }) {
       );
     s.json({ ok: true });
   });
+  app.get("/api/ledger-authors", admin, async (_, s) =>
+    s.json(
+      await db.user.findMany({
+        where: { works: { some: { orders: { some: {} } } } },
+        select: { id: true, name: true },
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+      }),
+    ),
+  );
   app.get("/api/ledger", editorial, limit(200), async (r, s) => {
     const { filter = "", q = "", month = "" } = r.query,
       page = Number(r.query.page || 1);
@@ -125,6 +234,10 @@ export function management({ app, db, check, field, admin, editorial, limit }) {
         ].includes(filter),
     );
     const where = scope(r.user);
+    if (r.query.author) {
+      check(r.user.role === "SUPERADMIN", 403);
+      where.work = { authorId: field(r.query.author) };
+    }
     if (filter === "Pendiente")
       Object.assign(where, { status: "Entregado", settled: null });
     else if (filter === "Liquidado") where.settled = { not: null };
@@ -149,14 +262,16 @@ export function management({ app, db, check, field, admin, editorial, limit }) {
       ];
       if (r.user.role === "SUPERADMIN") where.OR.push({ paymentRef: match });
     }
-    const [rows, total, paid] = await db.$transaction([
+    if (r.query.report === "csv") return exportSales(db, where, s);
+    const [rows, total, paid, pending] = await db.$transaction([
       db.order.findMany({
         where,
         orderBy: [{ created: "desc" }, { id: "desc" }],
         take: 25,
         skip: (page - 1) * 25,
-        include: { work },
+        include: { work, delivery: deliveryFields },
         omit: {
+          requestKey: true,
           paymentRef: r.user.role !== "SUPERADMIN",
           settlementRef: r.user.role !== "SUPERADMIN",
         },
@@ -166,8 +281,18 @@ export function management({ app, db, check, field, admin, editorial, limit }) {
         where: { AND: [where, { status: { in: ["Pagado", "Entregado"] } }] },
         _sum: { cents: true, royalty: true },
       }),
+      db.order.groupBy({
+        where: { AND: [where, { status: "Entregado", settled: null }] },
+        by: ["rateBps", "cents"],
+        _count: true,
+      }),
     ]);
-    s.json({ rows, total, paid: paid._sum });
+    let due = 0,
+      unknown = 0;
+    for (const x of pending)
+      if (x.rateBps === null) unknown += x._count;
+      else due += Math.round((x.cents * x.rateBps) / 10000) * x._count;
+    s.json({ rows, total, paid: paid._sum, due, unknown });
   });
   app.get("/api/receipt/:id", editorial, limit(80), async (r, s) => {
     const o = await db.order.findFirst({

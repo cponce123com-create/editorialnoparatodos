@@ -67,3 +67,7 @@ export function sendPage(res, body) {
   // Express calcula el ETag y procesa If-None-Match en ambas rutas.
   return res.send(body);
 }
+
+export function pageUsage() {
+  return { entries: entries.size, bytes, maxBytes };
+}

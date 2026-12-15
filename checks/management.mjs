@@ -93,6 +93,11 @@ try {
   const download = page.waitForEvent("download");
   await click("Constancia PDF");
   assert((await download).suggestedFilename().endsWith(".pdf"));
+  await click("Historial del pedido");
+  await page.getByText(/Entrega confirmada ·/).waitFor();
+  const csvSales = page.waitForEvent("download");
+  await click("Exportar selección CSV");
+  assert.equal((await csvSales).suggestedFilename(), "ventas.csv");
   for (const route of ["panel", "ventas", "portada", "lanzamiento"]) {
     await page.setViewportSize({ width: 390, height: 850 });
     await open("/#" + route);
@@ -107,7 +112,14 @@ try {
       )
       .waitFor();
     await page.waitForTimeout(650);
-    if (route === "lanzamiento") await audit(page, "lanzamiento");
+    if (route === "lanzamiento") {
+      await click("Consultar consumo");
+      await page
+        .locator("#resourceReport")
+        .getByText(/Base PostgreSQL/)
+        .waitFor();
+      await audit(page, "lanzamiento");
+    }
     if (route === "panel") {
       await page.click(".deskMore");
       assert(await page.locator("#deskLinks").isVisible());
