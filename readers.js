@@ -1,3 +1,4 @@
+import { publicAuthorWhere } from "./blog.js";
 import { equalCredential } from "./credentials.js";
 import { mailReady, sendMail } from "./operations.js";
 import { peruDay } from "./reach.js";
@@ -266,7 +267,7 @@ export function readerRoutes({
         kind === "series"
           ? { seriesId: target }
           : kind === "follow"
-            ? { authorId: target }
+            ? publicAuthorWhere(target)
             : kind === "topic"
               ? { genre: target }
               : { id: target };

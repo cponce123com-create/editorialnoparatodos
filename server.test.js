@@ -2004,6 +2004,24 @@ test("editorial con PostgreSQL desechable", async (t) => {
       );
       const publicId = publicWork.authorId;
       assert.match(publicId, /^firma-/);
+      const follow = (target, on = true) =>
+        post(a, "library", { kind: "follow", target, on, userId });
+      await follow(owner.id).expect(404);
+      await follow(publicId).expect(200);
+      await follow(publicId).expect(200);
+      await post(a, "alerts", { notify: true }).expect(200);
+      const alertsFor = (workId) =>
+        db.alert.count({ where: { userId, workId } });
+      const publishAs = async (penName) =>
+        (
+          await post(blogWriter, "works", {
+            ...data,
+            penName,
+            title: "Otra entrega de " + penName,
+          }).expect(200)
+        ).body.id;
+      assert.equal(await alertsFor(await publishAs(data.penName)), 1);
+      assert.equal(await alertsFor(await publishAs("Otra firma")), 0);
       assert.equal(publicWork.author.name, data.penName);
       for (const key of [
         "bio",
@@ -2030,7 +2048,7 @@ test("editorial con PostgreSQL desechable", async (t) => {
         assert(html.includes(data.penName));
         assert(!html.includes("/autor/" + owner.id));
       }
-      await post(blogWriter, "works", {
+      const named = await post(blogWriter, "works", {
         kind: "Opinión",
         price: "0",
         action: "publish",
@@ -2039,6 +2057,10 @@ test("editorial con PostgreSQL desechable", async (t) => {
         genre: "Ciudad",
         content: "Otro contenido público",
       }).expect(200);
+      assert.equal(await alertsFor(named.body.id), 0);
+      await follow(publicId, false).expect(200);
+      assert.equal(await alertsFor(await publishAs(data.penName)), 0);
+      await post(a, "alerts", { notify: false }).expect(200);
       const realProfile = (await guest.get("/autor/" + owner.id).expect(200))
         .text;
       assert(!realProfile.includes(data.title));
