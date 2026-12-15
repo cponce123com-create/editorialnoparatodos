@@ -66,7 +66,7 @@ async function audienceView(id) {
     .slice()
     .sort((a, b) => (b.reads || 0) - (a.reads || 0));
   return `<a href="#panel">← Panel editorial</a><div class="reach"><div class="label">No Para Todos · Audiencia</div><h1>Lectores y difusión</h1>
- <div class="row"><select aria-label="Elegir obra" id="analyticsWork" data-change-action="a977d0802571c"><option value="">Todas las obras</option>${mine.map((x) => `<option value="${x.id}" ${w === x ? "selected" : ""}>${esc(x.title)}</option>`).join("")}</select>
+ <div class="row"><select aria-label="Elegir obra" id="analyticsWork" data-change-action="a977d0802571c"><option value="">Todas las obras</option>${mine.map((x) => `<option value="${esc(x.id)}" ${w === x ? "selected" : ""}>${esc(x.title)}</option>`).join("")}</select>
  <select aria-label="Periodo" data-change-action="aec70bf0a2ee5">${[7, 30, 90].map((n) => `<option value="${n}" ${dashboardDays === n ? "selected" : ""}>Últimos ${n} días</option>`).join("")}</select></div>
  ${w ? promotionPanel(w, d.campaigns) : "<p>Elige una obra para crear campañas, descargar el kit de prensa o configurar el lanzamiento.</p>"}
  <div class="reachStats">${metrics.map(([k, v]) => `<div><small>${k}</small><strong>${v}</strong></div>`).join("")}</div>

@@ -1502,8 +1502,13 @@ app.post("/api/order/:id", admin, async (r, s) => {
   s.json({ ok: true });
 });
 const template = assetTemplate(readFileSync("template.html", "utf8"));
-const escape = (x) =>
-  x.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
+const escape = (v) =>
+  String(v ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
 legalRoutes({ app, template, base, escape });
 app.get("/feed.xml", async (_, s) => {
   const works = await db.work.findMany({

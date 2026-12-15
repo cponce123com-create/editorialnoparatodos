@@ -90,11 +90,11 @@ test("editorial con PostgreSQL desechable", async (t) => {
       try {
         await db.work.update({
           where: { id: w.id },
-          data: { title: "Texto cambiado en caché" },
+          data: { title: "Texto cambiado en caché > 'x'" },
         });
         assert(
           (await guest.get("/obra/demo0")).text.includes(
-            "Texto cambiado en caché",
+            "Texto cambiado en caché &gt; &#39;x&#39;",
           ),
         );
       } finally {
