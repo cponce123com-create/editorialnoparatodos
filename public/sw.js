@@ -4,7 +4,7 @@ const shell = [
   "/offline.js",
   "/events.js",
   "/offline.css",
-  "/marca.svg",
+  "/cuervo.webp",
 ];
 self.addEventListener("install", (e) =>
   e.waitUntil(

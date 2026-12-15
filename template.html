@@ -7,7 +7,7 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/app-192.png" />
     <meta name="theme-color" content="#fbf9f3" />
-    <link rel="icon" href="/marca.svg" type="image/svg+xml" />
+    <link rel="icon" href="/cuervo.webp" type="image/webp" />
     <script src="/boot.js"></script>
     <style>
       #initialLoading {
@@ -108,6 +108,33 @@
       nav .on {
         border-bottom: 2px solid;
         padding: 10px 0;
+      }
+      header .logo {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        white-space: nowrap;
+      }
+      footer .logo img {
+        display: block;
+        filter: invert(1);
+      }
+      @media (max-width: 680px) {
+        header .logo img {
+          width: 36px;
+          height: 36px;
+        }
+        header .logo {
+          gap: 6px;
+        }
+        header .logo small {
+          display: none;
+        }
+      }
+      @media (max-width: 380px) {
+        header .logo .wordmark {
+          display: none;
+        }
       }
       .logo {
         font: bold 25px/0.95 Georgia;
@@ -532,9 +559,12 @@
       >Saltar al contenido</a
     >
     <header>
-      <a class="logo" href="#inicio"
-        >NO PARA TODOS<span class="red">.</span
-        ><small>EDITORIAL INDEPENDIENTE</small></a
+      <a class="logo" href="#inicio" aria-label="No Para Todos · Inicio"
+        ><img src="/cuervo.webp" width="46" height="46" alt="" /><span
+          class="wordmark"
+          >NO PARA TODOS<span class="red">.</span
+          ><small>EDITORIAL INDEPENDIENTE</small></span
+        ></a
       >
       <nav aria-label="Navegación principal"></nav>
       <div class="actions">
@@ -588,7 +618,12 @@
       <section class="wrap">Cargando la editorial…</section>
     </main>
     <footer>
-      <a href="#inicio" class="logo">NO PARA TODOS<span class="red">.</span></a
+      <a href="#inicio" class="logo"
+        ><img
+          src="/editorial.webp"
+          width="146"
+          height="146"
+          alt="No Para Todos Editorial" /></a
       ><a href="/editorial">La editorial</a
       ><a href="/publicar">Publica con nosotros</a
       ><a href="/herramientas">Escribiendo · Lee.pe</a

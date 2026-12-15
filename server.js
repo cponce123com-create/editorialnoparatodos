@@ -169,8 +169,16 @@ app.get("/lora.woff2", (_, s) =>
 for (const size of [192, 512]) {
   let icon;
   app.get("/app-" + size + ".png", async (_, s) => {
-    icon ??= await sharp("public/marca.svg", { density: 600 })
-      .resize(size, size)
+    icon ??= await sharp("public/cuervo.webp")
+      .resize(size * 0.75, size * 0.75)
+      .extend({
+        top: size / 8,
+        bottom: size / 8,
+        left: size / 8,
+        right: size / 8,
+        background: "#fbf9f3",
+      })
+      .flatten({ background: "#fbf9f3" })
       .png()
       .toBuffer();
     s.type("png").send(icon);

@@ -18,8 +18,16 @@ export function assetTemplate(source) {
     })
     .replace('href="/extra.css"', 'href="' + manifest.css + '"')
     .replace(
-      'href="/marca.svg"',
-      'href="' + manifest.aliases["/marca.svg"] + '"',
+      'href="/cuervo.webp"',
+      'href="' + manifest.aliases["/cuervo.webp"] + '"',
+    )
+    .replaceAll(
+      'src="/cuervo.webp"',
+      'src="' + manifest.aliases["/cuervo.webp"] + '"',
+    )
+    .replace(
+      'src="/editorial.webp"',
+      'src="' + manifest.aliases["/editorial.webp"] + '"',
     )
     .replace(
       'href="/app-192.png"',
