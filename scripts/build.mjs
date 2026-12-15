@@ -133,8 +133,16 @@ for (const size of [192, 512])
   manifest.aliases["/app-" + size + ".png"] = await asset(
     "icon-" + size,
     "png",
-    await sharp("public/marca.svg", { density: 600 })
-      .resize(size, size)
+    await sharp("public/cuervo.webp")
+      .resize(size * 0.75, size * 0.75)
+      .extend({
+        top: size / 8,
+        bottom: size / 8,
+        left: size / 8,
+        right: size / 8,
+        background: "#fbf9f3",
+      })
+      .flatten({ background: "#fbf9f3" })
       .png()
       .toBuffer(),
   );
@@ -154,7 +162,7 @@ const offlineVersion = digest(
     manifest.aliases["/offline.js"],
     manifest.aliases["/events.js"],
     manifest.aliases["/offline.css"],
-    manifest.aliases["/marca.svg"],
+    manifest.aliases["/cuervo.webp"],
   ]),
 );
 manifest.worker = await asset(

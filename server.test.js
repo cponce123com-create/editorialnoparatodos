@@ -608,6 +608,8 @@ test("editorial con PostgreSQL desechable", async (t) => {
       ),
     );
     for (const route of [
+      "/cuervo.webp",
+      "/editorial.webp",
       "/app-192.png",
       "/app-512.png",
       "/manifest.webmanifest",
