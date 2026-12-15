@@ -1462,6 +1462,140 @@ test("editorial con PostgreSQL desechable", async (t) => {
   );
 
   await t.test(
+    "Medium aísla cuentas, reanuda lotes y registra una sola copia privada por artículo",
+    async () => {
+      const archive = "a".repeat(64),
+        source = "b".repeat(64),
+        selection = [
+          {
+            source,
+            kind: "Panfleto",
+            genre: "Ciudad",
+            penName: "Voz de Lima",
+            cover: true,
+            date: true,
+            tags: "Lima, Vida",
+          },
+        ];
+      const start = { archive, selection },
+        inspect = { archive, sources: [source] };
+      await post(guest, "medium/start", start).expect(401);
+      await post(writer, "medium/start", {
+        archive,
+        selection: [{ source, kind: "Libro" }],
+      }).expect(400);
+      const { revision } = (
+        await post(writer, "medium/start", start).expect(200)
+      ).body;
+      assert.equal(
+        (await post(writer, "medium/inspect", inspect)).body.selection[0]
+          .penName,
+        "Voz de Lima",
+      );
+      assert.equal(
+        (await post(root, "medium/inspect", inspect)).body.selection,
+        undefined,
+      );
+      await post(writer, "medium/asset", {
+        archive,
+        url: "https://example.org/foo",
+      }).expect(400);
+      const { v2: cloud } = await import("cloudinary"),
+        before = env.CLOUDINARY_URL,
+        original = cloud.uploader.upload_stream;
+      const cover = "https://res.cloudinary.com/demo/image/upload/portada.webp";
+      let calls = 0;
+      try {
+        env.CLOUDINARY_URL = "simulada";
+        cloud.uploader.upload_stream = (opts, cb) => ({
+          end(buf) {
+            assert.equal(buf.toString("ascii", 8, 12), "WEBP");
+            assert.equal(opts.overwrite, false);
+            calls++;
+            cb(null, { secure_url: cover });
+          },
+        });
+        for (let i = 0; i < 2; i++) {
+          const response = await writer
+            .post("/api/medium/asset")
+            .set("X-Editorial", "1")
+            .field("archive", archive)
+            .attach("image", "public/hills.webp")
+            .expect(200);
+          assert.equal(response.body.reused, !!i);
+        }
+        assert.equal(calls, 1);
+      } finally {
+        cloud.uploader.upload_stream = original;
+        if (before === undefined) delete env.CLOUDINARY_URL;
+        else env.CLOUDINARY_URL = before;
+      }
+      const body = {
+        archive,
+        source,
+        revision,
+        title: "Texto importado",
+        html:
+          '<p>Mi nuevo texto</p><script>alert(1)</script><figure><img src="' +
+          cover +
+          '"><figcaption>Foto<small>Ana</small></figcaption></figure>',
+        cover,
+        credit: "Ana",
+        originalDate: "2023-08-01",
+        originalUrl: "https://medium.com/@ana/prueba",
+        state: "PUBLISHED",
+        action: "publish",
+        cents: 1000,
+      };
+      await post(root, "medium/draft", body).expect(404);
+      const resumed = await post(writer, "medium/start", start).expect(200);
+      await post(writer, "medium/draft", body).expect(409);
+      body.revision = resumed.body.revision;
+      const results = await Promise.all(
+        [1, 2].map(() => post(writer, "medium/draft", body).expect(200)),
+      );
+      const id = results[0].body.id;
+      assert.equal(id, results[1].body.id);
+      assert(id);
+      const work = await db.work.findUnique({
+        where: { id },
+        include: { imported: true },
+      });
+      assert.equal(work.state, "DRAFT");
+      assert.equal(work.cents, 0);
+      assert(work.signatureId);
+      assert.equal(work.created.toISOString().slice(0, 10), "2023-08-01");
+      assert.equal(work.cover, cover);
+      assert.equal(work.coverCredit, "Ana");
+      assert.equal(work.imported.originalUrl, body.originalUrl);
+      assert.doesNotMatch(work.articleHtml, /script/);
+      assert.deepEqual(work.tags, ["Lima", "Vida"]);
+      assert.equal(await db.work.count({ where: { title: body.title } }), 1);
+      await guest.get("/api/read/" + id).expect(404);
+      assert.equal(
+        (await post(root, "medium/inspect", inspect)).body.items.length,
+        0,
+      );
+      assert.equal(
+        (await post(writer, "medium/inspect", inspect)).body.items[0].workId,
+        id,
+      );
+      assert.equal(
+        (await writer.get("/api/medium/recent").expect(200)).body[0].work.id,
+        id,
+      );
+      assert.deepEqual(
+        (await root.get("/api/medium/recent").expect(200)).body,
+        [],
+      );
+      await db.work.delete({ where: { id } });
+      assert.equal(
+        (await post(writer, "medium/inspect", inspect)).body.items.length,
+        0,
+      );
+    },
+  );
+  await t.test(
     "Preparación de lanzamiento privada y recuperación por código temporal",
     async () => {
       await guest.get("/api/launch").expect(403);

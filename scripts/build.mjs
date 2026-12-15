@@ -53,7 +53,13 @@ manifest.css = await asset(
     })
   ).code,
 );
-for (const entry of ["composer.js", "social.js", "studio.js", "word.js"]) {
+for (const entry of [
+  "composer.js",
+  "social.js",
+  "studio.js",
+  "word.js",
+  "medium.js",
+]) {
   const result = await build({
     entryPoints: [entry],
     bundle: true,

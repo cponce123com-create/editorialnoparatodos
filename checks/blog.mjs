@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { finishQaMfa } from "./mfa-auth.mjs";
 import { chromium } from "playwright-core";
@@ -254,6 +255,71 @@ try {
   await page.getByRole("button", { name: /Reproducir en YouTube/ }).waitFor();
   await page.setViewportSize({ width: 390, height: 844 });
   assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+  const { zipSync, strToU8 } = createRequire(pathToFileURL("package.json"))(
+    "fflate",
+  );
+  const zip = {
+    name: "medium.zip",
+    mimeType: "application/zip",
+    buffer: Buffer.from(
+      zipSync({
+        "posts/draft_medio-abcdef123456.html": strToU8(
+          '<article><h1 class="p-name">Una voz importada</h1><section class="e-content"><p>Primera <strong>historia</strong></p></section></article>',
+        ),
+        "posts/2024-05-01_otro-abcdef123457.html": strToU8(
+          '<article><h1 class="p-name">Segunda voz</h1><section class="e-content"><figure><img src="https://miro.medium.com/img"><figcaption>Firma de imagen</figcaption></figure><p>Final</p></section></article>',
+        ),
+      }),
+    ),
+  };
+  await open("/#panel-blog");
+  await page.locator('a[href="#importar-medium"]').click();
+  const choose = () =>
+    page.locator("#mediumImport input[type=file]").setInputFiles(zip);
+  await choose();
+  await page.locator(".mediumRow").nth(1).waitFor();
+  await page.locator(".mediumRow summary").first().click();
+  await page.locator(".mediumRow .articleBody strong").first().waitFor();
+  await audit(page, "importar de Medium");
+  const run = page.locator(".mediumRun .run");
+  const pause = page.locator(".mediumRun .pause");
+  let release;
+  const hold = new Promise((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    "**/api/medium/draft",
+    async (route) => {
+      await hold;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  const requested = page.waitForRequest("**/api/medium/draft");
+  await run.click();
+  await requested;
+  await pause.click();
+  release();
+  await page.getByText(/En pausa · 1 de 2/).waitFor();
+  await page.reload();
+  await choose();
+  await page.getByText(/1 ya importados/).waitFor();
+  assert.equal(await page.locator(".mediumPick input:checked").count(), 1);
+  await page.route("**/api/medium/asset", (route) =>
+    route.fulfill({ status: 502, json: { error: "Imagen no disponible" } }),
+  );
+  await run.click();
+  await page.getByText(/Pendiente · Imagen no disponible/).waitFor();
+  await page.locator(".mediumRow summary").last().click();
+  await page.locator(".mediumRow [name=skip]").check();
+  await run.click();
+  await page.getByText(/Proceso terminado · 1 de 1/).waitFor();
+  await page.locator(".outcome a").first().click();
+  await page.locator(".tiptap strong").waitFor();
+  assert.equal(
+    await page.locator(".headline").inputValue(),
+    "Una voz importada",
+  );
   assert.deepEqual(errors, []);
   console.log(
     "Blog, párrafos, selección de enlaces, YouTube, imagen con créditos y recuperación del seudónimo verificados. Cloudinary se simula en esta prueba.",

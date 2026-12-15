@@ -285,3 +285,21 @@ En Chrome, las pruebas de `checks/management.mjs`, `checks/launch.mjs` y `checks
 Las 16 referencias de `checks/visual-reference.json` guardan dimensiones y el color medio de 96 zonas por componente. El control admite una diferencia media RGB de hasta 14, variaciones de ancho de hasta el mayor entre 8 px y 9 %, y de alto de hasta el mayor entre 10 px y 16 %. Puede pasar por alto cambios de detalle.
 
 Para renovar las referencias tras revisar un cambio de diseño, reproduce desde la raíz la etapa de Chrome de `.github/workflows/editorial.yml` con base aislada y datos de demostración. Usa `UPDATE_VISUALS=yes` solo en esa ejecución local, revisa el diff y repite sin la variable. En CI las referencias son de solo lectura.
+
+## Importar artículos de Medium
+
+Desde **Mi blog → Importar de Medium** (`/#importar-medium`), los escritores y el superadmin pueden abrir su exportación ZIP. El navegador examina los HTML de `posts/`. El archivo completo permanece en el dispositivo. La comprobación inicial envía huellas del ZIP y los artículos para recuperar el progreso y detectar duplicados de esa cuenta.
+
+1. Revisa los artículos y desmarca los que no quieras importar. Abre cada vista previa para cambiar formato, tema, etiquetas, fecha y portada. El seudónimo está disponible para panfletos. Las fotos remotas se representan mediante marcadores hasta que se importan.
+2. Pulsa **Importar como borradores**. Mantén abierta la pestaña. La cola procesa una imagen o un artículo por vez. Cada artículo terminado se guarda como borrador gratuito, sin publicar ni notificar a seguidores.
+3. Para pausar, espera a que termine la operación en curso. Si cierras la página, vuelve a elegir el mismo ZIP. Se recuperan la última selección enviada y las obras guardadas. Revisa los avisos y vuelve a intentar los pendientes. Si otra pestaña inicia el mismo lote, revisa de nuevo las opciones antes de continuar.
+4. Si no se puede descargar una imagen, puedes dejar el artículo pendiente o aceptar un marcador con su descripción y crédito para reemplazarlo en el editor. Las últimas 12 importaciones de la cuenta aparecen debajo del importador. Revisa firmas, imágenes, enlaces y fechas antes de publicar.
+
+### Alcance y límites
+
+- ZIP de hasta 50 MB, 5000 entradas y 60 MB de archivos admitidos extraídos. Hasta 250 artículos, 1 MB por HTML, 50 imágenes por artículo. El editor admite hasta 80 000 caracteres de texto y 200 000 de HTML. Los artículos que excedan los límites requieren edición previa.
+- El identificador de Medium, o en su defecto la URL o el contenido, sirve para reconocer un artículo por cuenta. Volver a importarlo conserva la versión ya guardada. Eliminar la obra permite volver a importarla.
+- Se conservan los formatos compatibles con el editor, la URL y la fecha de origen cuando se identifican. No se copian seguidores, respuestas ni aplausos. Algunos bloques incrustados pasan a enlaces o requieren revisión. Los HTML no se ejecutan como páginas.
+- Imágenes JPEG, PNG y WebP del archivo o descargadas por HTTPS desde `miro.medium.com` y `cdn-images-N.medium.com`, sin redirecciones. Hasta 5 MB y 16 megapíxeles por foto. Sharp las convierte a WebP de hasta 1200 × 1800. El servidor aplica un límite de 300 peticiones de imágenes por IP cada diez minutos. Si lo alcanzas, espera y continúa con el mismo ZIP.
+- Las fotos en Cloudinary tienen URL pública incluso antes de publicar. El tamaño estimado es orientativo. Los archivos se reutilizan por huella SHA-256 y cuenta. Una pausa o eliminación de la obra no borra las imágenes ya subidas, que podrían estar compartidas entre varios borradores.
+- En Render se mantienen los comandos actuales y la variable existente `CLOUDINARY_URL`. La migración `202612150020_medium` crea `ImportJob`, `ImportItem` e `ImportAsset`. No hace falta un proceso adicional.
