@@ -1,6 +1,11 @@
 (() => {
   const root = document.documentElement;
   root.dataset.boot = "pending";
+  let theme = "night";
+  try {
+    theme = localStorage.getItem("nptTheme") === "day" ? "day" : "night";
+  } catch {}
+  root.dataset.theme = theme;
   const slow = setTimeout(() => {
     const status = document.querySelector("#initialLoading p");
     if (status)

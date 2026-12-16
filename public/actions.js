@@ -27,6 +27,15 @@ const uiActions = {
     setReading();
     this.setAttribute("aria-pressed", String(on));
   },
+  firstLine: function () {
+    return firstLine();
+  },
+  surprise: function () {
+    surprise();
+  },
+  toggleTheme: function () {
+    toggleTheme();
+  },
   toggleRail: function () {
     const paused = this.parentElement.classList.toggle("paused");
     this.setAttribute(

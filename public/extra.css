@@ -3941,3 +3941,259 @@ footer :focus-visible {
     grid-template-columns: 2fr 1fr 1fr 1fr auto;
   }
 }
+
+/* Rediseño: portada y revista en bloques, con modo día y noche. */
+.themeToggle {
+  display: none;
+  width: 40px;
+  height: 40px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-size: 18px;
+}
+body:has(main .v2) {
+  --page: #efe9dd;
+  --ink: #201e1b;
+  --card: #fbf8f1;
+  --edge: #201e1b26;
+  --soft: #59554d;
+  --accent: #a3271d;
+  background: var(--page);
+  color: var(--ink);
+}
+html[data-theme="night"] body:has(main .v2) {
+  --page: #141210;
+  --ink: #f4efe6;
+  --card: #1f1c19;
+  --edge: #f4efe626;
+  --soft: #cfc8bc;
+  --accent: #ff9c8a;
+}
+body:has(main .v2) .themeToggle {
+  display: inline-block;
+}
+body:has(main .v2) header {
+  border-color: var(--edge);
+}
+html[data-theme="night"] body:has(main .v2) header .logo img {
+  background: #f4efe6;
+  border-radius: 50%;
+}
+.sectionSwitch {
+  display: flex;
+  gap: 8px;
+  width: max-content;
+  margin: 18px auto;
+  padding: 6px;
+  border: 1px solid var(--edge);
+  border-radius: 40px;
+  background: var(--card);
+}
+.sectionSwitch a {
+  padding: 13px 28px;
+  border-radius: 40px;
+  font-weight: 700;
+}
+.sectionSwitch a[aria-current] {
+  background: #b62b20;
+  color: #fff;
+}
+main:has(> .hero.v2) {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  align-content: start;
+  column-gap: 18px;
+}
+main:has(> .hero.v2) > * {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+main:has(> .hero.v2) > .hero.v2 {
+  grid-column: 1;
+  margin-left: 3%;
+  padding: 0 4%;
+  min-height: 560px;
+}
+.hero.v2 {
+  border-radius: 28px;
+  background: #12343b;
+  color: #f4efe6;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  transition: background 0.6s;
+}
+.hero.v2.tint-1 {
+  background: #1f2a16;
+}
+.hero.v2.tint-2 {
+  background: #3a2233;
+}
+.hero.v2.tint-3 {
+  background: #14261f;
+}
+.hero.v2.tint-4 {
+  background: #2a2545;
+}
+.hero.v2.tint-5 {
+  background: #0f2e45;
+}
+.hero.v2 .vista {
+  display: none;
+}
+.hero.v2 .copy p,
+.hero.v2 .author {
+  color: #f4efe6;
+}
+.hero.v2 .label {
+  color: #ffb4a6;
+}
+.hero.v2 .copy h1 {
+  font-size: clamp(42px, 4.6vw, 76px);
+}
+.hero.v2 .pill,
+.hero.v2 .circle {
+  border-color: #ffffff66;
+  background: none;
+  color: #f4efe6;
+}
+.hero.v2 .controls {
+  color: #f4efe6;
+}
+.hero.v2 .rotate {
+  color: #201e1b;
+}
+.hero.v2 .extras {
+  margin-top: 12px;
+}
+.firstLine {
+  margin: 16px 0 0;
+  padding: 18px 22px;
+  border-radius: 4px 20px 20px;
+  background: #f4efe6;
+  color: #201e1b;
+  font:
+    19px/1.45 Lora,
+    Georgia,
+    serif;
+}
+main:has(> .hero.v2) > .homeSide {
+  grid-column: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin-right: 5%;
+}
+.callCard,
+.ideaCard {
+  border-radius: 28px;
+  padding: 32px;
+}
+.callCard {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 24px;
+  background: #b62b20;
+  color: #fff;
+}
+.callCard h2 {
+  font-family: Lora, Georgia, serif;
+  font-size: clamp(30px, 2.8vw, 44px);
+}
+.callCard a {
+  padding: 15px 24px;
+  border-radius: 40px;
+  background: #fff;
+  color: #201e1b;
+  font-weight: 700;
+}
+.ideaCard {
+  border: 1px solid var(--edge);
+  background: var(--card);
+}
+.ideaCard .label {
+  color: var(--accent);
+}
+.ideaCard p {
+  margin: 14px 0 0;
+  color: var(--ink);
+  font:
+    italic 24px/1.35 Lora,
+    Georgia,
+    serif;
+}
+main:has(> .hero.v2) > .newBooks,
+main:has(> .hero.v2) > .section {
+  margin: 18px 3% 0;
+  border-radius: 28px;
+  background: var(--card);
+}
+body:has(main .v2) main :is(p, small, .muted) {
+  color: var(--soft);
+}
+body:has(main .v2) main :is(.label, .cardGenre, .red) {
+  color: var(--accent);
+}
+body:has(main .v2) main :is(.hero, .dark, .callCard) :is(p, small, .muted) {
+  color: #f4efe6;
+}
+body:has(main .v2) main :is(.hero, .dark) .label {
+  color: #ffb4a6;
+}
+body:has(main .v2) main .firstLine {
+  color: #201e1b;
+}
+body:has(main .v2) main :is(.genreTrail a, select, input) {
+  border-color: var(--edge);
+}
+body:has(main .v2) main select option {
+  color: #201e1b;
+}
+.magazine.v2 {
+  padding-bottom: 40px;
+}
+@media (max-width: 1100px) {
+  main:has(> .hero.v2) > .hero.v2,
+  main:has(> .hero.v2) > .homeSide {
+    grid-column: 1 / -1;
+    margin: 0 3% 18px;
+  }
+}
+@media (max-width: 680px) {
+  main:has(> .hero.v2) > .hero.v2 {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0 6% 20px;
+  }
+  .callCard,
+  .ideaCard {
+    padding: 24px;
+  }
+}
+body:has(main .v2) .cookieNotice,
+body:has(main .v2) .cookieNotice :is(a, button, p) {
+  color: #201e1b;
+}
+body:has(main .v2) main .newBooks .between a {
+  color: var(--accent);
+}
+@media (max-width: 680px) {
+  body:has(main .v2) header {
+    padding-inline: 4%;
+  }
+  body:has(main .v2) header .actions {
+    gap: 8px;
+  }
+  body:has(main .v2) header .logo .wordmark {
+    font-size: 16px;
+  }
+  .themeToggle {
+    width: 36px;
+    height: 36px;
+  }
+}
+@media (max-width: 460px) {
+  body:has(main .v2) header .logo .wordmark {
+    display: none;
+  }
+}

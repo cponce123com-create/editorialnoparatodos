@@ -707,9 +707,44 @@ function tile(w) {
 }
 const books = () => works.filter((w) => w.kind === "Libro"),
   mag = () => works.filter((w) => w.kind !== "Libro");
+function sectionSwitch(active) {
+  return `<div class="sectionSwitch" role="group" aria-label="Secciones"><a href="/"${active === "editorial" ? ' aria-current="page"' : ""}>Editorial</a><a href="/blog"${active === "revista" ? ' aria-current="page"' : ""}>Revista</a></div>`;
+}
+function homeSide() {
+  return '<div class="homeSide"><section class="callCard"><h2>¿Tienes un manuscrito en el cajón?</h2><a href="/publicar">Publica sin costo ↗</a></section><section class="ideaCard"><span class="label">Nuestra idea</span><p>No todos los libros son para todos. Algunos son para ti.</p></section></div>';
+}
+function surprise() {
+  if (works.length < 2) return;
+  slide(1 + Math.floor(Math.random() * (works.length - 1)));
+  main.querySelector('.hero [data-action="surprise"]')?.focus({
+    preventScroll: true,
+  });
+}
+async function firstLine() {
+  const w = works[featured],
+    box = main.querySelector(".hero .firstLine");
+  if (!w || !box) return;
+  const data = await api("read/" + w.id);
+  const line = String(data.content || "")
+    .split("\n")
+    .map((x) => x.replace(/^[#>*\s-]+|\*+/g, "").trim())
+    .find(Boolean);
+  box.textContent = line
+    ? line.slice(0, 280)
+    : "Abre la ficha para leer más sobre esta obra.";
+  box.hidden = false;
+}
+function toggleTheme() {
+  const root = document.documentElement;
+  const theme = root.dataset.theme === "day" ? "night" : "day";
+  root.dataset.theme = theme;
+  try {
+    localStorage.setItem("nptTheme", theme);
+  } catch {}
+}
 function heroMarkup(settings, i) {
   const w = works[i];
-  return `<section class="hero tone-${settings.palette}"><div class="vista" aria-hidden="true"><svg viewBox="0 0 220 100"><path d="M7 60q15 2 22 11q3-8 18-12q-12 8-17 18Q16 64 7 60M58 25q23 0 34 13q9-13 36-16q-23 8-35 25Q79 30 58 25M142 65q13 1 18 9q8-8 21-8q-12 4-21 13q-6-9-18-14"/></svg></div><div class="copy"><div class="label">${esc(settings.label)} · ${esc(w.genre)}</div><h1>${titles[i]}</h1><a class="author" href="/autor/${w.authorId}">${esc(w.author.name)}</a><p>${esc(w.summary.slice(0, 200))}</p><div class="row"><a class="btn" href="${url(w)}#leer">${w.cents ? "Leer muestra" : "Leer gratis"}</a><a class="pill" href="${url(w)}">Ver ficha ↗</a></div><div class="row controls" role="group" aria-label="Publicaciones destacadas"><button class="circle" aria-label="Anterior destacado" data-action="af047de59e0e4">←</button><button class="circle" aria-label="Siguiente destacado" data-action="a44f9ee2a0f03">→</button><span aria-live="polite">${String(i + 1).padStart(2, "0")} / ${String(works.length).padStart(2, "0")}</span><div class="line"><div style="width:${(100 * (i + 1)) / works.length}%"></div></div></div></div>${w.kind === "Libro" ? stage(i) : '<img style="width:100%;padding:25px" src="' + esc(w.cover) + '" alt="' + esc(w.coverAlt || "Portada de " + w.title) + '">'}</section>`;
+  return `<section class="hero v2 tint-${i % 6} tone-${settings.palette}"><div class="vista" aria-hidden="true"><svg viewBox="0 0 220 100"><path d="M7 60q15 2 22 11q3-8 18-12q-12 8-17 18Q16 64 7 60M58 25q23 0 34 13q9-13 36-16q-23 8-35 25Q79 30 58 25M142 65q13 1 18 9q8-8 21-8q-12 4-21 13q-6-9-18-14"/></svg></div><div class="copy"><div class="label">${esc(settings.label)} · ${esc(w.genre)}</div><h1>${titles[i]}</h1><a class="author" href="/autor/${w.authorId}">${esc(w.author.name)}</a><p>${esc(w.summary.slice(0, 200))}</p><div class="row"><a class="btn" href="${url(w)}#leer">${w.cents ? "Leer muestra" : "Leer gratis"}</a><a class="pill" href="${url(w)}">Ver ficha ↗</a></div><div class="row extras"><button type="button" class="pill" data-action="firstLine">Leer la primera línea</button><button type="button" class="pill" data-action="surprise">Sorpréndeme</button></div><blockquote class="firstLine" aria-live="polite" hidden></blockquote><div class="row controls" role="group" aria-label="Publicaciones destacadas"><button class="circle" aria-label="Anterior destacado" data-action="af047de59e0e4">←</button><button class="circle" aria-label="Siguiente destacado" data-action="a44f9ee2a0f03">→</button><span aria-live="polite">${String(i + 1).padStart(2, "0")} / ${String(works.length).padStart(2, "0")}</span><div class="line"><div style="width:${(100 * (i + 1)) / works.length}%"></div></div></div></div>${w.kind === "Libro" ? stage(i) : '<img style="width:100%;padding:25px" src="' + esc(w.cover) + '" alt="' + esc(w.coverAlt || "Portada de " + w.title) + '">'}</section>`;
 }
 function home(settings = coverSettings, index = featured) {
   const list = books(),
@@ -727,7 +762,7 @@ function home(settings = coverSettings, index = featured) {
         (x) => `<a href="${url(x)}">　✳　${esc(x.title)} · Lectura libre　</a>`,
       )
       .join("");
-  return `${settings.announcement ? '<div class="homeNotice">' + esc(settings.announcement) + "</div>" : ""}${heroMarkup(settings, i)}${settings.rail && links ? '<div class="newsStrip"><button class="railToggle" data-action="toggleRail" aria-label="Pausar novedades">Ⅱ</button><div class="rail"><span>' + links + '</span><span aria-hidden="true" inert>' + links + "</span></div></div>" : ""}<section class="wrap newBooks"><div class="row between"><h2>${esc(settings.heading)}</h2><a href="/catalogo">Catálogo completo →</a></div><div class="genreTrail">${[
+  return `${settings.announcement ? '<div class="homeNotice">' + esc(settings.announcement) + "</div>" : ""}${sectionSwitch("editorial")}${heroMarkup(settings, i)}${homeSide()}${settings.rail && links ? '<div class="newsStrip"><button class="railToggle" data-action="toggleRail" aria-label="Pausar novedades">Ⅱ</button><div class="rail"><span>' + links + '</span><span aria-hidden="true" inert>' + links + "</span></div></div>" : ""}<section class="wrap newBooks"><div class="row between"><h2>${esc(settings.heading)}</h2><a href="/catalogo">Catálogo completo →</a></div><div class="genreTrail">${[
     ...new Set(list.map((x) => x.genre)),
   ]
     .slice(0, 8)
@@ -968,7 +1003,7 @@ function magazine() {
     writers = blogIndex
       ? feedRows(blogIndex.voices)
       : [...new Map(mag().map((w) => [w.authorId, w])).values()];
-  return `<div class="magazine"><div class="row between"><div><div class="label">No Para Todos · Lecturas libres</div><h1>Blog <i>abierto</i></h1></div><a class="btn" href="${user && user.role !== "READER" ? "#columna" : "#publicar"}">✎ Escribir</a></div>${folioLinks()}${leadStory()}<div class="columns"><div><div class="tabs">${["Recientes", "Para ti", "Siguiendo", "Populares", "Guardados"].map((x) => `<button class="${stream === x ? "current" : ""}" data-action="ad9b0af7d55f4" data-click-args="${esc(JSON.stringify([x]))}">${x}</button>`).join("")}</div><div class="row searchrow"><input type="search" aria-label="Buscar en el blog" maxlength="200" placeholder="Buscar en el blog" value="${esc(query)}" data-input-action="abfe139eaee1a"><select aria-label="Tema" data-change-action="a35d607747117"><option value="">Todos los temas</option>${topics.map((x) => `<option ${topic === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></div><div id="entries">${entries()}</div></div><aside><h3>Selección editorial</h3>${(blogIndex
+  return `<div class="magazine v2">${sectionSwitch("revista")}<div class="row between"><div><div class="label">No Para Todos · Lecturas libres</div><h1>Blog <i>abierto</i></h1></div><a class="btn" href="${user && user.role !== "READER" ? "#columna" : "#publicar"}">✎ Escribir</a></div>${folioLinks()}${leadStory()}<div class="columns"><div><div class="tabs">${["Recientes", "Para ti", "Siguiendo", "Populares", "Guardados"].map((x) => `<button class="${stream === x ? "current" : ""}" data-action="ad9b0af7d55f4" data-click-args="${esc(JSON.stringify([x]))}">${x}</button>`).join("")}</div><div class="row searchrow"><input type="search" aria-label="Buscar en el blog" maxlength="200" placeholder="Buscar en el blog" value="${esc(query)}" data-input-action="abfe139eaee1a"><select aria-label="Tema" data-change-action="a35d607747117"><option value="">Todos los temas</option>${topics.map((x) => `<option ${topic === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></div><div id="entries">${entries()}</div></div><aside><h3>Selección editorial</h3>${(blogIndex
     ? feedRows(blogIndex.picks)
     : mag()
   )
